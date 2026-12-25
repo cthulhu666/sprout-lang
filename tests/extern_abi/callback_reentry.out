@@ -1,0 +1,15 @@
+c: apply 4
+c: apply 3
+c: apply 2
+c: apply 1
+c: apply 0
+c: back 0 -> 100
+level 1: below=100 items=10
+c: back 1 -> 101
+level 2: below=101 items=20
+c: back 2 -> 103
+level 3: below=103 items=30
+c: back 3 -> 106
+level 4: below=106 items=40
+c: back 4 -> 110
+main: held 55 24 result=110

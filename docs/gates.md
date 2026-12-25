@@ -579,7 +579,10 @@ by architecture, so CI runs it on x86_64 (`ci-fast-gates`) and arm64 (the macOS 
 
 `just extern-abi-check` imports every stdlib module that declares an `extern fn` (the file list is
 a `grep`, so a new module joins on its own), emits the IR, and runs the script against
-`runtime/*.c`. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
+`runtime/*.c`. It then runs the script a second time over the IR of `tests/smoke_shapes/16_c_callback.spr`,
+requiring `sprout_callback_foreign_thread`: a module declares that symbol only when it has a
+`c_callback`, so no stdlib import reaches it. `check-approved-builtins` joins that IR to its header
+IR for the same reason. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
 (`nm`, as `check-approved-builtins` does). That covers the compiler-emitted header declares too
 (`ir_lowering.runtime_declares`). The skipped names are the intrinsics, which have no runtime
 definition. Fixtures: `just test-check-extern-abi` (`tests/extern_abi_gate/`, each `reject_*` pair
@@ -661,6 +664,30 @@ host (a Windows x64 struct of 16 bytes is passed by address). The three cases of
 Premise 7 (a name in `ir_lowering.extern_skip_names` keeps its header `declare`) is structural:
 `extern_header_conflict` makes the compile fail when such a name is an extern with a class other than
 `i64` (`tests/stdlib/test_ir_codegen_extern_abi.spr`, X26 and X29).
+
+## C callbacks — `just c-callback-traps`
+
+What `just extern-abi-e2e` cannot show, because every case there exits 0 with its stdout the only
+output: what a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a). Each
+`tests/c_callback_traps/<case>.spr` is a Sprout program that C calls back into, linked with
+`helper.c`, at `-O0` and `-O2`. `scripts/c_callback_traps.sh` checks the exit status, stdout and
+stderr of each run **separately**, byte for byte, against `<case>.out` and `<case>.err`: stderr is
+unbuffered and stdout line-buffered, so a merged capture orders them by accident.
+
+| case | what it pins |
+|---|---|
+| `chan_send_room` | `chan_send` into a channel with room traps: the check is on entry, not at the park |
+| `task_sleep`, `task_yield`, `accept_parks` | those operations trap (``callback cannot park: `op` ``, status 1) |
+| `try_accept_ok` | `try_accept` (`tcp_accept` with `park` false) does not trap |
+| `panic_partial`, `abort_match` | a panic and `sprout_abort_match` leave through `_Exit` after a flush: a `terminal.write` with no newline before them is still on stdout |
+| `foreign_thread` | C calling from a pthread exits 70 with the message, before any Sprout code runs |
+| `depth_restored` | a callback that returns leaves the depth at zero: a channel operation after it works |
+
+A new may-park runtime entry needs `sprout_no_park_check("<op>")` at its top (before any
+data-dependent fast path, unless a caller-chosen mode never parks) and a case here. The backstop in
+`park_to_pump` catches one that was missed, but names the operation `park`. Wired into
+`just dod`, `just gate` and `just ci-fast-gates` as `c-callback-traps`, and in the `macos` CI job
+after `extern-abi-e2e`.
 
 ## Specialisation — `just spec-gate`
 

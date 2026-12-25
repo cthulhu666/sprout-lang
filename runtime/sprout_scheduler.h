@@ -47,6 +47,27 @@ void sprout_roots_set_scan(SproutRoots* r, void* base, size_t words);
 /* Runtime panic path (backtrace + abort), reusable from the scheduler TU. */
 __attribute__((noreturn)) void sprout_fail(const char* msg);
 
+/* C calling Sprout (docs/c-callbacks-v0.md). The thunk the compiler writes for `c_callback(f)` reads
+ * these data symbols by name (ir_lowering `callback_thunk`), so a rename is an edit there too.
+ *  - `sprout_callback_depth` is the number of callbacks entered and not yet left. The thunk raises
+ *    it on entry and lowers it on return; non-zero means C frames sit on the running task's stack.
+ *  - `sprout_callback_thread_ok` is 1 on the thread that runs Sprout (set in sprout_scheduler_init)
+ *    and 0 on any other thread, whose call into a callback must stop (D4a).
+ * `sprout_callback_no_park` fails with ``callback cannot park: `<op>` ``; every runtime function
+ * that may park calls `sprout_no_park_check` on entry, before any fast path (D3a), naming the C
+ * extern without its leading `__`. */
+#if defined(_WIN32) && !defined(__MINGW32__)
+#define SPROUT_THREAD_LOCAL __declspec(thread)
+#else
+#define SPROUT_THREAD_LOCAL _Thread_local
+#endif
+extern long long sprout_callback_depth;
+extern SPROUT_THREAD_LOCAL unsigned char sprout_callback_thread_ok;
+__attribute__((noreturn)) void sprout_callback_no_park(const char* op);
+static inline void sprout_no_park_check(const char* op) {
+  if (sprout_callback_depth != 0) sprout_callback_no_park(op);
+}
+
 /* Nonzero when `addr` lies in the guard region of the running green task's stack (or the
  * pump's). For the crash handler: such a fault is a stack overflow. Signal-safe. */
 int sprout_sched_fault_in_guard(const void* addr);

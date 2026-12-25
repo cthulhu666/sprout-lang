@@ -5670,6 +5670,7 @@ static long long proc_deadline(long long timeout_ms) {
 // timeout_ms 0 means no timeout. The Sprout wrapper has already checked every argument.
 long long proc_run_raw(long long argv_val, long long has_stdin, long long stdin_val,
                        long long timeout_ms, long long max_output_bytes, long long new_group) {
+  sprout_no_park_check("proc_run_raw");
   char** argv = sprout_vec_string_to_argv(argv_val);
   if (argv == NULL) return proc_not_started("out of memory");
   if (argv[0] == NULL) sprout_fail("proc_run_raw: empty argv");   /* proc_run_with rejects it */
@@ -6263,6 +6264,9 @@ static void term_clear_reader_parked(void* unused) {
  * parent shell shares — the classic "shell misbehaves after the program exits"
  * bug. Waiting for readability first means the read that follows cannot block. */
 long long term_read_avail(long long max_val, long long ms_val) {
+  /* `ms <= 0` is the documented "don't wait at all": it never parks, so only a wait is refused in a
+   * C callback (docs/c-callbacks-v0.md D3a), whatever stdin is. */
+  if (ms_val > 0) sprout_no_park_check("term_read_avail");
   unsigned char buf[4096];
   /* Test-and-clear in ONE operation. A plain `if (flag) flag = 0;` is a load then
    * a store, and a SIGWINCH delivered between them is overwritten by the store and
@@ -7935,8 +7939,26 @@ long long sprout_field(long long h, long long idx) {
   return ((struct SproutField*)(uintptr_t)h)[idx].w;
 }
 
+/* C calling Sprout (docs/c-callbacks-v0.md). The thunk of a `c_callback` reads these two symbols,
+ * and `sprout_callback_foreign_thread` is what it calls on a thread the runtime did not start.
+ * `sprout_scheduler_init` sets the flag on the runtime thread. */
+long long sprout_callback_depth = 0;
+SPROUT_THREAD_LOCAL unsigned char sprout_callback_thread_ok = 0;
+
+/* A runtime failure while a callback is on the stack: C frames sit between here and `main`, and a
+ * library may be mid-call, so no atexit handler may run (D3a, premise 11). `_Exit` runs none and
+ * flushes no stdio buffer, hence the flushes (a `term_write` without a newline is still buffered)
+ * and the terminal restore, the one atexit handler whose work is not optional. */
+static __attribute__((noreturn)) void sprout_callback_exit(void) {
+  fflush(stdout);
+  fflush(stderr);
+  term_restore_on_exit();
+  _Exit(1);
+}
+
 __attribute__((noreturn)) void sprout_abort_match(void) {
   fprintf(stderr, "runtime error: non-exhaustive match\n");
+  if (sprout_callback_depth != 0) sprout_callback_exit();
   exit(1);
 }
 /* The general fatal path, shared with the poll and scheduler TUs via sprout_scheduler.h.
@@ -7945,7 +7967,25 @@ __attribute__((noreturn)) void sprout_abort_match(void) {
  * subsystems as builtins no user could find. */
 __attribute__((noreturn)) void sprout_fail(const char* msg) {
   fprintf(stderr, "runtime error: %s\n", msg);
+  if (sprout_callback_depth != 0) sprout_callback_exit();
   exit(1);
+}
+
+/* A parking operation was reached inside a callback (D3a). `op` is the C extern's name, without its
+ * leading `__`. Not a Sprout builtin: only the runtime calls it. */
+__attribute__((noreturn)) void sprout_callback_no_park(const char* op) {
+  char msg[96];
+  snprintf(msg, sizeof(msg), "callback cannot park: `%s`", op);
+  sprout_fail(msg);
+}
+
+/* D4a: the thunk of a callback found `sprout_callback_thread_ok` clear, so C called it from a thread
+ * the runtime did not start. That thread has no task and no root stack, so nothing of Sprout may
+ * run on it. Writes as `sov_write` does and leaves through `_exit`: `exit` would run the atexit
+ * collection on this thread, and a stdio flush could wait for a lock the runtime thread holds. */
+__attribute__((noreturn)) void sprout_callback_foreign_thread(void) {
+  sov_write("runtime error: callback called from a thread the runtime did not start\n");
+  _exit(70);
 }
 
 long long str_concat(long long left_i, long long right_i) {
@@ -10402,6 +10442,7 @@ static void append_header_block(ByteBuf* out, const char* raw) {
 
 long long http_request(const char* method, const char* url, const char* headers_raw, const char* body, long long timeout_ms,
                        long long max_header_bytes, long long max_body_bytes) {
+  sprout_no_park_check("http_request");
   if (method == NULL) sprout_fail("http_request: null method");
   if (url == NULL) sprout_fail("http_request: null url");
   if (headers_raw == NULL) sprout_fail("http_request: null headers");
@@ -11606,6 +11647,7 @@ static long long tcp_net_err1(long long ctor_tag, const char* detail) {
 }
 
 long long tcp_connect(const char* host, long long port) {
+  sprout_no_park_check("tcp_connect");
   if (host == NULL) sprout_fail("tcp_connect: null host");
   if (port < 1 || port > 65535) {
     return tcp_net_err1(
@@ -11854,6 +11896,7 @@ static void accept_park(long long listener) {
  * and poll again. Only park = 0 returns it. The retryable errnos still loop here, since each
  * consumes its queued connection. A call that never parks does not touch g_accept_streak. */
 long long tcp_accept(long long listener, long long park) {
+  if (park) sprout_no_park_check("tcp_accept");   /* park == 0 never parks: `try_accept` */
   if (listener <= 0 || listener >= 2048 || !g_listener_used[listener])
     return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   if (park && g_accept_streak[listener] >= ACCEPT_FAIR_STREAK) accept_park(listener);
@@ -11940,6 +11983,7 @@ typedef enum { TCP_WAIT_FOREVER, TCP_WAIT_DEADLINE } TcpWaitMode;
  * `scheduler_park_on_fd` alone, with no timer. Scheduled for deletion once a wait-forever readiness
  * primitive replaces it (see BACKLOG). */
 long long tcp_read_exact(long long conn, long long count) {
+  sprout_no_park_check("tcp_read_exact");
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   if (count != 1) {
     return tcp_net_err1(
@@ -12022,6 +12066,7 @@ static TcpSendOutcome tcp_send_all(long long conn, const unsigned char* p, size_
 }
 
 void tcp_write(long long conn, const char* payload) {
+  sprout_no_park_check("tcp_write");
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) sprout_fail("tcp_write: unknown connection handle");
   if (payload == NULL) sprout_fail("tcp_write: null payload");
   int err = 0;
@@ -12031,6 +12076,7 @@ void tcp_write(long long conn, const char* payload) {
 }
 
 long long tcp_write_all(long long conn, long long payload_h) {
+  sprout_no_park_check("tcp_write_all");
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   BytesVal* payload = (BytesVal*)(uintptr_t)payload_h;
   if (payload == NULL) sprout_fail("tcp_write_all: null payload");
@@ -12053,6 +12099,7 @@ long long tcp_write_all(long long conn, long long payload_h) {
  * `idle_ms <= 0` polls once and reports a timeout rather than blocking, matching
  * tcp_read_some/tcp_wait so a caller can pass an already-spent budget without a special case. */
 long long tcp_write_all_timeout(long long conn, long long payload_h, long long idle_ms) {
+  sprout_no_park_check("tcp_write_all_timeout");
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   BytesVal* payload = (BytesVal*)(uintptr_t)payload_h;
   if (payload == NULL) sprout_fail("tcp_write_all_timeout: null payload");
@@ -12085,6 +12132,7 @@ long long tcp_write_all_timeout(long long conn, long long payload_h, long long i
  * remaining slice and get an immediate answer when it is spent — the convention every non-parking
  * primitive here shares. */
 long long tcp_wait(long long conn, long long interest, long long ms) {
+  if (ms > 0) sprout_no_park_check("tcp_wait");   /* `ms <= 0` answers "not ready" without a park */
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   if (interest != SPROUT_POLL_READ && interest != SPROUT_POLL_WRITE)
     return tcp_net_err1(SPROUT_TAG(stdlib$net$TcpInvalidArgument), "tcp_wait: interest must be read or write");

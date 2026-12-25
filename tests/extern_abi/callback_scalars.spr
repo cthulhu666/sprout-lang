@@ -1,0 +1,92 @@
+module main
+
+import stdlib.foreign (F32, I8, I16, I32, U8, U16, U32, Ptr, Const, f32, f32_to_double, i8_to_int, i16_to_int,
+                       i32_to_int, u8_to_int, u16_to_int, u32_to_int, i8_wrapping, i16_wrapping, i32_wrapping,
+                       u8_wrapping, u16_wrapping, u32_wrapping, ptr_add_bytes, c_callback)
+
+# One Sprout callback per scalar class, called from C (docs/c-callbacks-v0.md §6.2). Each callback
+# prints what it received and returns that plus one, so the argument is read from its own width, and
+# the result reaches C truncated to its width and, for a narrow one, extended per its signedness.
+
+extern fn run_i8(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_u8(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_i16(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_u16(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_i32(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_u32(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_f32(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_double(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_int(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_ptr(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_unit(cb: Ptr Const Unit) -> Unit !{IO}
+extern fn run_zero(cb: Ptr Const Unit) -> Unit !{IO}
+
+fn cb_i8(a: I8) -> I8 !{IO} =
+  do
+    print(`sprout: i8 ${i8_to_int(a)}`)
+    i8_wrapping(i8_to_int(a) + 1)
+
+fn cb_u8(a: U8) -> U8 !{IO} =
+  do
+    print(`sprout: u8 ${u8_to_int(a)}`)
+    u8_wrapping(u8_to_int(a) + 1)
+
+fn cb_i16(a: I16) -> I16 !{IO} =
+  do
+    print(`sprout: i16 ${i16_to_int(a)}`)
+    i16_wrapping(i16_to_int(a) + 1)
+
+fn cb_u16(a: U16) -> U16 !{IO} =
+  do
+    print(`sprout: u16 ${u16_to_int(a)}`)
+    u16_wrapping(u16_to_int(a) + 1)
+
+fn cb_i32(a: I32) -> I32 !{IO} =
+  do
+    print(`sprout: i32 ${i32_to_int(a)}`)
+    i32_wrapping(i32_to_int(a) + 1)
+
+fn cb_u32(a: U32) -> U32 !{IO} =
+  do
+    print(`sprout: u32 ${u32_to_int(a)}`)
+    u32_wrapping(u32_to_int(a) + 1)
+
+# 0.1 is not a float: the result is rounded to the nearest one on the way out.
+fn cb_f32(a: F32) -> F32 !{IO} =
+  do
+    print(`sprout: f32 ${double_to_string(f32_to_double(a))}`)
+    f32(0.1)
+
+fn cb_double(a: Double) -> Double !{IO} =
+  do
+    print(`sprout: double ${double_to_string(a)}`)
+    a * 2.0
+
+fn cb_int(a: Int) -> Int !{IO} =
+  do
+    print(`sprout: int ${a}`)
+    a + 1
+
+fn cb_ptr(p: Ptr Const Unit) -> Ptr Const Unit = ptr_add_bytes(8, p)
+
+fn cb_unit(a: I32) -> Unit !{IO} = print(`sprout: unit ${i32_to_int(a)}`)
+
+fn cb_zero() -> Int !{IO} =
+  do
+    print("sprout: zero")
+    7
+
+fn main() -> Unit !{IO} =
+  do
+    run_i8(c_callback(cb_i8))
+    run_u8(c_callback(cb_u8))
+    run_i16(c_callback(cb_i16))
+    run_u16(c_callback(cb_u16))
+    run_i32(c_callback(cb_i32))
+    run_u32(c_callback(cb_u32))
+    run_f32(c_callback(cb_f32))
+    run_double(c_callback(cb_double))
+    run_int(c_callback(cb_int))
+    run_ptr(c_callback(cb_ptr))
+    run_unit(c_callback(cb_unit))
+    run_zero(c_callback(cb_zero))

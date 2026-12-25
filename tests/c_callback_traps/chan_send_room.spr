@@ -1,0 +1,24 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.task (Scope, with_scope)
+import stdlib.chan (chan_new, chan_send, chan_error_message)
+
+# A `chan_send` into a buffer with room would not park, and traps anyway: the check is on entry, so it
+# does not depend on the buffer's state (docs/c-callbacks-v0.md D3a).
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn send_with_room(s: Scope) -> Int !{IO} =
+  do
+    let Ok ch = chan_new(s, 4) else Err e -> panic(chan_error_message(e))
+    chan_send(ch, 1)
+    0
+
+fn cb() -> Int !{IO} = with_scope(send_with_room)
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")

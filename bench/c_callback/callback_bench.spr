@@ -1,0 +1,44 @@
+module main
+
+# Cost of a Sprout comparator called by `qsort`, against a C comparator (docs/c-callbacks-v0.md §6.3):
+# one million `I32`s sorted by libc's `qsort`. The array is built and checked in callback_bench.c; the
+# two paths differ only in the function pointer handed to `qsort`.
+#
+# usage: callback_bench <path> <n>   (path is `sprout` or `c`; n > 0)
+
+import stdlib.argv as argv
+import stdlib.foreign (Ptr, Const, I32, c_callback, unsafe_peek_i32, i32)
+
+extern fn bench_c_comparator() -> Ptr Const Unit !{IO}
+extern fn bench_sort(cmp: Ptr Const Unit, n: Int) -> Int !{IO}
+extern fn bench_count(n: Int) -> Int !{IO}
+
+fn compare(a: Ptr Const I32, b: Ptr Const I32) -> I32 !{IO} =
+  do
+    let x = unsafe_peek_i32(0, a)
+    let y = unsafe_peek_i32(0, b)
+    i32(if x < y then -1 else if x > y then 1 else 0)
+
+fn comparator(name: String) -> Ptr Const Unit !{IO} =
+  if name == "sprout" then c_callback(compare) else bench_c_comparator()
+
+let usage = "usage: callback_bench <path> <n>"
+
+fn usage_error() -> Int !{IO} =
+  do
+    eprint(usage)
+    1
+
+fn run(name: String, n: Int) -> Int !{IO} =
+  do
+    cmp <- comparator(name)
+    us <- bench_sort(cmp, n)
+    cmps <- bench_count(n)
+    print(`${name} n=${n} us=${us} compares=${cmps}`)
+    0
+
+fn main() -> Int !{IO} =
+  do
+    let Ok([name, n_text]) = argv.all() else usage_error()
+    let Just(n) = parse_int(n_text) else usage_error()
+    if n <= 0 || (name != "sprout" && name != "c") then usage_error() else run(name, n)

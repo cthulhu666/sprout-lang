@@ -1,0 +1,29 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+
+# Sprout calls C, C calls the callback, the callback calls C, which calls it back, four levels deep
+# (docs/c-callbacks-v0.md §6.2). Every callback allocates a string and a list, then calls C, then reads
+# them: they, and the values `main` holds across the first call, must survive the collections the
+# nested calls cause (the recipe runs this under SPROUT_GC_STRESS=1).
+
+extern fn c_apply(cb: Ptr Const Unit, n: Int) -> Int !{IO}
+
+fn sum_to(n: Int, acc: Int) -> Int = if n == 0 then acc else sum_to(n - 1, acc + n)
+
+fn step(n: Int) -> Int !{IO} =
+  if n == 0 then 100
+  else
+    do
+      let tag = `level ${n}`
+      let items = list_map(\i -> i * n, [1, 2, 3, 4])
+      let below = c_apply(c_callback(step), n - 1)
+      print(`${tag}: below=${below} items=${list_fold(\ (a, b) -> a + b, 0, items)}`)
+      below + n
+
+fn main() -> Unit !{IO} =
+  do
+    let held = `held ${sum_to(10, 0)}`
+    let nums = [7, 8, 9]
+    let r = c_apply(c_callback(step), 4)
+    print(`main: ${held} ${list_fold(\ (a, b) -> a + b, 0, nums)} result=${r}`)

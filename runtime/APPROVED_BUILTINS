@@ -41,9 +41,15 @@
 #     load of a Bytes data word, a closure call and a keep-alive, so there is nothing to
 #     allowlist. See docs/foreign-memory-v0.md §4.2 and §4.5.
 #   c_callback — stdlib.foreign, docs/c-callbacks-v0.md. A COMPILER INTRINSIC with no C definition:
-#     `c_callback(f)` is the address of a thunk the compiler writes for top-level function `f`
-#     (stage 1B; until then it is a checked call that code generation rejects), so there is no
-#     @c_callback symbol to allowlist. Like the peeks above, its `extern fn` is never declared.
+#     `c_callback(f)` is the address of a thunk the compiler writes for top-level function `f`, so
+#     there is no @c_callback symbol to allowlist. Like the peeks above, its `extern fn` is never
+#     declared.
+#   sprout_callback_depth, sprout_callback_thread_ok — the data symbols a `c_callback` thunk reads
+#     (docs/c-callbacks-v0.md §7.2): the number of callbacks entered, and a thread-local flag set on
+#     the thread that runs Sprout. Like the ABI markers, DATA, not functions: no `extern fn` names
+#     them and the thunk declares them itself (`external global`), only when it exists.
+#   sprout_callback_no_park — the runtime's own failure for a parking operation inside a callback,
+#     called from C by every may-park entry. No Sprout name and no `declare`: not a builtin.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
 #     stdlib.bits, added 2026-08-17. Also COMPILER INTRINSICS with no runtime
 #     symbol: each lowers to one LLVM instruction (and/or/xor/shl/ashr/lshr;
@@ -118,6 +124,7 @@ regex_validate
 sprout_abort_match
 sprout_alloc_obj  # arity-generic boxed-product allocation; replaces the former sprout_make0..sprout_make10 set (codegen now emits one call plus a store per field, as IRMakeTuple already did). Allocation writes the GC object header, so it cannot live in Sprout
 sprout_alloc_closure  # closure-env allocation carrying the closure's parameter count; writes the GC object header (kind plus the packed capture-count/arity aux), so it cannot live in Sprout. Replaces sprout_alloc_closure_env, which recorded no arity
+sprout_callback_foreign_thread  # the thunk of a `c_callback` calls it when C enters a callback on a thread the runtime did not start (docs/c-callbacks-v0.md D4a). Correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6): it writes the message and ends the process with `_exit`, which compiled code cannot do without declaring `write` and `_exit`, and a declare of either clashes with a user `extern fn write` (ir_lowering.extern_header_conflict). `exit` would run the atexit collection on the wrong thread
 sprout_closure_arity_check  # guards every application of a closure VALUE, whose arity a Sprout function type does not determine (`\(x, y) -> …` and `\x -> \y -> …` share one type). Reads the GC header word, which Sprout cannot address, and must abort without returning, which no Sprout expression can do
 sprout_gc_write_barrier  # emitted after a linear in-place reuse stores into a cell that may be old (docs/gc-generational-v0.md §14.4). The remembered set is collector state Sprout code cannot reach; skipping reuse for old cells would need the same header test and give up reuse for the long-lived cells
 sprout_alloc_tuple_blob

@@ -1,0 +1,19 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.terminal as terminal
+
+# A panic in a callback leaves through `_Exit` (docs/c-callbacks-v0.md §6.2): the partial line
+# written before it is flushed first.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn cb() -> Int !{IO} =
+  do
+    terminal.write("partial")
+    panic("boom")
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

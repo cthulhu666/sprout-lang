@@ -1,0 +1,15 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I8, I32, U16, c_callback, i32_to_int, i8_wrapping, i8_to_int)
+
+# C callback shape: the thunk of `c_callback(f)` for a narrow signed result and parameters of three
+# widths, so the golden IR pins the `define` with its result attribute, the thread-local flag read,
+# the depth counter and the conversions, and `just windows-ir-gate` compiles it for the Win64 targets.
+# Its IR also feeds `check-approved-builtins` and `extern-abi-check`, which need a module that declares
+# the runtime symbols of a callback (docs/c-callbacks-v0.md §7.2).
+
+extern fn shape_call(cb: Ptr Const Unit) -> Unit !{IO}
+
+fn shape_cb(a: I8, b: U16, c: I32) -> I8 = i8_wrapping(i8_to_int(a) + i32_to_int(c))
+
+fn main() -> Unit !{IO} = shape_call(c_callback(shape_cb))

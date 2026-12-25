@@ -1,0 +1,15 @@
+module main
+
+# A C callback with a by-value struct parameter type-checks (`check_ok/c_callback_signatures.spr`)
+# and stops at code generation until docs/c-callbacks-v0.md stage 1C. The call is reachable from
+# `main`, so dead-code elimination keeps it.
+
+import stdlib.foreign (Ptr, Const, I32, U8, c_callback, ptr_to_int)
+
+extern type Span = (data: Ptr Const U8, size: Int)
+
+fn on_span(s: Span, n: I32) -> I32 = n
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(on_span)
+  in print(ptr_to_int(p))

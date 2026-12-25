@@ -1,6 +1,6 @@
 # C callbacks v0: C calling Sprout
 
-Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stage 1A (the checker rule) landed, stage 1B is next.** Issue: #926. Siblings: #923 (C scalars, landed,
+Status: **design approved (D1a, D2a, D3a, D4a with the `sprout_callback_foreign_thread` builtin, D5a); stages 1A (the checker rule) and 1B (scalar callbacks) landed, 1C (struct parameters and results) is next.** Issue: #926. Siblings: #923 (C scalars, landed,
 docs/extern-c-abi-v0.md), #924 (`stdlib.foreign`, landed, docs/foreign-memory-v0.md), #925 (C structs
 by value, landed, docs/c-structs-v0.md).
 
@@ -299,6 +299,19 @@ and the optimiser may drop, duplicate or move. Tested: a pure function taking `c
 - Parking traps on entry to the parking operation (D3a). A foreign-thread call exits (D4a).
 - The pointer is valid for the life of the process; there is nothing to free.
 
+### 6.3 Measured cost
+
+`bench/c_callback/bench.sh`: libc `qsort` over 10^6 `I32`, a Sprout comparator against a C one behind
+the same pointer, `-O2`, Apple M3 Pro (`bench/results-2026-12-25-c-callback.md`).
+
+| path | median ns/comparison | median / c |
+|---|---:|---:|
+| c | 3.71 | 1.00x |
+| sprout | 5.06 | 1.36x |
+
+A Sprout callback costs about 1.3 ns more per call than a C one: the thread-flag check, the depth
+counter on each side of the call and the parameter and result conversions.
+
 ## 7. Implementation overview
 
 ### 7.1 Checker
@@ -322,12 +335,29 @@ declarations:
   `wrapped_extern`, `tables_of`) with `is_unit` for a `void` result. `ast_to_ir.c_class_of` is not
   reused for the check: it maps every non-boundary type, and a missing annotation, to `i64`.
 
-Stage 1B reads the same site list for the thunks. `typecheck_bundle_question` (the REPL's `:type`)
+Stage 1B does not read the site list: the call is translated where it stands, and the thunk is
+built from `f`'s own `TFnDecl`. `typecheck_bundle_question` (the REPL's `:type`)
 infers its question after the post-pass, so `:type c_callback(f)` skips the signature rules; a
 question is only typed, never lowered, so it cannot reach code generation. Eval goes through
 `compile_question_ir`, which bundles the question as a `main` and takes every rule.
 
 ### 7.2 IR and lowering
+
+**As built in 1B (scalars).** One text-only thunk per `f`; there is no inner `IRFunction`, because a
+scalar position needs no record. `ast_to_ir` translates `c_callback(f)` at its call site
+(`translate_callback_call`): it reads `f`'s `TFnDecl` from `env.prog.plan.decls`, tests each
+position with `c_layout.extern_type_of` first (a by-value struct position, aliases included, is the
+codegen `Err` "`c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C"), takes
+the classes with `extern_abi_of`, and emits `IRCFnPtr r f abi`, the op carrying the C signature.
+`ProgEnv.callback_tables` holds the extern-type tables, built only when the program declares
+`c_callback`. Lowering writes `r = ptrtoint ptr @f$cb to i64` and, from `walk_blocks_for_globals`
+(both the batch and the streaming path, once per `f` per module), the thunk, and once per module
+`declare void @sprout_callback_foreign_thread() noreturn`, `@sprout_callback_depth = external global
+i64` and `@sprout_callback_thread_ok = external thread_local global i8`. The conversions are the
+mirror of an extern call's, written by the same helpers (`extern_result_conv` for a parameter,
+`extern_arg_conv` for the result). A user `extern fn` of one of the three runtime names is a compile
+error, since the module would declare it twice. The text below is the 1C design; the struct parts
+are not built.
 
 The thunk is split in two, so that rooting sees every allocation and the foreign-thread check runs
 before any root push:
@@ -394,8 +424,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
 
 ## 10. Open questions
 
-1. Windows: a `_Thread_local` runtime variable read from IR (`external thread_local global`) across
-   objects, and `_exit` in the UCRT. Settle before 1B; D4b is the fallback.
+1. Windows: the IR side compiles for COFF x64/arm64 (`windows-ir-gate`); the link and `_exit` are
+   unverified until the runtime links on Windows. D4b is the fallback.
 2. `--target`: a scalar-only callback does not need the classifier's target; a struct one does, as a
    struct extern does. Same error text as the extern's.
 
@@ -403,8 +433,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
 
 1. ~~**1A** — the checker rule and errors (§6.1, §7.1); `c_callback` reaching code generation is an
    `Err` until 1B.~~ Landed.
-2. **1B** — scalar thunks, `IRCFnPtr`, D3a (counter, entry checks, backstop), D4a, the panic path;
-   struct signatures rejected until 1C. `qsort` and scalar e2e; the measurement.
+2. ~~**1B** — scalar thunks, `IRCFnPtr`, D3a (counter, entry checks, backstop), D4a, the panic path;
+   struct signatures rejected until 1C. `qsort` and scalar e2e; the measurement.~~ Landed.
 3. **1C** — struct parameters and results (D2a), the ABI marker, the struct gate extension.
 4. **Separate PR** — the `pump_loop` hardening (§3).
 5. **Stage 2** (separate design) — foreign-thread queue, userdata handles (D5b/D5c), closures,

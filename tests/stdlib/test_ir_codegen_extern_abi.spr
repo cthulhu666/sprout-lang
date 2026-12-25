@@ -186,7 +186,63 @@ let header_clash_src =
   "extern fn str_concat(x: Double) -> Double !{IO}\n" ++
   "fn main() -> Int !{IO} = 0\n"
 
+# One `c_callback` of each scalar class (docs/c-callbacks-v0.md §6.2, §7.2): the thunk C calls takes
+# and returns the C types and converts to and from Sprout's `i64`.
+let callback_src =
+  "module main\n" ++
+  "import stdlib.foreign (F32, I8, I16, I32, U8, U16, U32, Ptr, Const, c_callback, ptr_to_int)\n" ++
+  "fn cb_i8(a: I8) -> I8 = a\n" ++
+  "fn cb_u8(a: U8) -> U8 = a\n" ++
+  "fn cb_i16(a: I16) -> I16 = a\n" ++
+  "fn cb_u16(a: U16) -> U16 = a\n" ++
+  "fn cb_i32(a: I32) -> I32 = a\n" ++
+  "fn cb_u32(a: U32) -> U32 = a\n" ++
+  "fn cb_f32(a: F32, b: Double) -> F32 = a\n" ++
+  "fn cb_dbl(a: Double) -> Double = a\n" ++
+  "fn cb_int(a: Int, b: Ptr Const Unit) -> Ptr Const Unit = b\n" ++
+  "fn cb_unit(a: I32) -> Unit !{IO} = print(\"x\")\n" ++
+  "fn cb_zero() -> Int = 7\n" ++
+  "fn all_ptrs() -> Int =\n" ++
+  "  ptr_to_int(c_callback(cb_i8)) + ptr_to_int(c_callback(cb_u8)) + ptr_to_int(c_callback(cb_i16)) +\n" ++
+  "  ptr_to_int(c_callback(cb_u16)) + ptr_to_int(c_callback(cb_i32)) + ptr_to_int(c_callback(cb_u32)) +\n" ++
+  "  ptr_to_int(c_callback(cb_f32)) + ptr_to_int(c_callback(cb_dbl)) + ptr_to_int(c_callback(cb_int)) +\n" ++
+  "  ptr_to_int(c_callback(cb_zero))\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  let u = c_callback(cb_unit)\n" ++
+  "  in print(to_string(all_ptrs() + ptr_to_int(u) + ptr_to_int(c_callback(cb_i8))))\n"
+
+# A user extern named like a runtime symbol the thunk declares would declare it twice.
+let callback_clash_src =
+  "module main\n" ++
+  "import stdlib.foreign (I32, c_callback, ptr_to_int)\n" ++
+  "extern fn sprout_callback_foreign_thread() -> Unit !{IO}\n" ++
+  "fn cb(a: I32) -> I32 = a\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    sprout_callback_foreign_thread()\n" ++
+  "    print(to_string(ptr_to_int(c_callback(cb))))\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
+
+# The text of the thunk `name` defines, from its `define` to the closing brace.
+fn thunk_text(ir: String, name: String) -> String =
+  match string.find("define internal ", ir) with
+  | Nothing -> ""
+  | Just _ ->
+      match string.find("@" ++ name ++ "$cb(", ir) with
+      | Nothing -> ""
+      | Just at ->
+          match string.split_once("\n}\n", string.slice(at, string.length(ir), ir)) with
+          | Just (body, _) -> body
+          | Nothing -> ""
+
+fn at(needle: String, text: String) -> Int =
+  match string.find(needle, text) with
+  | Just i -> i
+  | Nothing -> -1
+
+fn count_of(needle: String, text: String) -> Int =
+  list_length(string.split(needle, text)) - 1
 
 fn param_of(name: String) -> ast.Param = ast.Param("p", Just(ast.TypeName(name)), ast.ModeDefault)
 
@@ -461,4 +517,65 @@ fn main() -> Unit !{IO} =
           clash <- program_ir(root, "header_clash", header_clash_src)
           assert_true(state, "X29: an extern whose name the header declares, with a non-i64 class, fails the compile",
                       has(clash, "compile failed") && has(clash, "str_concat"))
+
+          cb <- program_ir(root, "callback", callback_src)
+          let t_i8 = thunk_text(cb, "main.cb_i8")
+          assert_true(state, "C1: a signed narrow result carries signext before the type, a parameter no attribute",
+                      has(cb, "define internal signext i8 @main.cb_i8$cb(i8 %a0$c) {"))
+          assert_true(state, "C1: the parameter is sign-extended from its own width, the result truncated",
+                      has(t_i8, "%a0 = sext i8 %a0$c to i64") && has(t_i8, "%t$a0 = trunc i64 %r to i8")
+                        && has(t_i8, "ret i8 %t$a0"))
+          assert_true(state, "C1: the function is called with the i64 the extension makes",
+                      has(t_i8, "%r = call i64 @main.cb_i8(i64 %a0)"))
+          assert_true(state, "C2: an unsigned one is zeroext and zero-extended",
+                      has(cb, "define internal zeroext i8 @main.cb_u8$cb(i8 %a0$c) {")
+                        && has(thunk_text(cb, "main.cb_u8"), "%a0 = zext i8 %a0$c to i64"))
+          assert_true(state, "C3: 16 and 32 bits, both signs",
+                      has(cb, "define internal signext i16 @main.cb_i16$cb(i16 %a0$c) {")
+                        && has(cb, "define internal zeroext i16 @main.cb_u16$cb(i16 %a0$c) {")
+                        && has(cb, "define internal signext i32 @main.cb_i32$cb(i32 %a0$c) {")
+                        && has(cb, "define internal zeroext i32 @main.cb_u32$cb(i32 %a0$c) {"))
+          let t_f32 = thunk_text(cb, "main.cb_f32")
+          assert_true(state, "C4: a float and a double parameter, a float result",
+                      has(cb, "define internal float @main.cb_f32$cb(float %a0$c, double %a1$c) {"))
+          assert_true(state, "C4: a float is widened to double, then bitcast; a double is bitcast",
+                      has(t_f32, "%a0$d = fpext float %a0$c to double\n  %a0 = bitcast double %a0$d to i64")
+                        && has(t_f32, "%a1 = bitcast double %a1$c to i64"))
+          assert_true(state, "C4: a float result is bitcast to double, then narrowed",
+                      has(t_f32, "%t$a0$d = bitcast i64 %r to double\n  %t$a0 = fptrunc double %t$a0$d to float")
+                        && has(t_f32, "ret float %t$a0"))
+          assert_true(state, "C5: a Double crosses as a bitcast both ways",
+                      has(cb, "define internal double @main.cb_dbl$cb(double %a0$c) {")
+                        && has(thunk_text(cb, "main.cb_dbl"), "%t$a0 = bitcast i64 %r to double"))
+          let t_int = thunk_text(cb, "main.cb_int")
+          assert_true(state, "C6: an Int and a Ptr are i64 with no conversion",
+                      has(cb, "define internal i64 @main.cb_int$cb(i64 %a0, i64 %a1) {")
+                        && has(t_int, "%r = call i64 @main.cb_int(i64 %a0, i64 %a1)") && has(t_int, "ret i64 %r"))
+          assert_true(state, "C7: a Unit result is a void thunk that returns void",
+                      has(cb, "define internal void @main.cb_unit$cb(i32 %a0$c) {")
+                        && has(thunk_text(cb, "main.cb_unit"), "ret void"))
+          assert_true(state, "C8: a function with no parameters has a thunk with none",
+                      has(cb, "define internal i64 @main.cb_zero$cb() {")
+                        && has(thunk_text(cb, "main.cb_zero"), "%r = call i64 @main.cb_zero()"))
+          assert_true(state, "C9: the foreign-thread check comes first and calls the runtime function, then unreachable",
+                      has(t_int, "entry:\n  %ok = load i8, ptr @sprout_callback_thread_ok")
+                        && has(t_int, "call void @sprout_callback_foreign_thread()\n  unreachable"))
+          assert_true(state, "C10: the depth is raised before the call and lowered after it",
+                      has(t_int, "%d1 = add i64 %d0, 1\n  store i64 %d1, ptr @sprout_callback_depth")
+                        && has(t_int, "%d3 = sub i64 %d2, 1\n  store i64 %d3, ptr @sprout_callback_depth")
+                        && at("%d1 = add", t_int) < at("%r = call i64", t_int)
+                        && at("%r = call i64", t_int) < at("%d3 = sub", t_int))
+          assert_true(state, "C11: the runtime declare and the data symbols appear once each, whatever the thunk count",
+                      count_of("declare void @sprout_callback_foreign_thread() noreturn", cb) == 1
+                        && count_of("@sprout_callback_depth = external global i64", cb) == 1
+                        && count_of("@sprout_callback_thread_ok = external thread_local global i8", cb) == 1)
+          assert_true(state, "C12: a function used twice has one thunk",
+                      count_of("define internal signext i8 @main.cb_i8$cb(", cb) == 1)
+          ok_cb <- ir_verify.clang_verifies_ir(cb)
+          assert_true(state, "C13: clang accepts the module", ok_cb)
+          assert_false(state, "C14: a program with no c_callback names no callback symbol", has(bd, "sprout_callback"))
+
+          cb_clash <- program_ir(root, "callback_clash", callback_clash_src)
+          assert_true(state, "C15: a user extern named like the runtime symbol fails the compile, naming it",
+                      has(cb_clash, "compile failed") && has(cb_clash, "sprout_callback_foreign_thread"))
     summary(state)

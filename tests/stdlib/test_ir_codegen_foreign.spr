@@ -71,6 +71,15 @@ fn index_of(needle: String, text: String) -> Int =
   | Just i -> i
   | Nothing -> -1
 
+# The IR, or the error message in its place: an assertion on its text then fails on that.
+fn ir_or_error(src: String) -> String !{IO} =
+  match translate_source(src) with
+  | Ok t -> t
+  | Err m -> m
+
+fn count_of(needle: String, text: String) -> Int =
+  list_length(string.split(needle, text)) - 1
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -177,11 +186,43 @@ fn main() -> Unit !{IO} =
     lv <- translated_err_contains(lend_value_src, "unsafe_lend_bytes")
     assert_true(state, "L2a: the lend cannot be used as a first-class value", lv)
 
-    # --- c_callback: checked at the call, no thunk until docs/c-callbacks-v0.md stage 1B ---
+    # --- c_callback: the thunk C calls, from the call site (docs/c-callbacks-v0.md §6, §7.2) ---
     let cb_decls = "extern fn c_callback(f: a) -> Int\n\nfn compare(x: Int, y: Int) -> Int = x\n\n"
-    cb_call <- translated_err_contains(cb_decls ++ "fn ptr() -> Int = c_callback(compare)\n",
-                                       "c_callback: code generation is not implemented yet")
-    assert_true(state, "K1a: a c_callback call stops at code generation", cb_call)
+    cb_text <- ir_or_error(cb_decls ++ "fn ptr() -> Int = c_callback(compare)\n")
+    assert_true(state, "K1a: a c_callback call emits the thunk as an internal define with the C signature",
+                string.contains("define internal i64 @compare$cb(i64 %a0, i64 %a1) {", cb_text))
+    assert_true(state, "K1a: and the pointer is its address as an i64",
+                string.contains("ptrtoint ptr @compare$cb to i64", cb_text))
+    assert_true(state, "K1a: the thunk calls the function with i64 arguments",
+                string.contains("call i64 @compare(i64 %a0$c, i64 %a1$c)", cb_text)
+                  || string.contains("call i64 @compare(i64 %a0, i64 %a1)", cb_text))
+    assert_true(state, "K1a: the foreign-thread flag is read first, ahead of the depth counter",
+                index_of("load i8, ptr @sprout_callback_thread_ok", cb_text) >= 0
+                  && index_of("load i8, ptr @sprout_callback_thread_ok", cb_text)
+                       < index_of("load i64, ptr @sprout_callback_depth", cb_text))
+    assert_true(state, "K1a: the runtime declare and the two data symbols are written once each",
+                count_of("declare void @sprout_callback_foreign_thread() noreturn", cb_text) == 1
+                  && count_of("@sprout_callback_depth = external global i64", cb_text) == 1
+                  && count_of("@sprout_callback_thread_ok = external thread_local global i8", cb_text) == 1)
+    twice_text <- ir_or_error(cb_decls ++ "fn two() -> Int = c_callback(compare) + c_callback(compare)\n")
+    assert_true(state, "K1a: two uses of one function make one thunk and one set of symbols",
+                count_of("define internal i64 @compare$cb(", twice_text) == 1
+                  && count_of("declare void @sprout_callback_foreign_thread()", twice_text) == 1)
+    cb_other <- translated_ok_contains("fn plain() -> Int = 1\n", "sprout_callback")
+    assert_false(state, "K1a: a program with no c_callback names no callback symbol", cb_other)
+    let cb_struct_decls = "extern fn c_callback(f: a) -> Int\n\nextern type Pair = (a: Int, b: Int)\ntype alias Twin = Pair\n\n"
+    cb_struct_param <- translated_err_contains(
+      cb_struct_decls ++ "fn take(p: Pair, n: Int) -> Int = n\n\nfn ptr() -> Int = c_callback(take)\n",
+      "`take`: a by-value struct parameter or result lands in #926 stage 1C")
+    assert_true(state, "K1c: a struct parameter stops at code generation", cb_struct_param)
+    cb_struct_result <- translated_err_contains(
+      cb_struct_decls ++ "fn make(n: Int) -> Pair = Pair(a = n, b = n)\n\nfn ptr() -> Int = c_callback(make)\n",
+      "`make`: a by-value struct parameter or result lands in #926 stage 1C")
+    assert_true(state, "K1c: a struct result stops at code generation", cb_struct_result)
+    cb_struct_alias <- translated_err_contains(
+      cb_struct_decls ++ "fn take(p: Twin) -> Int = 1\n\nfn ptr() -> Int = c_callback(take)\n",
+      "`take`: a by-value struct parameter or result lands in #926 stage 1C")
+    assert_true(state, "K1c: an alias of an extern type is one too", cb_struct_alias)
     cb_unused <- translated_ok_contains(cb_decls ++ "fn plain() -> Int = 1\n", "c_callback")
     assert_false(state, "K1b: an unused c_callback declaration reaches no IR", cb_unused)
     cb_value <- translated_err_contains(cb_decls ++ "fn bad() -> Int =\n  let g = c_callback\n  in 1\n",

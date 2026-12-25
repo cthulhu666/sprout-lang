@@ -568,10 +568,21 @@ value: `let g = c_callback` is a compile error. It takes a function by name, and
 
 `c_callback(f)` has `f`'s effect row, so a pure function cannot take the pointer of an `{IO}`
 callback (the ordinary "performs IO but is declared pure" error). `local` and `once` need no rule
-of their own: they apply only to function-typed parameters, which the type rule rejects. Code
-generation, the thunk C calls, is stage 1B: until it lands `--phase check`, the LSP and the IDE
-accept a valid use and `--emit-ir` stops with ``c_callback: code generation is not implemented yet
-(#926 stage 1B)``.
+of their own: they apply only to function-typed parameters, which the type rule rejects.
+
+The pointer is that of a thunk with the C signature of `f`: it converts the arguments as an extern
+result is converted (a narrow integer extended from its own width, an `F32` widened) and the result
+as an extern argument is (truncated, rounded to `float`), and is valid for the life of the process.
+A by-value struct parameter or result passes the checker but is not yet generated: `--emit-ir` stops
+with ``c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C``. At run time
+the callback runs on the stack of the task whose foreign call C is in. A runtime operation that may
+park the task (`chan_send`, `chan_recv`, `chan_select`, `task_await`, `task_sleep`, `task_yield`,
+scope joins, and the socket, process, DNS and HTTP waits) stops the program inside a callback, even
+when it would not have parked, with ``runtime error: callback cannot park: `op` `` and exit status 1;
+`try_accept` and the other calls that never park are unaffected. A panic or other runtime failure
+inside a callback flushes standard output and error and leaves through `_Exit(1)`. C calling the
+callback from a thread the runtime did not start prints ``runtime error: callback called from a
+thread the runtime did not start`` and exits with status 70.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no

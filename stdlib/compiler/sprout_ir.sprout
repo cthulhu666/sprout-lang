@@ -503,6 +503,12 @@ export type IROp (..) =
   # A GC trigger like any extern call. Only a shim emits it, never a plain call site: lowering
   # rejects an IRCall of a struct extern and an IRCCall of any other (ir_lowering.struct_call_error).
   | IRCCall String IRType String (List String) String
+  # IRCFnPtr <result> <fn-name> <abi> — the address of the C thunk of the top-level function
+  # <fn-name>, as an i64 (`c_callback(f)`, docs/c-callbacks-v0.md §7.2). <abi> is the C signature
+  # the thunk has: lowering writes the thunk as a global the first time it meets <fn-name>
+  # (ir_lowering.walk_blocks_for_globals), so the op carries everything the thunk needs. Always
+  # scalar, never a heap value, and not a GC trigger: the address is a constant.
+  | IRCFnPtr String String ExternAbi
   # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
   # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
   # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
@@ -722,6 +728,7 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRMemSet _ _ _ _ -> Nothing
   | IRCSlot _ _ _ -> Nothing
   | IRCCall _ _ fname _ _ -> Just(fname)
+  | IRCFnPtr _ _ _ -> Nothing
   | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
@@ -1005,6 +1012,7 @@ export fn print_op(op: IROp) -> String =
   | IRCCall r _kind fname args ret_slot ->
       "    " ++ r ++ " = c_call @" ++ fname ++ "(" ++ print_call_args(args) ++ ")"
         ++ (if ret_slot == "" then "" else " -> " ++ ret_slot)
+  | IRCFnPtr r f _ -> "    " ++ r ++ " = c_fn_ptr @" ++ f
   | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v

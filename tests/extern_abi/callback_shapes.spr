@@ -1,0 +1,33 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+
+# The shapes a callback's function can have (docs/c-callbacks-v0.md §7.2, §8): reachable only through
+# `c_callback`, self-tail-recursive, in a mutual tail-call group of unequal arity (the group's functions
+# have an unboxed twin and a trampoline), and a pointer held by a top-level `let`.
+
+extern fn call_one(name: String, cb: Ptr Const Unit, a: Int) -> Unit !{IO}
+extern fn call_two(name: String, cb: Ptr Const Unit, a: Int, b: Int) -> Unit !{IO}
+
+# Nothing else refers to it: dead-code elimination must keep it for the pointer.
+fn only_here(a: Int) -> Int = a * 2
+
+# Self tail call: a loop, so a million levels use no stack.
+fn countdown(n: Int, acc: Int) -> Int = if n == 0 then acc else countdown(n - 1, acc + n)
+
+# A mutual tail-call group whose members take a different number of arguments.
+fn ev(n: Int, tag: Int) -> Int = if n == 0 then tag else od(n - 1)
+
+fn od(n: Int) -> Int = if n == 0 then 0 else ev(n - 1, 1)
+
+let held: Ptr Const Unit = c_callback(only_here)
+
+fn main() -> Unit !{IO} =
+  do
+    call_one("only_here", c_callback(only_here), 21)
+    call_two("countdown", c_callback(countdown), 1000000, 0)
+    call_two("ev", c_callback(ev), 1000000, 5)
+    call_one("od", c_callback(od), 1000001)
+    call_one("held", held, 4)
+    # The same functions, called from Sprout, still work.
+    print(to_string(countdown(10, 0) + ev(6, 3) + od(3)))

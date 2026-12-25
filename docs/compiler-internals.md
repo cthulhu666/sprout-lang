@@ -686,6 +686,23 @@ of the struct and what is loaded or stored, alignment at least 8): the shim and 
 both use it. Clang's verifier does not compare a call's types with the `declare` (opaque pointers),
 so `tests/stdlib/compiler/test_cslot_lowering.spr` compares them as text.
 
+**`IRCFnPtr`** (stage 1B of `docs/c-callbacks-v0.md`; `ast_to_ir.translate_callback_call` is the only
+producer). `IRCFnPtr r f abi` is the address of the C thunk of top-level function `f`, with `abi` the
+C classes of `f`'s parameters and result. In `ir_rooting` it is a non-trigger with a never-heap
+result that uses nothing, as `IRCSlot` is. `ir_lowering` writes `r = ptrtoint ptr @f$cb to i64`, and
+`walk_blocks_for_globals` writes, once per `f` per module (a key beginning `@` in `statics`), the
+thunk `define internal [signext|zeroext] <cret> @f$cb(<cty> %a0$c, ...)`: the foreign-thread check
+(a load of `@sprout_callback_thread_ok`, a branch to `sprout_callback_foreign_thread`), the depth
+increment, each parameter converted to `i64` (`extern_result_conv`, as a result C returned), the call
+of `@f`, the decrement, the result converted back (`extern_arg_conv`). Parameters carry no
+`signext`/`zeroext` (on a definition they are a promise about the caller); the result does. Once per
+module, ahead of the first thunk, it also declares `sprout_callback_foreign_thread` and the two
+runtime data symbols (`sprout_callback_depth`, `external global i64`; `sprout_callback_thread_ok`,
+`external thread_local global i8`); a user `extern fn` of one of the three names is
+`extern_header_conflict`. A program with no `c_callback` is byte-identical to before. The runtime
+side is `sprout_no_park_check` (`runtime/sprout_scheduler.h`), `sprout_callback_no_park` and
+`sprout_callback_exit` in `runtime/sprout_runtime.c`.
+
 A module with a struct extern in its `declare`s also gets an ABI marker: `abi_marker_globals` adds
 `@__sprout_abi_<abi> = external global i8` and an `@llvm.used` reference to it, and the runtime
 defines the host's (`runtime/sprout_runtime.c`), so IR classified for another ABI fails to link
