@@ -326,9 +326,10 @@ result, called from a C loop 5 x 10^7 times, against the same function in C.
 
 A struct parameter costs far more than a scalar one. What the call adds: the thunk stores the
 registers into a slot, and the inner function builds one heap record per struct parameter
-(`sprout_alloc_obj`, a GC root across the call). The C function is a few instructions behind the
-same pointer (0.9 ns per call), so the ratio is large; the absolute cost is about 9 to 13 ns. The
-split between the allocation and the rest was not profiled. The runs were on a loaded machine
+(`sprout_alloc_obj`). A one-struct-parameter inner function roots nothing; a root appears from the
+second struct parameter on. The C function is a few instructions behind the same pointer (0.9 ns per
+call), so the ratio is large; the absolute cost is about 9 to 13 ns. The split among the slot stores,
+the allocation and the call was not profiled. The runs were on a loaded machine
 (load average 9 to 17), so the spread is wide; read the minimum. A hot callback should take its
 fields as scalars; a struct is for event-style callbacks such as WebGPU's.
 
@@ -388,12 +389,13 @@ and the foreign-thread check runs before any root push:
   lowering. Its parameter list is the one `struct_pass_entries` and `sret_entries` give a struct
   extern's `declare`: a `DirectSplit` struct is its registers, `DirectAgg` and `DirectInt` one
   coerced register value, `ByVal` and `Indirect` the incoming pointer. It does, in order: the slot
-  allocas (an 8-aligned `[N x i8]` per `Direct` struct parameter and per result slot, at the top of
+  allocas (an 8-aligned `[N x i8]` per `Direct` struct parameter and one for a `RetDirect` result, at the top of
   `entry` so they are static allocas); the D4a TLS check; `sprout_callback_depth` += 1; each `Direct`
   struct argument's registers stored into its slot; each narrow integer extended with an explicit
   `sext`/`zext` (parameters carry **no** `signext`/`zeroext`: on a definition LLVM reads them as a
   promise that the caller extended, which `docs/extern-c-abi-v0.md` §3.2 does not grant), each
-  `float` widened; the result slot zero-filled when the result is struct; the call
+  `float` widened; a `RetDirect` result slot zero-filled (a `RetSret` result is written into the caller's
+  buffer, whose padding is left as the caller had it); the call
   `call i64 @__sprout_cb$f(i64 …)` with slot addresses for structs; the decrement; the result: a
   `RetDirect` struct loaded from its slot in the coerced return form, a `RetSret` one already written
   through the caller's hidden first parameter (`ret void`), a narrow integer truncated with its
@@ -440,7 +442,9 @@ and the foreign-thread check runs before any root push:
     `{ptr, size_t}` among them.
   - Re-entry: Sprout calls C, C calls back, the callback calls C, which calls back again.
   - Allocation in a callback under `SPROUT_GC_STRESS`, with values live in the outer Sprout frame.
-  - `f` self-tail-recursive, in a mutual-TCO group, with a CPR worker.
+  - `f` self-tail-recursive, and in a mutual-TCO group (`tail`, `mutual`), and `f` calling a
+    function that has a CPR worker (`helper_worker`). `f` itself cannot have a CPR worker: its
+    result is a scalar or an extern struct, and workers are for ADT results.
 - `just extern-abi-struct-check` extended to the outer thunks' `define`s (callee-side `byval`,
   `sret`, `DirectAgg`, `Indirect`) on all six triples: `tests/extern_abi_struct/callbacks.spr`
   against `shapes.c`, by `check_extern_abi.sh --callbacks` (`docs/gates.md` §Extern ABI, by-value

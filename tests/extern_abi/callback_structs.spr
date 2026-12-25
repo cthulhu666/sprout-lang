@@ -40,6 +40,8 @@ extern fn call_exh_i6(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_exh_i5(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_exh_d8(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_tail(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_mutual(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_helper_worker(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_mk_pair(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_mk_small(cb: Ptr Const Unit) -> Int !{IO}
 extern fn call_mk_narrow(cb: Ptr Const Unit) -> Int !{IO}
@@ -120,6 +122,28 @@ fn cb_exh_d8(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g
 # Self tail call with a struct parameter: a loop, one record per round.
 fn cb_tail(p: Pair, acc: Int) -> Int = if p.a == 0 then acc + p.b else cb_tail(Pair(a = p.a - 1, b = p.b), acc + p.a)
 
+# Mutual tail calls with a struct parameter: `cb_ping` is the callback and is in a mutual-TCO group
+# with `cb_pong`.
+fn cb_ping(p: Pair, acc: Int) -> Int =
+  if p.a == 0 then acc + p.b else cb_pong(Pair(a = p.a - 1, b = p.b), acc + p.a)
+
+fn cb_pong(p: Pair, acc: Int) -> Int =
+  if p.a == 0 then acc + p.b else cb_ping(Pair(a = p.a - 1, b = p.b), acc + 1)
+
+# `f` itself cannot have a CPR worker (its result is a scalar or a struct, not an ADT), but it can call
+# one: `first_over` returns a `Maybe` that `cb_helper_worker` matches, so `first_over` gets a worker.
+fn first_over(xs: List Int, k: Int) -> Maybe Int =
+  match xs with
+  | [] -> Nothing
+  | [x | rest] -> if x > k then Just(x * 2) else first_over(rest, k)
+
+fn build_up(n: Int, acc: List Int) -> List Int = if n == 0 then acc else build_up(n - 1, Cons(n, acc))
+
+fn cb_helper_worker(p: Pair) -> Int =
+  match first_over(build_up(p.b, Nil), p.a) with
+  | Just v -> v
+  | Nothing -> -1
+
 # --- struct results ---
 
 fn cb_mk_pair(k: Int) -> Pair = Pair(a = k + 1099511627776, b = k + 1099511627777)
@@ -197,4 +221,6 @@ fn main() -> Unit !{IO} =
     expect("mk_exh", call_mk_exh(c_callback(cb_mk_exh)), 0)
     expect("combine", call_combine(c_callback(cb_combine)), 0)
     expect("alloc", call_many(c_callback(cb_alloc), 200), 65900)
+    expect("mutual", call_mutual(c_callback(cb_ping)), 2607)
+    expect("helper_worker", call_helper_worker(c_callback(cb_helper_worker)), 0)
     print(`${label} ${sum(kept, 0)}`)

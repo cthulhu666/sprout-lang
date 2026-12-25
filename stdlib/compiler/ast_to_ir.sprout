@@ -8028,8 +8028,8 @@ fn translate_callback_call(args: List typed_ast.TypedExpr, env: TxEnv, idx: Int,
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   let [typed_ast.TVar f _ _] = args else Err("ast_to_ir: internal error: c_callback needs the name of a top-level function; infer checks it")
   in do
-       (abi, marshal) <- callback_abi(f, env)
-       _ <- callback_inner_for(f, marshal, env)
+       (abi, marshal) <- try callback_abi(f, env)
+       try callback_inner_for(f, marshal, env)
        Ok((Nil, cur_label, list_builder_add(sprout_ir.IRCFnPtr(fresh_name(idx), f, abi), cur_ops),
            fresh_name(idx), idx + 1))
 
@@ -8065,16 +8065,14 @@ fn callback_inner_for(f: String, marshal: Maybe Marshal, env: TxEnv) -> Result S
         match dict_get("cb$" ++ f, known) with
         | Just _ -> Ok(())
         | Nothing ->
-            match build_callback_inner(f, m, env.prog) with
-            | Err msg -> Err(msg)
-            | Ok (inner_fn, next_idx) ->
-                do
-                  existing_lifted <- ref_read(env.lifted_ref)
-                  ref_write(env.lifted_ref, Cons(inner_fn, existing_lifted))
-                  lifted_idx <- ref_read(env.prog.lifted_idx_ref)
-                  ref_write(env.prog.lifted_idx_ref, dict_set(ir_lowering.callback_inner_name(f), next_idx, lifted_idx))
-                  ref_write(env.prog.eta_wrappers_ref, dict_set("cb$" ++ f, ir_lowering.callback_inner_name(f), known))
-                  Ok(())
+            do
+              (inner_fn, next_idx) <- try build_callback_inner(f, m, env.prog)
+              existing_lifted <- ref_read(env.lifted_ref)
+              ref_write(env.lifted_ref, Cons(inner_fn, existing_lifted))
+              lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+              ref_write(env.prog.lifted_idx_ref, dict_set(ir_lowering.callback_inner_name(f), next_idx, lifted_idx))
+              ref_write(env.prog.eta_wrappers_ref, dict_set("cb$" ++ f, ir_lowering.callback_inner_name(f), known))
+              Ok(())
 
 # `fn __sprout_cb$f(a0, ...) -> i64`, which the C thunk calls with one `i64` per position: a scalar as
 # `ir_lowering.callback_thunk_text` converted it, a struct parameter as the address of its slot, and for a
@@ -8088,10 +8086,10 @@ fn callback_inner_for(f: String, marshal: Maybe Marshal, env: TxEnv) -> Result S
 # across it. The second result is the next free `%t$N` index.
 fn build_callback_inner(f: String, m: Marshal, penv: ProgEnv) -> Result String (sprout_ir.IRFunction, Int) =
   do
-    (args, ops1, idx1, params) <- callback_inner_args(penv, m.params, list_builder_empty, 0, 0, Nil, Nil)
+    (args, ops1, idx1, params) <- try callback_inner_args(penv, m.params, list_builder_empty, 0, 0, Nil, Nil)
     let r = fresh_name(idx1)
     let call = sprout_ir.IRCall(r, callback_call_kind(m.result), f, args)
-    (result, ops2, idx2, params2) <- callback_inner_result(penv, m.result, r, list_builder_add(call, ops1), idx1 + 1, params)
+    (result, ops2, idx2, params2) <- try callback_inner_result(penv, m.result, r, list_builder_add(call, ops1), idx1 + 1, params)
     Ok((sprout_ir.IRFunction(ir_lowering.callback_inner_name(f), params2, "i64",
           [sprout_ir.IRBlock("entry", list_builder_build(list_builder_add(sprout_ir.IRRet(result), ops2)))]),
         idx2))
@@ -8119,11 +8117,9 @@ fn callback_inner_args(penv: ProgEnv, poss: List MarshalPos, ops: ListBuilder sp
             callback_inner_args(penv, rest, ops, idx, next + 1, Cons((name, kind), params),
                                 Cons(sprout_ir.param_ssa(name), acc))
         | MPStruct plan ->
-            match load_record(penv, plan, sprout_ir.param_ssa(name), 0, ops, idx) with
-            | Err msg -> Err(msg)
-            | Ok (rec, ops1, idx1) ->
-                callback_inner_args(penv, rest, ops1, idx1, next + 1,
-                                    Cons((name, callback_slot_kind()), params), Cons(rec, acc))
+            let (rec, ops1, idx1) = try load_record(penv, plan, sprout_ir.param_ssa(name), 0, ops, idx)
+            in callback_inner_args(penv, rest, ops1, idx1, next + 1,
+                                   Cons((name, callback_slot_kind()), params), Cons(rec, acc))
 
 fn callback_slot_kind() -> sprout_ir.IRType = sprout_ir.IRTScalar(type_kind.struct_call_result)
 
@@ -8137,12 +8133,10 @@ fn callback_inner_result(penv: ProgEnv, result: MarshalPos, r: String, ops: List
   | MPStruct plan ->
       let slot_name = "a" ++ int_to_string(list_length(params))
       in
-        match store_fields(penv, plan, FromRecord(r), sprout_ir.param_ssa(slot_name), 0, ops, idx) with
-        | Err msg -> Err(msg)
-        | Ok (ops1, idx1, _) ->
-            let zero = fresh_name(idx1)
-            in Ok((zero, list_builder_add(sprout_ir.IRConst(zero, 0), ops1), idx1 + 1,
-                   list_append(params, [(slot_name, callback_slot_kind())])))
+        let (ops1, idx1, _) = try store_fields(penv, plan, FromRecord(r), sprout_ir.param_ssa(slot_name), 0, ops, idx)
+            zero = fresh_name(idx1)
+        in Ok((zero, list_builder_add(sprout_ir.IRConst(zero, 0), ops1), idx1 + 1,
+               list_append(params, [(slot_name, callback_slot_kind())])))
 
 fn lend_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: '${source.foreign_lend_name}' cannot be used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It lowers to one inline sequence at its call site, so call it directly.`
