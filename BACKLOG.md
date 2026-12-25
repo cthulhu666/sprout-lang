@@ -798,6 +798,14 @@ Legend:
   (`docs/compiler-internals.md` §Bool-returning externs). A `CBool` class (`i8 zeroext`/`i1`)
   would let `Bool` mean C `bool` and retire that rule. `docs/extern-c-abi-v0.md` §10.
 
+- [ ] `P3` **`extern-abi-e2e` fails on aarch64 Linux, unseen because CI runs x86_64 only.**
+  `just linux-run extern-abi-e2e` on an aarch64 host fails for
+  `tests/extern_abi/struct_scalars.spr`: Sprout declares `i8 zeroext` (`sc_make`, `sc_mix`) where
+  aarch64-linux clang writes plain `i8`. Clang's `signext`/`zeroext` choice differs by architecture
+  (`docs/gates.md` §Extern ABI). Make the classifier or the gate follow the target's rule, and check
+  the struct fixtures that pass narrow scalars on all six triples. Verified on master, so not caused
+  by #926.
+
 - [ ] `P3` **`ByteBuf`, a pure linear byte buffer.** Pure Sprout output-building code (a base64
   encoder) runs 22-55x slower than C: it cannot append to a buffer without allocating per piece,
   and `MutVec` is `!{IO}`. A linear `ByteBuf` updated in place has a pure API, and extends to

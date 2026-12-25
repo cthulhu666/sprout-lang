@@ -678,16 +678,22 @@ unbuffered and stdout line-buffered, so a merged capture orders them by accident
 |---|---|
 | `chan_send_room` | `chan_send` into a channel with room traps: the check is on entry, not at the park |
 | `task_sleep`, `task_yield`, `accept_parks` | those operations trap (``callback cannot park: `op` ``, status 1) |
+| `park_ops` | one program run once per `CB_OP`: `chan_recv`, `chan_select`, `task_await`, `scope_join`, `await_deadline`, `tcp_connect`, `tcp_read_exact`, `tcp_write`, `tcp_write_all`, `http_request`, `proc_run_raw` each trap, named |
+| `tcp_wait_modes`, `tcp_write_all_timeout_modes`, `term_read_avail_modes` | the three entries with a caller-chosen mode that never parks: the mode (`ms` or `idle_ms` at 0 or below) runs and the waiting one traps |
 | `try_accept_ok` | `try_accept` (`tcp_accept` with `park` false) does not trap |
 | `panic_partial`, `abort_match` | a panic and `sprout_abort_match` leave through `_Exit` after a flush: a `terminal.write` with no newline before them is still on stdout |
+| `terminal_restore` | the same exit path puts the terminal back: the case forks, the child holds a pseudo-terminal in raw mode and panics in a callback, and the parent compares the terminal's modes with the ones it started with. Removing `term_restore_on_exit()` from `sprout_callback_exit` makes it print `terminal left raw` |
 | `foreign_thread` | C calling from a pthread exits 70 with the message, before any Sprout code runs |
-| `depth_restored` | a callback that returns leaves the depth at zero: a channel operation after it works |
+| `depth_restored` | two nested callbacks that return leave the depth at zero: a channel operation after them works |
 
-A new may-park runtime entry needs `sprout_no_park_check("<op>")` at its top (before any
-data-dependent fast path, unless a caller-chosen mode never parks) and a case here. The backstop in
-`park_to_pump` catches one that was missed, but names the operation `park`. Wired into
-`just dod`, `just gate` and `just ci-fast-gates` as `c-callback-traps`, and in the `macos` CI job
-after `extern-abi-e2e`.
+Covered: all 18 entries that carry `sprout_no_park_check`, each on its trap side, and the three
+two-mode entries on their no-trap side too. **Not covered:** the backstop in `park_to_pump`, which
+names the operation `park` and fires only for a parking entry the list misses; none is known, so no
+case reaches it. A new may-park runtime entry needs `sprout_no_park_check("<op>")` at its top (before
+any data-dependent fast path, guarded by the waiting mode when a caller-chosen mode never parks) and a
+case here: a `park_ops` line when it can be reached with nothing to park on, a case of its own
+otherwise. Wired into `just dod`, `just gate` and `just ci-fast-gates` as `c-callback-traps`, and in
+the `macos` CI job after `extern-abi-e2e`.
 
 ## Specialisation — `just spec-gate`
 

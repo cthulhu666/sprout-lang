@@ -2037,9 +2037,10 @@ extern-abi-e2e: bootstrap-from-seed
   echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2)"
 
 # What a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a): a parking runtime
-# operation traps on entry, `try_accept` does not, a panic or a match no arm covers leaves through
-# `_Exit` after a flush (a partial stdout line survives), a call from a foreign pthread exits 70, and a
-# callback that returns leaves the depth at zero. Exit status, stdout and stderr are checked apart, at
+# operation traps on entry (all 18 entries), `try_accept` and a zero wait do not, a panic or a match no
+# arm covers leaves through `_Exit` after a flush (a partial stdout line survives) and restores the
+# terminal, a call from a foreign pthread exits 70, and nested callbacks that return leave the depth
+# at zero. Exit status, stdout and stderr are checked apart, at
 # -O0 and -O2. Details in scripts/c_callback_traps.sh.
 [group('smoke')]
 c-callback-traps: bootstrap-from-seed

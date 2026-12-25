@@ -12099,7 +12099,7 @@ long long tcp_write_all(long long conn, long long payload_h) {
  * `idle_ms <= 0` polls once and reports a timeout rather than blocking, matching
  * tcp_read_some/tcp_wait so a caller can pass an already-spent budget without a special case. */
 long long tcp_write_all_timeout(long long conn, long long payload_h, long long idle_ms) {
-  sprout_no_park_check("tcp_write_all_timeout");
+  if (idle_ms > 0) sprout_no_park_check("tcp_write_all_timeout");   /* `idle_ms <= 0` never parks */
   if (conn <= 0 || conn >= 2048 || !g_conn_used[conn]) return tcp_net_err0(SPROUT_TAG(stdlib$net$TcpInvalidHandle));
   BytesVal* payload = (BytesVal*)(uintptr_t)payload_h;
   if (payload == NULL) sprout_fail("tcp_write_all_timeout: null payload");
