@@ -2559,7 +2559,7 @@ fn infer_call_var(
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
             do
-              callback_eff <- callback_effect(state, env, eff_subst, name, args, pos)
+              callback_eff <- callback_effect(state, env, eff_subst, name, args, cpos)
               infer_call_inner(state, env, subst, eff_subst, callee,
                 typed_ast.TVar(name, t, cpos),
                 merge_effects(named_call_eval_effect(scheme, list_length(args)), callback_eff),
@@ -2632,7 +2632,7 @@ fn callback_target_effect(state: unifier.InferState, env: Dict String types.Sche
   | (Just scheme_f, Just arity_f) ->
       do
         (t_f, _) <- unifier.instantiate_with_vars(state, scheme_f)
-        unifier.record_callback_site(state, unifier.CallbackSite(name = f, pos = pos))
+        unifier.record_callback_site(state, f, pos)
         arrows_effect(eff_subst, t_f, arity_f)
   | _ -> types.effect_pure
 
@@ -12878,6 +12878,7 @@ fn typecheck_decl(
   | ast.LetDecl name expr anno let_pos ->
       do
         unifier.census_enter(state, census_key(decl))
+        unifier.set_current_fn(state, "")
         r <- typecheck_let_rhs(state, global_env_dict(env), subst, eff_subst, expr, anno, alias_env)
         match r with
         | InferErr pos e -> TypedDeclErr(pos, e)
@@ -12967,6 +12968,7 @@ fn typecheck_decl(
   | ast.InstanceDecl constraint inst_constraints head_bounds methods _ ->
       do
         unifier.census_enter(state, census_key(decl))
+        unifier.set_current_fn(state, "")
         r <- check_instance_methods(state, InstanceHead(bounds = head_bounds, owner = instance_owner(constraint),
                                                         module = instance_module(global_env_dict(env))),
                                     inst_constraints, methods, global_env_dict(env), subst, eff_subst, env_ftv)
@@ -14929,6 +14931,7 @@ fn check_fn_body(
         (inst_type, prog_to_fresh, eff_subst0, own_rigid) <- unifier.instantiate_declared(state, decl_scheme, eff_subst)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
         unifier.census_enter(state, census_key(decl))
+        unifier.set_current_fn(state, name)
         let fwd_env = seed_unann_names(own_unann_vars(name, params, ret_type_maybe),
                         seed_sig_var_names(prog_to_fresh, seed_forward_markers(constraints, prog_to_fresh, with_bounded_decl(bounds != Nil, env))))
         # Compute @eta_fwd:* markers in parallel without walking fwd_env post-hoc.
@@ -15166,7 +15169,8 @@ fn fn_body_err(name: String, pos: source.SourcePos, msg: String) -> FnBody =
   # references like `__unresolved_Semigroup_a`.
   FnBodyErr(pos, fn_body_msg(name, msg))
 
-fn fn_body_msg(name: String, msg: String) -> String =
+# The message of an error in the body of `name`, as every inference error in one reads.
+export fn fn_body_msg(name: String, msg: String) -> String =
   if string.starts_with("stdlib.compiler.", name)
   then attribute_to_function("[DIAG] " ++ msg, name)
   else attribute_to_function(msg, name)

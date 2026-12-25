@@ -430,6 +430,7 @@ export type InferState (..) = (
   handle_obligations: Ref (List HandleObligation),
   effect_reports: Ref (List EffectReport),
   callback_sites: Ref (List CallbackSite),
+  current_fn: Ref String,
   parked_binds: Ref (List ParkedBind),
   try_fusions: Ref TryFusions,
   try_positions: Ref (List source.SourcePos),
@@ -454,6 +455,7 @@ export fn new_state() -> InferState !{IO} =
     handle_ref <- ref_new(Nil)
     effect_ref <- ref_new(Nil)
     callback_ref <- ref_new(Nil)
+    fn_ref <- ref_new("")
     bind_ref <- ref_new(Nil)
     fusion_ref <- ref_new(TryFusions(by_head = dict_empty(), pending = set_empty(), decl = Nothing))
     try_ref <- ref_new(Nil)
@@ -465,21 +467,31 @@ export fn new_state() -> InferState !{IO} =
     InferState(next_type_id = t_id, next_effect_id = e_id, ctor_map = ctor_ref, field_obligations = field_ref,
                field_reads = field_reads_ref, bound_obligations = bound_ref,
                handle_obligations = handle_ref, effect_reports = effect_ref,
-               callback_sites = callback_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
+               callback_sites = callback_ref, current_fn = fn_ref, parked_binds = bind_ref, try_fusions = fusion_ref,
                try_positions = try_ref, census = census_ref, unpacks = unpack_ref,
                decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref,
                variances = dict_empty())
 
-# A `c_callback(f)` call: the canonical name of top-level function `f` and the call's position.
-# `infer` has checked the call's shape and effect; `checker.enforce_c_callbacks` then holds `f`'s
-# declaration to what C can call (docs/c-callbacks-v0.md §7.1).
-export type CallbackSite (..) = (name: String, pos: source.SourcePos)
+# A `c_callback(f)` call: the canonical name of top-level function `f`, the position of the call's
+# `c_callback` name, and the canonical name of the top-level `fn` whose body holds the call (none in
+# a `let` or an instance method). `infer` has checked the call's shape and effect;
+# `checker.enforce_c_callbacks` then holds `f`'s declaration to what C can call
+# (docs/c-callbacks-v0.md §7.1), and attributes its error to `holder` as `infer` does.
+export type CallbackSite (..) = (name: String, pos: source.SourcePos, holder: Maybe String)
+
+# The top-level `fn` whose body is being inferred, for a site recorded in it; "" in a `let` or an
+# instance. Not a `Maybe`: a `do` bind of one unwraps it as the monad.
+export fn set_current_fn(state: InferState, name: String) -> Unit !{IO} =
+  ref_write(state.current_fn, name)
+
 
 # Accumulates across the whole program, like the effect reports; stage 1B reads it for the thunks.
-export fn record_callback_site(state: InferState, site: CallbackSite) -> Unit !{IO} =
+export fn record_callback_site(state: InferState, name: String, pos: source.SourcePos) -> Unit !{IO} =
   do
+    fn_name <- ref_read(state.current_fn)
     prior <- ref_read(state.callback_sites)
-    ref_write(state.callback_sites, Cons(site, prior))
+    let holder = if fn_name == "" then Nothing else Just(fn_name)
+    ref_write(state.callback_sites, Cons (CallbackSite(name = name, pos = pos, holder = holder), prior))
 
 export fn callback_sites(state: InferState) -> List CallbackSite !{IO} =
   do

@@ -1,1 +1,1 @@
-c_callback `cb`: parameter `u` has type `Unit`, which C cannot hold
+c_callback `cb`: parameter `u` has type `Unit`, which C cannot hold in function main

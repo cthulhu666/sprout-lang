@@ -1,1 +1,1 @@
-c_callback `cb`: parameter `on` has type `Bool`, which C cannot hold; use `U8`
+c_callback `cb`: parameter `on` has type `Bool`, which C cannot hold; use `U8` in function main

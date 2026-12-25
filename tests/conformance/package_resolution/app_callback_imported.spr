@@ -1,0 +1,9 @@
+module main
+import demo.callback_bad
+
+# The signature rule of `c_callback` runs after inference, on the bundle, yet its message names the
+# function holding the call, with the module's canonical name, as an inference error does.
+
+fn main() -> Unit !{IO} =
+  let p = callback_bad.pointer()
+  in print("ok")

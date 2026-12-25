@@ -530,6 +530,14 @@ expect_clean "effect main: main without the label checks clean" \
   "effect main: the fixed form was rejected" \
   --package-root "$PKG_ROOT" "$FIX/app_effect_main_foreign_fixed.spr"
 
+# A `c_callback` signature error comes from a post-pass, not from inference, and still names the
+# function whose body holds the call: the same suffix an inference error carries.
+expect_has "callback: a post-pass error names the imported function holding the call" \
+  "callback: expected the signature error in function demo.callback_bad.pointer" \
+  'c_callback `takes_string`: parameter `s` has type `String`, which C cannot hold; use `Ptr`' \
+  ' in function demo.callback_bad.pointer' \
+  -- --package-root "$PKG_ROOT" "$FIX/app_callback_imported.spr"
+
 # The same label performed in the body of a `!{IO}` main: item 14's message, not rule 8's hint to
 # widen the row (which item 14 would reject).
 expect_has "effect main body: a foreign label performed by main gets item 14's message and the note" \

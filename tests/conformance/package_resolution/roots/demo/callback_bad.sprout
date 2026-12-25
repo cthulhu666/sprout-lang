@@ -1,0 +1,10 @@
+module demo.callback_bad
+
+# A function whose `c_callback` target breaks a signature rule, for app_callback_imported.spr: the
+# post-pass error names this function as an inference error would.
+
+import stdlib.foreign (I32, Ptr, Const, i32, c_callback)
+
+fn takes_string(s: String) -> I32 = i32(1)
+
+export fn pointer() -> Ptr Const Unit = c_callback(takes_string)

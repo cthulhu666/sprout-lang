@@ -166,15 +166,20 @@ fn extern_type_error(t: Tables, name: String, params: List String, fields: List 
 fn field_error(t: Tables, shown: String, f: ast.RecordFieldDecl) -> Maybe String =
   let ast.RecordFieldDecl fname te = f
       lead = `field \`${fname}\` of extern type \`${shown}\``
-  in match classify(t, te) with
-     | CScalar _ -> Nothing
-     | CNested _ -> Nothing
-     | CLinearWrap ->
-         Just(`${lead} has type \`${type_text(te)}\`, a linear wrap; a value copied into C and back cannot be linear`)
-     | CRejected hint ->
-         Just(`${lead} has type \`${type_text(te)}\`, which C cannot hold${hint_text(hint)}`)
+  in unholdable_message(lead, te, classify(t, te))
 
-export fn hint_text(hint: Maybe String) -> String =
+# The message for a type C cannot hold, which `lead` opens: a field of an extern type and a
+# parameter or result of a C callback read the same two. Nothing for a type C can.
+export fn unholdable_message(lead: String, te: ast.TypeExpr, c: FieldClass) -> Maybe String =
+  match c with
+  | CScalar _ -> Nothing
+  | CNested _ -> Nothing
+  | CLinearWrap ->
+      Just(`${lead} has type \`${type_text(te)}\`, a linear wrap; a value copied into C and back cannot be linear`)
+  | CRejected hint ->
+      Just(`${lead} has type \`${type_text(te)}\`, which C cannot hold${hint_text(hint)}`)
+
+fn hint_text(hint: Maybe String) -> String =
   maybe_with_default("", map(\h -> `; use \`${h}\``, hint))
 
 # `name` holds itself through a nested field: that field's type is `name`, or an extern type that

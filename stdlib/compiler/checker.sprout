@@ -147,8 +147,14 @@ fn callback_site_error(t: c_layout.Tables, fns: Dict String CallbackFn,
                        site: unifier.CallbackSite) -> Maybe(source.SourcePos, String) =
   let shown = string.after_last_dot(site.name)
   in match dict_get(site.name, fns) with
-     | Nothing -> Just((site.pos, `internal error: c_callback \`${shown}\` has no declaration`))
-     | Just f -> map(\m -> (site.pos, m), callback_signature_error(t, shown, f))
+     | Nothing -> Just((site.pos, attributed(site, `internal error: c_callback \`${shown}\` has no declaration`)))
+     | Just f -> map(\m -> (site.pos, attributed(site, m)), callback_signature_error(t, shown, f))
+
+# The message as an inference error in the function holding the call reads it.
+fn attributed(site: unifier.CallbackSite, msg: String) -> String =
+  match site.holder with
+  | Nothing -> msg
+  | Just holder -> infer.fn_body_msg(holder, msg)
 
 # The first rule `f` breaks, in the order of docs/c-callbacks-v0.md §6.1.
 fn callback_signature_error(t: c_layout.Tables, shown: String, f: CallbackFn) -> Maybe String =
@@ -208,13 +214,9 @@ fn callback_param_error(t: c_layout.Tables, c: String, p: ast.Param) -> Maybe St
 # extern type, which `classify` accepts, as a field may be one.
 fn callback_position_error(t: c_layout.Tables, te: ast.TypeExpr, lead: String, wrap_lead: String,
                            verb: String) -> Maybe String =
-  match c_layout.classify(t, te) with
-  | c_layout.CScalar _ -> c_layout.wrapped_extern(t, te, wrap_lead, verb)
-  | c_layout.CNested _ -> c_layout.wrapped_extern(t, te, wrap_lead, verb)
-  | c_layout.CLinearWrap ->
-      Just(`${lead} has type \`${c_layout.type_text(te)}\`, a linear wrap; a value copied into C and back cannot be linear`)
-  | c_layout.CRejected hint ->
-      Just(`${lead} has type \`${c_layout.type_text(te)}\`, which C cannot hold${c_layout.hint_text(hint)}`)
+  match c_layout.unholdable_message(lead, te, c_layout.classify(t, te)) with
+  | Just msg -> Just(msg)
+  | Nothing -> c_layout.wrapped_extern(t, te, wrap_lead, verb)
 
 # The declared row is empty or `{IO}`: C may call `f` from inside any foreign call, and only IO is
 # ordered with the rest of the program there.
