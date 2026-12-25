@@ -66,6 +66,10 @@ int main(void) {
   out[n] = '\0';
   int status = 0;
   if (waitpid(pid, &status, 0) != pid) { perror("waitpid"); return 2; }
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 2) {   /* the observer's exit */
+    fprintf(stderr, "FAIL: current roots not reset after the pump freed a task\n%s", out);
+    return 1;
+  }
   if (!WIFEXITED(status) || WEXITSTATUS(status) != 1) {
     fprintf(stderr, "FAIL: child status %d, want exit 1 (the deadlock exit)\n%s", status, out);
     return 1;
