@@ -574,13 +574,28 @@ The pointer is that of a thunk with the C signature of `f`: it converts the argu
 result is converted (a narrow integer extended from its own width, an `F32` widened) and the result
 as an extern argument is (truncated, rounded to `float`), and is valid for the life of the process.
 A by-value struct parameter or result passes the checker but is not yet generated: `--emit-ir` stops
-with ``c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C``. At run time
+with ``c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C (line L, column C)``,
+the position being that of the `c_callback` name. At run time
 the callback runs on the stack of the task whose foreign call C is in. A runtime operation that may
-park the task (`chan_send`, `chan_recv`, `chan_select`, `task_await`, `task_sleep`, `task_yield`,
-scope joins, and the socket, process, DNS and HTTP waits) stops the program inside a callback, even
-when it would not have parked, with ``runtime error: callback cannot park: `op` `` and exit status 1;
-`try_accept` and the other calls that never park are unaffected. A panic or other runtime failure
-inside a callback flushes standard output and error and leaves through `_Exit(1)`. C calling the
+park the task stops the program inside a callback, even when it would not have parked, with
+``runtime error: callback cannot park: `op` `` and exit status 1; `op` is the runtime function's name,
+without a leading `__`. They are:
+- the scheduler: `chan_send`, `chan_recv`, `chan_select`, `task_await`, `task_sleep`, `task_yield`,
+  `scope_join` (the join that ends every `with_scope`) and `await_deadline` (the deadline await of
+  `with_timeout`);
+- the sockets: `tcp_accept` (`accept`), `tcp_connect`, `tcp_read_exact` (`read_exact`), `tcp_write`
+  and `tcp_write_all` (`write_all`);
+- `http_request` and `proc_run_raw` (`proc_run` and its variants);
+- three that park only for a positive wait and trap only for one: `tcp_wait` (the deadline forms of
+  socket reads and writes), `tcp_write_all_timeout` (`write_all_timeout`) and `term_read_avail`
+  (the terminal input wait, `read_avail`).
+
+The calls that never park run normally: `try_accept` (`tcp_accept` with `park` false), `read_some`,
+`write_some`, the three above with a wait of zero or less, and `with_timeout` with `ms <= 0`, which
+returns `Expired` without running its body. A parking entry missing from this list is still stopped,
+at the park itself, and then `op` is `park`. A panic or other runtime failure
+inside a callback flushes standard output and error, restores the terminal and leaves through
+`_Exit(1)`. C calling the
 callback from a thread the runtime did not start prints ``runtime error: callback called from a
 thread the runtime did not start`` and exits with status 70.
 

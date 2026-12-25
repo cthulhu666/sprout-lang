@@ -1,0 +1,34 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.bytes (from_string)
+import stdlib.net (TcpError, TcpInvalidHandle, tcp_error_message)
+
+# `tcp_write_all_timeout` with `idle_ms <= 0` attempts the write once and reports a timeout instead
+# of parking, so it runs inside a callback; with `idle_ms > 0` it traps on entry (docs/c-callbacks-v0.md
+# D3a). The handle is invalid on purpose: the entry check comes before the handle is looked at, so the
+# trap does not depend on a socket, and the no-trap side shows its own result (`invalid handle`).
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+# Identical text to the private declaration in stdlib.net.
+extern fn tcp_write_all_timeout(conn: Int, data: Bytes, idle_ms: Int) -> Result TcpError Int !{IO}
+
+fn show(r: Result TcpError Int) -> String =
+  match r with
+  | Ok n -> to_string(n)
+  | Err TcpInvalidHandle -> "invalid handle"
+  | Err e -> tcp_error_message(e)
+
+fn cb() -> Int !{IO} =
+  do
+    print(`idle 0: ${show(tcp_write_all_timeout(-1, from_string("x"), 0))}`)
+    print(`idle -1: ${show(tcp_write_all_timeout(-1, from_string("x"), -1))}`)
+    print(`idle 5: ${show(tcp_write_all_timeout(-1, from_string("x"), 5))}`)
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")

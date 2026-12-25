@@ -194,8 +194,7 @@ fn main() -> Unit !{IO} =
     assert_true(state, "K1a: and the pointer is its address as an i64",
                 string.contains("ptrtoint ptr @compare$cb to i64", cb_text))
     assert_true(state, "K1a: the thunk calls the function with i64 arguments",
-                string.contains("call i64 @compare(i64 %a0$c, i64 %a1$c)", cb_text)
-                  || string.contains("call i64 @compare(i64 %a0, i64 %a1)", cb_text))
+                string.contains("call i64 @compare(i64 %a0, i64 %a1)", cb_text))
     assert_true(state, "K1a: the foreign-thread flag is read first, ahead of the depth counter",
                 index_of("load i8, ptr @sprout_callback_thread_ok", cb_text) >= 0
                   && index_of("load i8, ptr @sprout_callback_thread_ok", cb_text)
@@ -213,15 +212,15 @@ fn main() -> Unit !{IO} =
     let cb_struct_decls = "extern fn c_callback(f: a) -> Int\n\nextern type Pair = (a: Int, b: Int)\ntype alias Twin = Pair\n\n"
     cb_struct_param <- translated_err_contains(
       cb_struct_decls ++ "fn take(p: Pair, n: Int) -> Int = n\n\nfn ptr() -> Int = c_callback(take)\n",
-      "`take`: a by-value struct parameter or result lands in #926 stage 1C")
-    assert_true(state, "K1c: a struct parameter stops at code generation", cb_struct_param)
+      "c_callback `take`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
+    assert_true(state, "K1c: a struct parameter stops at code generation, at the call", cb_struct_param)
     cb_struct_result <- translated_err_contains(
       cb_struct_decls ++ "fn make(n: Int) -> Pair = Pair(a = n, b = n)\n\nfn ptr() -> Int = c_callback(make)\n",
-      "`make`: a by-value struct parameter or result lands in #926 stage 1C")
-    assert_true(state, "K1c: a struct result stops at code generation", cb_struct_result)
+      "c_callback `make`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
+    assert_true(state, "K1c: a struct result stops at code generation, at the call", cb_struct_result)
     cb_struct_alias <- translated_err_contains(
       cb_struct_decls ++ "fn take(p: Twin) -> Int = 1\n\nfn ptr() -> Int = c_callback(take)\n",
-      "`take`: a by-value struct parameter or result lands in #926 stage 1C")
+      "c_callback `take`: a by-value struct parameter or result lands in #926 stage 1C (line 8, column 19)")
     assert_true(state, "K1c: an alias of an extern type is one too", cb_struct_alias)
     cb_unused <- translated_ok_contains(cb_decls ++ "fn plain() -> Int = 1\n", "c_callback")
     assert_false(state, "K1b: an unused c_callback declaration reaches no IR", cb_unused)

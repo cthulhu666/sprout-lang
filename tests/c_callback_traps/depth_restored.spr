@@ -4,12 +4,15 @@ import stdlib.foreign (Ptr, Const, c_callback)
 import stdlib.task (Scope, with_scope)
 import stdlib.chan (chan_new, chan_send, chan_recv, Got, Closed, chan_error_message)
 
-# A callback that returns lowers the depth again: after two calls, one nested, a parking operation in
-# the main program is not refused.
+# Every callback that returns lowers the depth again, at every level: `cb` re-enters C once, so two
+# callbacks nest; after both have returned, a parking operation in `main` (a channel round trip) is
+# not refused. A depth restored on one level only would leave it at 1 and trap there.
 
 extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
 
-fn cb() -> Int !{IO} = 5
+fn inner() -> Int !{IO} = 5
+
+fn cb() -> Int !{IO} = call_cb(c_callback(inner)) + 1
 
 fn through_channel(s: Scope) -> Int !{IO} =
   do
@@ -21,5 +24,5 @@ fn through_channel(s: Scope) -> Int !{IO} =
 
 fn main() -> Unit !{IO} =
   do
-    print(to_string(call_cb(c_callback(cb)) + call_cb(c_callback(cb))))
+    print(to_string(call_cb(c_callback(cb))))
     print(to_string(with_scope(through_channel)))

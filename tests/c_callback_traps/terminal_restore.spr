@@ -1,0 +1,23 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.terminal (raw_enter)
+
+# A panic in a callback leaves through `_Exit`, which runs no atexit handler, so the terminal is
+# restored by hand (docs/c-callbacks-v0.md §6.2). `pty_supervise` forks: the child runs this program
+# on a fresh pseudo-terminal, puts it in raw mode and panics in a callback; the parent waits, reads the
+# terminal's modes and prints whether they are the ones it started with.
+
+extern fn pty_supervise() -> Unit !{IO}
+extern fn tty_is_raw() -> Int !{IO}
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn cb() -> Int !{IO} = panic("boom")
+
+fn main() -> Unit !{IO} =
+  do
+    pty_supervise()
+    raw_enter()
+    print(`raw mode held: ${tty_is_raw()}`)
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")

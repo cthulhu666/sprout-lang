@@ -1,0 +1,31 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.terminal (TermInput, TermBytes, TermIdle, TermResized, TermEof, TermFailed, read_avail)
+
+# `read_avail` with `timeout_ms <= 0` polls once and never parks, so it runs inside a callback; with
+# `timeout_ms > 0` it traps on entry, whatever stdin holds (docs/c-callbacks-v0.md D3a). The gate runs
+# every case with stdin at /dev/null.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn show(r: TermInput) -> String =
+  match r with
+  | TermBytes _ -> "bytes"
+  | TermIdle -> "idle"
+  | TermResized -> "resized"
+  | TermEof -> "eof"
+  | TermFailed msg -> `failed: ${msg}`
+
+fn cb() -> Int !{IO} =
+  do
+    print(`timeout 0: ${show(read_avail(16, 0))}`)
+    print(`timeout -1: ${show(read_avail(16, -1))}`)
+    print(`timeout 5: ${show(read_avail(16, 5))}`)
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")

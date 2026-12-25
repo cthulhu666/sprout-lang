@@ -171,9 +171,11 @@ library's frames (premise 10).
   function that may park checks it **on entry**, before its fast path, and fails with ``callback
   cannot park: `chan_send` `` when it is non-zero: `__chan_send`, `__chan_recv`, `__chan_select`,
   `__task_await`, `__await_deadline`, `__scope_join`, `__task_sleep`, `task_yield`, the parking
-  `tcp_*` calls, the process, DNS and HTTP waits, and the stdin timeout read. `park_to_pump` checks
-  too, as a backstop for an entry point the list misses. Checking at entry makes the failure
-  independent of data: `__chan_send` returns without parking while the buffer has room, and
+  `tcp_*` calls, the process, DNS and HTTP waits, and the stdin timeout read. An entry with a
+  caller-chosen mode that never parks (`tcp_wait` with `ms <= 0`, `tcp_write_all_timeout` with
+  `idle_ms <= 0`, `term_read_avail` with `ms <= 0`) checks only for the waiting mode. `park_to_pump`
+  checks too, as a backstop for an entry point the list misses; it names the operation `park`.
+  Checking at entry makes the failure independent of data: `__chan_send` returns without parking while the buffer has room, and
   `tcp_read_exact` parks only on `EAGAIN`, so a check in `park_to_pump` alone would pass every test
   and exit in production when a buffer filled. Prior art: Lua's error on yield across C. Runtime
   code, no new function: the counter is a data symbol, as the ABI markers are.
@@ -296,7 +298,9 @@ and the optimiser may drop, duplicate or move. Tested: a pure function taking `c
   library is mid-call (premise 11). Lost on this path: the `SPROUT_GC_ALLOCTRACE` tail
   (`sprout_at_flush`), the debug allocation report, the exit collection. Outside a callback nothing
   changes.
-- Parking traps on entry to the parking operation (D3a). A foreign-thread call exits (D4a).
+- Parking traps on entry to the parking operation (D3a), except in a mode of an entry that never
+  parks (the list, and those modes, are in spec §3 "C callbacks"). A foreign-thread call exits
+  (D4a).
 - The pointer is valid for the life of the process; there is nothing to free.
 
 ### 6.3 Measured cost
@@ -347,7 +351,8 @@ question is only typed, never lowered, so it cannot reach code generation. Eval 
 scalar position needs no record. `ast_to_ir` translates `c_callback(f)` at its call site
 (`translate_callback_call`): it reads `f`'s `TFnDecl` from `env.prog.plan.decls`, tests each
 position with `c_layout.extern_type_of` first (a by-value struct position, aliases included, is the
-codegen `Err` "`c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C"), takes
+codegen `Err` "`c_callback `f`: a by-value struct parameter or result lands in #926 stage 1C (line L,
+column C)", at the `c_callback` name), takes
 the classes with `extern_abi_of`, and emits `IRCFnPtr r f abi`, the op carrying the C signature.
 `ProgEnv.callback_tables` holds the extern-type tables, built only when the program declares
 `c_callback`. Lowering writes `r = ptrtoint ptr @f$cb to i64` and, from `walk_blocks_for_globals`

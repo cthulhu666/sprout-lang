@@ -10,12 +10,27 @@
 #   task_yield       `task_yield` traps.
 #   accept_parks     `accept` traps; `try_accept` (try_accept_ok) does not.
 #   try_accept_ok    `try_accept` never parks, so it runs inside a callback.
+#   park_ops         one program, run once per operation with CB_OP set: each of `chan_recv`,
+#                    `chan_select`, `task_await`, `scope_join`, `await_deadline` (a `with_timeout`),
+#                    `tcp_connect`, `tcp_read_exact`, `tcp_write`, `tcp_write_all`, `http_request` and
+#                    `proc_run_raw` traps, named.
+#   tcp_wait_modes, tcp_write_all_timeout_modes, term_read_avail_modes
+#                    the entries with a caller-chosen mode that never parks (`ms`, `idle_ms` or
+#                    `timeout_ms` at 0 or below): that mode runs, the waiting one traps.
 #   panic_partial    a panic leaves through `_Exit` after a flush: a `term_write` with no newline
 #                    before it is still on stdout.
 #   abort_match      so does `sprout_abort_match`, the end of a match no arm covers (helper.c calls it).
+#   terminal_restore the exit path also puts the terminal back: the case panics in a callback with a
+#                    pseudo-terminal in raw mode, and helper.c reads its modes once the child is gone.
 #   foreign_thread   C calls the callback from a pthread: exit 70 and the message, no Sprout code runs.
-#   depth_restored   a callback that returns leaves nothing behind: a parking operation after it works.
+#   depth_restored   two nested callbacks that return leave nothing behind: a parking operation after
+#                    them works.
 #
+# NOT covered: the `park_to_pump` backstop, which names the operation `park`. It fires only for a
+# parking entry the list misses, and none is known, so no case reaches it.
+#
+# A table line is `case|exit status`, or `case|exit status|op` for a case run once per `op`: CB_OP is
+# set to `op` and the expected files are `<case>.<op>.out` and `<case>.<op>.err`.
 # Every case is built at -O0 and -O2.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,16 +44,34 @@ fail=0
 
 bad() { echo "c-callback-traps: FAIL $*" >&2; fail=1; }
 
-# case|expected exit status
+# case|expected exit status[|op]
 table="chan_send_room|1
 task_sleep|1
 task_yield|1
 accept_parks|1
 try_accept_ok|0
+park_ops|1|chan_recv
+park_ops|1|chan_select
+park_ops|1|task_await
+park_ops|1|scope_join
+park_ops|1|await_deadline
+park_ops|1|tcp_connect
+park_ops|1|tcp_read_exact
+park_ops|1|tcp_write
+park_ops|1|tcp_write_all
+park_ops|1|http_request
+park_ops|1|proc_run_raw
+tcp_wait_modes|1
+tcp_write_all_timeout_modes|1
+term_read_avail_modes|1
 panic_partial|1
 abort_match|1
+terminal_restore|1
 foreign_thread|70
 depth_restored|0"
+
+# `openpty` (helper.c) is in libutil on an older glibc.
+case "$(uname -s)" in Linux) LIBS="-lm -lutil" ;; *) LIBS="-lm" ;; esac
 
 # The runtime is compiled once (each source -> its own .o) per optimisation level.
 for opt in -O0 -O2; do
@@ -51,26 +84,38 @@ for opt in -O0 -O2; do
 done
 
 total=0
-while IFS='|' read -r name want_rc; do
+built=""
+while IFS='|' read -r name want_rc op; do
   [ -n "$name" ] || continue
   spr="$CASES/$name.spr"
   [ -f "$spr" ] || { bad "$name: $spr is missing"; continue; }
-  "$BIN" --emit-ir --target "$(clang -print-target-triple)" "$STDLIB" --package-root "$ROOT" "$spr" > "$TMPD/$name.ll" 2> "$TMPD/$name.emit" \
-    || { bad "$name: emit-IR failed"; cat "$TMPD/$name.emit" >&2; continue; }
+  label="$name"; stem="$name"
+  if [ -n "$op" ]; then label="$name[$op]"; stem="$name.$op"; fi
+  case " $built " in
+    *" $name "*) ;;
+    *)
+      built="$built $name"
+      "$BIN" --emit-ir --target "$(clang -print-target-triple)" "$STDLIB" --package-root "$ROOT" "$spr" > "$TMPD/$name.ll" 2> "$TMPD/$name.emit" \
+        || { bad "$label: emit-IR failed"; cat "$TMPD/$name.emit" >&2; continue; }
+      for opt in -O0 -O2; do
+        # shellcheck disable=SC2086
+        clang "$TMPD/$name.ll" "$CASES/helper.c" "$TMPD/rt$opt"/*.o "$opt" $CC_EXTRA $LIBS -o "$TMPD/$name$opt" 2> "$TMPD/$name.link" \
+          || { bad "$label $opt: link failed"; cat "$TMPD/$name.link" >&2; rm -f "$TMPD/$name$opt"; }
+      done
+      ;;
+  esac
   for opt in -O0 -O2; do
     exe="$TMPD/$name$opt"
-    # shellcheck disable=SC2086
-    clang "$TMPD/$name.ll" "$CASES/helper.c" "$TMPD/rt$opt"/*.o "$opt" $CC_EXTRA -lm -o "$exe" 2> "$TMPD/$name.link" \
-      || { bad "$name $opt: link failed"; cat "$TMPD/$name.link" >&2; continue; }
-    "$exe" > "$TMPD/$name.stdout" 2> "$TMPD/$name.stderr" < /dev/null
+    [ -x "$exe" ] || continue
+    CB_OP="$op" "$exe" > "$TMPD/$stem.stdout" 2> "$TMPD/$stem.stderr" < /dev/null
     rc=$?
     total=$((total + 1))
-    if [ "$rc" -ne "$want_rc" ]; then bad "$name $opt: exit status $rc, want $want_rc"; fi
-    if ! cmp -s "$TMPD/$name.stdout" "$CASES/$name.out"; then
-      bad "$name $opt: stdout differs"; diff "$CASES/$name.out" "$TMPD/$name.stdout" | head -5 >&2
+    if [ "$rc" -ne "$want_rc" ]; then bad "$label $opt: exit status $rc, want $want_rc"; fi
+    if ! cmp -s "$TMPD/$stem.stdout" "$CASES/$stem.out"; then
+      bad "$label $opt: stdout differs"; diff "$CASES/$stem.out" "$TMPD/$stem.stdout" | head -5 >&2
     fi
-    if ! cmp -s "$TMPD/$name.stderr" "$CASES/$name.err"; then
-      bad "$name $opt: stderr differs"; diff "$CASES/$name.err" "$TMPD/$name.stderr" | head -5 >&2
+    if ! cmp -s "$TMPD/$stem.stderr" "$CASES/$stem.err"; then
+      bad "$label $opt: stderr differs"; diff "$CASES/$stem.err" "$TMPD/$stem.stderr" | head -5 >&2
     fi
   done
 done <<< "$table"

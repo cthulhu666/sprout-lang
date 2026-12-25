@@ -1,0 +1,108 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.env as env
+import stdlib.task (Scope, with_scope, with_timeout, task_fork, task_await, Completed, Expired)
+import stdlib.chan (chan_new, chan_recv, chan_select, chan_error_message, Got, Closed)
+import stdlib.net (TcpError, connect, close)
+import stdlib.net.raw (tcp_write, tcp_write_string)
+import stdlib.http_client (http_get)
+import stdlib.process (proc_run)
+
+# One program, one parking operation per run: the gate sets CB_OP to the operation's name, and the
+# callback performs it on entry, with nothing to park on. Each run must stop with
+# ``callback cannot park: `<op>` `` and status 1 (docs/c-callbacks-v0.md D3a). The check is on entry
+# and does not wait for a park, which is why an invalid handle, an empty channel or a closed port is
+# enough: the program never gets as far as noticing.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+# Identical text to the private declaration in stdlib.net.
+extern fn tcp_read_exact(conn: Int, count: Int) -> Result TcpError Bytes !{IO}
+
+fn empty_chan_recv(s: Scope) -> Int !{IO} =
+  do
+    let Ok ch = chan_new(s, 1) else Err e -> panic(chan_error_message(e))
+    match chan_recv(ch) with
+    | Got v -> v
+    | Closed -> 0
+
+fn empty_chan_select(s: Scope) -> Int !{IO} =
+  do
+    let Ok ch = chan_new(s, 1) else Err e -> panic(chan_error_message(e))
+    match chan_select([ch]) with
+    | (_, Got v) -> v
+    | (_, Closed) -> 0
+
+let one: Int = 1
+
+fn fork_then_await(s: Scope) -> Int !{IO} =
+  do
+    h <- task_fork(s, \_ -> one)
+    task_await(h)
+
+fn nothing(s: Scope) -> Int = 0
+
+fn timed_body() -> Int !{IO} =
+  match with_timeout(5, \_ -> 0) with
+  | Completed v -> v
+  | Expired -> 1
+
+fn dial() -> Int !{IO} =
+  match connect("127.0.0.1", 1) with
+  | Ok conn ->
+      do
+        close(conn)
+        0
+  | Err _ -> 0
+
+fn read_one() -> Int !{IO} =
+  match tcp_read_exact(-1, 1) with
+  | Ok _ -> 0
+  | Err _ -> 0
+
+fn write_one() -> Int !{IO} =
+  do
+    tcp_write(-1, "x")
+    0
+
+fn write_all_one() -> Int !{IO} =
+  match tcp_write_string(-1, "x") with
+  | Ok _ -> 0
+  | Err _ -> 0
+
+fn fetch() -> Int !{IO} =
+  match http_get("http://127.0.0.1:1/", [], 5) with
+  | Ok _ -> 0
+  | Err _ -> 0
+
+fn spawn_proc() -> Int !{IO} =
+  match proc_run(["true"]) with
+  | Ok _ -> 0
+  | Err _ -> 0
+
+fn run_op(op: String) -> Int !{IO} =
+  match op with
+  | "chan_recv" -> with_scope(empty_chan_recv)
+  | "chan_select" -> with_scope(empty_chan_select)
+  | "task_await" -> with_scope(fork_then_await)
+  | "scope_join" -> with_scope(nothing)
+  | "await_deadline" -> timed_body()
+  | "tcp_connect" -> dial()
+  | "tcp_read_exact" -> read_one()
+  | "tcp_write" -> write_one()
+  | "tcp_write_all" -> write_all_one()
+  | "http_request" -> fetch()
+  | "proc_run_raw" -> spawn_proc()
+  | _ -> panic("park_ops: no such CB_OP")
+
+fn cb() -> Int !{IO} =
+  match env.get("CB_OP") with
+  | Ok (Just op) -> run_op(op)
+  | _ -> panic("park_ops: CB_OP is not set")
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))
+    print("not reached")
