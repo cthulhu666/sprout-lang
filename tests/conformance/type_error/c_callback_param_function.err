@@ -1,0 +1,1 @@
+c_callback `cb`: parameter `f` has type `a function`, which C cannot hold

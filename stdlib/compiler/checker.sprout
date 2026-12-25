@@ -78,9 +78,11 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
   do
     result <- typecheck_unenforced(state, modules, extra)
     reports <- unifier.effect_reports(state)
+    callbacks <- unifier.callback_sites(state)
     let decls = ast.flatten_modules(modules)
-    enforce_effects(enforce_stored_effect_vars(decls, enforce_extern_types(decls, result)), reports,
-                    infer.entry_module_in(modules, extra))
+    enforce_effects(enforce_stored_effect_vars(decls,
+                      enforce_c_callbacks(callbacks, decls, enforce_extern_types(decls, result))),
+                    reports, infer.entry_module_in(modules, extra))
 
 # A bundle and an expression asked about in it. The question shares the bundle's
 # inference state, so its fresh variables cannot collide with the env's, and is typed
@@ -112,6 +114,116 @@ fn enforce_extern_types(decls: List ast.Decl, result: typed_ast.TypedResult) -> 
       match c_layout.check_decls(decls) with
       | Nothing -> result
       | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
+
+# The signature rules of `c_callback(f)` (docs/c-callbacks-v0.md §6.1), a post-pass on the bundled
+# declarations like the extern-type rules above: they compare canonical names, and read the
+# declaration of each `f` that `infer` recorded at its call. The call's own shape and effect are
+# `infer`'s. A declaration an earlier pass rejected keeps that error; a program with no callback
+# builds nothing.
+fn enforce_c_callbacks(sites: List unifier.CallbackSite, decls: List ast.Decl,
+                       result: typed_ast.TypedResult) -> typed_ast.TypedResult =
+  match (result, sites) with
+  | (typed_ast.TypedErr _ _, _) -> result
+  | (_, Nil) -> result
+  | _ ->
+      let t = c_layout.tables_of(decls)
+          fns = dict_from_list(list_filter_map(callback_fn_entry, decls))
+      in match find_map(callback_site_error(t, fns, _), sites) with
+         | Nothing -> result
+         | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
+
+# What a callback's signature is checked on.
+type CallbackFn = (params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),
+                   constraints: List ast.TypeConstraint, bounds: List String)
+
+fn callback_fn_entry(d: ast.Decl) -> Maybe (String, CallbackFn) =
+  match d with
+  | ast.FnDecl name params ret effects constraints bounds _ _ ->
+      Just((name, CallbackFn(params = params, ret = ret, effects = effects, constraints = constraints,
+                             bounds = bounds)))
+  | _ -> Nothing
+
+fn callback_site_error(t: c_layout.Tables, fns: Dict String CallbackFn,
+                       site: unifier.CallbackSite) -> Maybe(source.SourcePos, String) =
+  let shown = string.after_last_dot(site.name)
+  in match dict_get(site.name, fns) with
+     | Nothing -> Just((site.pos, `internal error: c_callback \`${shown}\` has no declaration`))
+     | Just f -> map(\m -> (site.pos, m), callback_signature_error(t, shown, f))
+
+# The first rule `f` breaks, in the order of docs/c-callbacks-v0.md §6.1.
+fn callback_signature_error(t: c_layout.Tables, shown: String, f: CallbackFn) -> Maybe String =
+  let c = `c_callback \`${shown}\``
+  in find_map(\m -> m, [callback_annotation_error(c, f), callback_generic_error(c, f),
+                        callback_type_error(t, c, f), callback_effect_error(c, f)])
+
+fn callback_annotation_error(c: String, f: CallbackFn) -> Maybe String =
+  match find_map(unannotated_param, f.params) with
+  | Just name -> Just(`${c}: parameter \`${name}\` needs a C type annotation`)
+  | Nothing ->
+      match f.ret with
+      | Nothing -> Just(`${c}: the result needs a C type annotation`)
+      | Just _ -> Nothing
+
+fn unannotated_param(p: ast.Param) -> Maybe String =
+  let ast.Param name ty _ = p
+  in match ty with
+     | Nothing -> Just(name)
+     | Just _ -> Nothing
+
+# A type variable anywhere in the signature, or a constraint or bound on one.
+fn callback_generic_error(c: String, f: CallbackFn) -> Maybe String =
+  if ast.te_vars_list(list_filter_map(param_annotation, f.params) ++ maybe_list(f.ret), Nil) != Nil
+     || list_length(f.constraints) != 0 || f.bounds != Nil
+  then Just(`${c} is generic: a C callback needs concrete types`)
+  else Nothing
+
+fn param_annotation(p: ast.Param) -> Maybe ast.TypeExpr =
+  let ast.Param _ ty _ = p
+  in ty
+
+fn maybe_list(m: Maybe a) -> List a =
+  match m with
+  | Nothing -> Nil
+  | Just x -> [x]
+
+# Each parameter, then the result, is what an extern type's field may be, as `c_layout` reads it,
+# and no wrap of an extern type. The result may be `Unit`, C's `void`.
+fn callback_type_error(t: c_layout.Tables, c: String, f: CallbackFn) -> Maybe String =
+  match find_map(callback_param_error(t, c, _), f.params) with
+  | Just msg -> Just(msg)
+  | Nothing ->
+      match f.ret with
+      | Nothing -> Nothing
+      | Just te ->
+          if c_layout.is_unit(t, te) then Nothing
+          else callback_position_error(t, te, `${c}: the result`, `${c} returns`, "return")
+
+fn callback_param_error(t: c_layout.Tables, c: String, p: ast.Param) -> Maybe String =
+  let ast.Param name ty _ = p
+  in match ty with
+     | Nothing -> Nothing
+     | Just te -> callback_position_error(t, te, `${c}: parameter \`${name}\``, `${c} takes`, "pass")
+
+# `lead` opens the message of a type C cannot hold; `wrap_lead` and `verb` the one of a wrap of an
+# extern type, which `classify` accepts, as a field may be one.
+fn callback_position_error(t: c_layout.Tables, te: ast.TypeExpr, lead: String, wrap_lead: String,
+                           verb: String) -> Maybe String =
+  match c_layout.classify(t, te) with
+  | c_layout.CScalar _ -> c_layout.wrapped_extern(t, te, wrap_lead, verb)
+  | c_layout.CNested _ -> c_layout.wrapped_extern(t, te, wrap_lead, verb)
+  | c_layout.CLinearWrap ->
+      Just(`${lead} has type \`${c_layout.type_text(te)}\`, a linear wrap; a value copied into C and back cannot be linear`)
+  | c_layout.CRejected hint ->
+      Just(`${lead} has type \`${c_layout.type_text(te)}\`, which C cannot hold${c_layout.hint_text(hint)}`)
+
+# The declared row is empty or `{IO}`: C may call `f` from inside any foreign call, and only IO is
+# ordered with the rest of the program there.
+fn callback_effect_error(c: String, f: CallbackFn) -> Maybe String =
+  match f.effects with
+  | Nothing -> Nothing
+  | Just labels ->
+      if labels == Nil || labels == ["IO"] then Nothing
+      else Just(`${c} has effect \`{${string.join(", ", list_map(string.after_last_dot, labels))}}\`; a C callback may only have \`{IO}\``)
 
 # Rule 9's stored-position half, a post-pass for the same reason as rule 8's:
 # `--phase effects` calls `typecheck_typed_with_effects` directly, so the census

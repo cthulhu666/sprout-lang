@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, c_callback)
+
+fn cb(x: I32) -> a = panic("never")
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")
+#~^^ ERROR

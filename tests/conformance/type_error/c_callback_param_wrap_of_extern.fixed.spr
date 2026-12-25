@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (I32, i32, c_callback)
+
+extern type V2 = (x: Int, y: Int)
+
+fn cb(v: V2) -> I32 = i32(1)
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")

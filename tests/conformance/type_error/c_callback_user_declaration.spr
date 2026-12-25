@@ -1,0 +1,9 @@
+module main
+
+# A module may not declare a `stdlib.foreign` intrinsic: an extern is known by its name alone, so a
+# user `c_callback` would lower to a thunk instead of calling C (docs/c-callbacks-v0.md §7.1).
+
+extern fn c_callback(f: Int) -> Int
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(c_callback(1)))

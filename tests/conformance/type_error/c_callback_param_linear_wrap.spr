@@ -1,0 +1,14 @@
+module main
+
+import stdlib.foreign (I32, i32, c_callback)
+
+wrap linear Handle = Int
+
+fn cb(h: Handle) -> I32 =
+  match h with
+  | Handle n -> i32(n)
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")
+#~^^ ERROR

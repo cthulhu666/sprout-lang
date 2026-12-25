@@ -1,0 +1,9 @@
+module cbfix.callbacks
+
+# Top-level functions an importer turns into C callbacks, through each import form.
+
+import stdlib.foreign (I32)
+
+export fn on_event(code: I32) -> I32 = code
+
+export fn on_log(code: I32) -> Unit !{IO} = print("log")

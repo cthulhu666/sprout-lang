@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (I32, i32, c_callback)
+
+effect Gfx
+  fn draw(n: Int) -> Unit
+
+fn cb(x: I32) -> I32 !{Gfx} = x
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")
+#~^^ ERROR

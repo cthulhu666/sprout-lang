@@ -1,0 +1,12 @@
+module main
+
+# A field typed as a `wrap` of an extern type is accepted: `c_layout.classify` follows wraps, so
+# the field holds the inner struct. Only an `extern fn` or a C callback signature rejects the wrap
+# (`wrapped_extern`), so a refactor that folds that check into `classify` must break this fixture.
+
+extern type Inner = (a: Int, b: Int)
+wrap Boxed = Inner
+
+extern type Outer = (inner: Boxed, n: Int)
+
+fn main() -> Unit !{IO} = print("ok")

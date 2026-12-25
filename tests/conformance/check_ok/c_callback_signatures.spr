@@ -1,0 +1,54 @@
+module main
+
+# Every signature `c_callback` accepts (docs/c-callbacks-v0.md §6.1): C scalars, `Ptr`, an extern
+# type by value (directly, through an alias), through any non-linear `wrap` or alias, a `Unit`
+# result, pure and `{IO}` functions, a function with no parameters, a function declared below its
+# use, and a top-level `let` that holds a callback pointer.
+
+import stdlib.foreign (Ptr, Mut, Const, U8, U16, U32, I8, I16, I32, F32, i32, c_callback)
+
+type alias Void = Unit
+type alias Color = U32
+wrap Level = U8
+
+extern type Inner = (a: I32, b: U8)
+extern type Span = (data: Ptr Const U8, size: Int)
+type alias SpanAlias = Span
+
+fn scalars(a: I8, b: I16, c: I32, d: U8, e: U16, f: U32, g: F32, h: Double, i: Int) -> F32 = g
+
+fn pointers(p: Ptr Const Unit, q: Ptr Mut Unit) -> Ptr Const Unit = p
+
+fn by_value(s: Span, w: Inner) -> Inner = w
+
+fn through_aliases(s: SpanAlias, c: Color, l: Level) -> SpanAlias = s
+
+fn pure_cb(a: I32, b: I32) -> I32 = a
+
+fn io_cb(a: I32) -> Unit !{IO} = print("x")
+
+fn io_result(a: I32) -> I32 !{IO} =
+  do
+    print("x")
+    a
+
+fn no_params() -> I32 = i32(0)
+
+fn io_no_params() -> Unit !{IO} = print("x")
+
+fn void_result(a: I32) -> Void = ()
+
+let table: Ptr Const Unit = c_callback(pure_cb)
+
+fn early() -> Ptr Const Unit = c_callback(late)
+
+fn late(x: I32) -> I32 = x
+
+fn pure_pointers() -> List (Ptr Const Unit) =
+  [c_callback(scalars), c_callback(pointers), c_callback(by_value), c_callback(through_aliases),
+   c_callback(pure_cb), c_callback(no_params), c_callback(void_result), early(), table]
+
+fn io_pointers() -> List (Ptr Const Unit) !{IO} =
+  [c_callback(io_cb), c_callback(io_result), c_callback(io_no_params)]
+
+fn main() -> Unit !{IO} = print("ok")

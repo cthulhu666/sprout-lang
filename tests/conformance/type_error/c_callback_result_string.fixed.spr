@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (I32, i32, Ptr, Const, c_callback)
+
+fn cb(p: Ptr Const Unit) -> Ptr Const Unit = p
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")

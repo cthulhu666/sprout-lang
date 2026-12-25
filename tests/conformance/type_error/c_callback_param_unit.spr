@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (I32, i32, c_callback)
+
+fn cb(u: Unit) -> I32 = i32(1)
+
+fn main() -> Unit !{IO} =
+  let p = c_callback(cb)
+  in print("ok")
+#~^^ ERROR

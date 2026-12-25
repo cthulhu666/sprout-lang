@@ -240,8 +240,51 @@ fn main() -> Unit !{IO} =
       first_error([extern_type("N", [field("v", ty("Int")), field("next", ty("N"))])]),
       "extern type `N` contains itself through field `next`; a C struct cannot contain itself"),
     check_true("a well-formed extern type is accepted",
-      first_error([extern_type("T", [field("a", foreign("U8"))])]) == "")
+      first_error([extern_type("T", [field("a", foreign("U8"))])]) == ""),
+
+    # What the rule on a C callback's signature reads (checker `c_callback`): the same classifier
+    # and wrap check as a field and an `extern fn`, over tables a caller builds from its own decls.
+    check_eq("classify: a scalar", class_text([], foreign("U8")), "scalar"),
+    check_eq("classify: an extern type by value", class_text([extern_type("V", [field("a", ty("Int"))])], ty("V")),
+      "nested V"),
+    check_eq("classify: a wrap of an extern type is the extern type",
+      class_text([extern_type("V", [field("a", ty("Int"))]), wrap_decl("W", ty("V"))], ty("W")), "nested V"),
+    check_eq("classify: String has the Ptr hint", class_text([], ty("String")), "rejected Ptr"),
+    check_eq("classify: Unit has no hint", class_text([], ty("Unit")), "rejected"),
+    check_eq("classify: a linear wrap", class_text([linear_wrap_decl("H", ty("Int"))], ty("H")), "linear wrap"),
+    check_eq("wrapped_extern names a wrap of an extern type",
+      wrap_message([extern_type("V", [field("a", ty("Int"))]), wrap_decl("W", ty("V"))], ty("W")),
+      "takes `W`, a wrap of extern type `V`; pass `V` itself"),
+    check_eq("wrapped_extern leaves an extern type itself",
+      wrap_message([extern_type("V", [field("a", ty("Int"))])], ty("V")), ""),
+    check_eq("wrapped_extern leaves a wrap of a scalar", wrap_message([wrap_decl("W", ty("Int"))], ty("W")), ""),
+    check_true("is_unit: Unit", is_unit([], ty("Unit"))),
+    check_true("is_unit: an alias of Unit", is_unit([alias_decl("Void", ty("Unit"))], ty("Void"))),
+    check_true("is_unit: not a linear wrap of Unit", !is_unit([linear_wrap_decl("H", ty("Unit"))], ty("H"))),
+    check_true("is_unit: not an Int", !is_unit([], ty("Int")))
   ])
+
+fn tables(extra: List ast.Decl) -> c_layout.Tables = c_layout.tables_of(foreign_decls() ++ extra)
+
+fn wrap_decl(name: String, inner: ast.TypeExpr) -> ast.Decl =
+  ast.WrapDecl(name, Nil, inner, Nil, ast.Unrestricted, ast.Published, no_pos())
+
+fn linear_wrap_decl(name: String, inner: ast.TypeExpr) -> ast.Decl =
+  ast.WrapDecl(name, Nil, inner, Nil, ast.Linear, ast.Published, no_pos())
+
+fn alias_decl(name: String, rhs: ast.TypeExpr) -> ast.Decl = ast.AliasDecl(name, Nil, rhs, no_pos())
+
+fn class_text(extra: List ast.Decl, te: ast.TypeExpr) -> String =
+  match c_layout.classify(tables(extra), te) with
+  | c_layout.CScalar _ -> "scalar"
+  | c_layout.CNested n -> "nested " ++ n
+  | c_layout.CLinearWrap -> "linear wrap"
+  | c_layout.CRejected hint -> "rejected" ++ maybe_with_default("", map(\h -> " " ++ h, hint))
+
+fn wrap_message(extra: List ast.Decl, te: ast.TypeExpr) -> String =
+  maybe_with_default("", c_layout.wrapped_extern(tables(extra), te, "takes", "pass"))
+
+fn is_unit(extra: List ast.Decl, te: ast.TypeExpr) -> Bool = c_layout.is_unit(tables(extra), te)
 
 fn first_error(extra: List ast.Decl) -> String =
   match c_layout.check_decls(foreign_decls() ++ extra) with

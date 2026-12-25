@@ -508,8 +508,8 @@ in the source. Gating the declaration is not part of this rule, except for `unsa
 inline by name, so a declaration of one outside its module, with whatever signature, would be
 trusted: it is a compile error that names the declaring module. The `stdlib.foreign`
 intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe_copy`,
-`unsafe_fill` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on its
-declaration is a compile error whatever its signature says about `local`.
+`unsafe_fill`, `c_callback` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on
+its declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
 `type alias` that stands for one, is a C `double`. A `Unit` result, through the same, is a C
@@ -544,6 +544,34 @@ none, and ``target `t` is not one of the supported C ABIs`` for a triple that is
 on Linux, macOS or Windows; `--phase check`, the LSP and the IDE give no error. One that is kept
 without being referenced (`--declare-all-externs`, or a program with no `main`) is classified and
 declared with its types the same way.
+
+**C callbacks.** `c_callback(f)` (`stdlib.foreign`, a compiler intrinsic) is the C function pointer
+of the top-level function `f`, a `Ptr Const Unit` (`docs/c-callbacks-v0.md`). It is a call, not a
+value: `let g = c_callback` is a compile error. It takes a function by name, and the checker holds
+`f` to what C can call, each rule a compile error reported at the call:
+
+- `f` is a top-level `fn`, not a lambda, a local or parameter, a constructor, an extern, a class
+  method or a partial application: `c_callback needs a top-level function name`. It is not the
+  entry's `main`: `` `main` cannot be a C callback ``.
+- Every parameter and the result are annotated: ``c_callback `f`: parameter `x` needs a C type
+  annotation`` / ``c_callback `f`: the result needs a C type annotation``.
+- The signature is monomorphic, with no type variable and no `where` constraint: ``c_callback `f` is
+  generic: a C callback needs concrete types``.
+- Each parameter, and the result, has a type an extern type's field may have (`Int`, `Double`, a
+  `stdlib.foreign` scalar or `Ptr`, an extern type by value, through an alias or a non-linear
+  `wrap`), but not a `wrap` of an extern type, as for an `extern fn`; the result may also be `Unit`
+  (C `void`). A `Bool`, `Char`, `String`, other heap type, tuple, function, `Unit` parameter or
+  linear `wrap` is rejected with the extern-type field's message and its hint
+  (``c_callback `f`: parameter `x` has type `Bool`, which C cannot hold; use `U8` ``).
+- The declared effect row is empty or `{IO}`: ``c_callback `f` has effect `{E}`; a C callback may only
+  have `{IO}` ``.
+
+`c_callback(f)` has `f`'s effect row, so a pure function cannot take the pointer of an `{IO}`
+callback (the ordinary "performs IO but is declared pure" error). `local` and `once` need no rule
+of their own: they apply only to function-typed parameters, which the type rule rejects. Code
+generation, the thunk C calls, is stage 1B: until it lands `--phase check`, the LSP and the IDE
+accept a valid use and `--emit-ir` stops with ``c_callback: code generation is not implemented yet
+(#926 stage 1B)``.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no

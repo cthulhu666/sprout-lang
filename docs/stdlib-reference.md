@@ -412,6 +412,11 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
   `unsafe_peek_i64` also reads a `uint64_t`; 2^63 or more reads negative.
 - Stores, `!{IO}`, on a `Ptr Mut`: `unsafe_poke_8/16/32/64(off, v, p)` write the low bits of `v`;
   `unsafe_poke_f32/f64(off, v: Double, p)`; `unsafe_poke_ptr(off, q, p)`.
+- `c_callback(f) -> Ptr Const Unit` — the C function pointer of top-level function `f`, to pass where
+  C takes a callback ([c-callbacks-v0.md](c-callbacks-v0.md)). A call, not a value; `f` is a name,
+  with annotated, monomorphic C-class parameters and result, and an empty or `{IO}` effect (spec §3
+  "C callbacks"). A pure caller cannot take the pointer of an `{IO}` `f`. Code generation lands in
+  stage 1B: until then `--emit-ir` rejects a use.
 - `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
   8 bits of `byte`. Both do nothing for `n <= 0`.
 - `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.

@@ -1,0 +1,1 @@
+`c_callback` may be declared only in `stdlib.foreign`
