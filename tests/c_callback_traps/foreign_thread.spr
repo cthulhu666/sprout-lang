@@ -1,0 +1,19 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+
+# C calls the callback from a pthread the runtime did not start: the thunk stops the process with a
+# message and status 70, before any Sprout code runs (docs/c-callbacks-v0.md D4a).
+
+extern fn call_from_thread(cb: Ptr Const Unit) -> Unit !{IO}
+
+fn cb() -> Int !{IO} =
+  do
+    print("callback ran")
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    call_from_thread(c_callback(cb))
+    print("not reached")

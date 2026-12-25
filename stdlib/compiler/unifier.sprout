@@ -485,7 +485,8 @@ export fn set_current_fn(state: InferState, name: String) -> Unit !{IO} =
   ref_write(state.current_fn, name)
 
 
-# Accumulates across the whole program, like the effect reports; stage 1B reads it for the thunks.
+# Accumulates across the whole program, like the effect reports. `checker.enforce_c_callbacks` reads it;
+# code generation does not: it builds the thunk from `f`'s own declaration at the call.
 export fn record_callback_site(state: InferState, name: String, pos: source.SourcePos) -> Unit !{IO} =
   do
     fn_name <- ref_read(state.current_fn)

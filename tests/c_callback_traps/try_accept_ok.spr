@@ -1,0 +1,31 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.net (TcpListener, TcpWouldBlock, close, close_listener, listen_local, tcp_error_message, try_accept)
+
+# `try_accept` never parks (`tcp_accept` with `park` false), so it runs inside a callback.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn poll_one(listener: borrowing TcpListener) -> Int !{IO} =
+  match try_accept(listener) with
+  | Err TcpWouldBlock -> 7
+  | Err e -> panic(tcp_error_message(e))
+  | Ok conn ->
+      do
+        close(conn)
+        8
+
+fn cb() -> Int !{IO} =
+  match listen_local(0) with
+  | Ok listener ->
+      do
+        n <- poll_one(listener)
+        close_listener(listener)
+        n
+  | Err e -> panic(tcp_error_message(e))
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

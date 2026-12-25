@@ -1,0 +1,37 @@
+sprout: i8 -5
+c: i8 -> -4
+sprout: i8 -123
+c: i8 garbage -> -122
+sprout: u8 250
+c: u8 -> 251
+sprout: u8 133
+c: u8 garbage -> 134
+sprout: i16 -300
+c: i16 -> -299
+sprout: i16 -32767
+c: i16 garbage -> -32766
+sprout: u16 60000
+c: u16 -> 60001
+sprout: u16 32769
+c: u16 garbage -> 32770
+sprout: i32 -70000
+c: i32 -> -69999
+sprout: i32 -2147483647
+c: i32 garbage -> -2147483646
+sprout: u32 4000000000
+c: u32 -> 4000000001
+sprout: u32 2147483649
+c: u32 garbage -> 2147483650
+sprout: f32 1.5
+c: f32 -> 0.100000001
+sprout: f32 0.10000000149011612
+c: f32 -> 0.100000001
+sprout: double 2.5
+c: double -> 5
+sprout: int 9223372036854775792
+c: int -> 9223372036854775793
+c: ptr -> 8
+sprout: unit 42
+c: unit returned
+sprout: zero
+c: zero -> 7

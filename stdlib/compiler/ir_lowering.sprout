@@ -493,6 +493,8 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  call void @llvm.memset.p0.i64(ptr align " ++ int_to_string(align) ++ " " ++ s ++ "$a, i8 0, i64 " ++
         int_to_string(size) ++ ", i1 false)\n" ++
       "  " ++ s ++ " = ptrtoint ptr " ++ s ++ "$a to i64"
+  # The thunk itself is a global, written once per module by `walk_blocks_for_globals`.
+  | sprout_ir.IRCFnPtr r f _ -> "  " ++ r ++ " = ptrtoint ptr @" ++ callback_thunk_name(f) ++ " to i64"
   | sprout_ir.IRCCall r _kind fname args ret_slot ->
       match dict_get(fname, abis) with
       | Just abi -> lower_c_call(r, fname, args, abi, ret_slot, call_attr)
@@ -1071,13 +1073,19 @@ export fn extern_header_conflict(externs: List (String, sprout_ir.ExternAbi), sh
 fn header_conflict_text(shadowed: Set String, e: (String, sprout_ir.ExternAbi)) -> Maybe String =
   match e with
   | (name, abi) ->
-      if set_member(name, extern_skip_names) && !set_member(name, shadowed) && !is_all_i64(abi)
+      if list_member(name, callback_runtime_names) && !set_member(name, shadowed)
+      then Just(callback_symbol_message(name))
+      else if set_member(name, extern_skip_names) && !set_member(name, shadowed) && !is_all_i64(abi)
       then Just(header_conflict_message(name))
       else Nothing
 
 # The text of the conflict, for a struct extern `ast_to_ir` cannot marshal for the same reason.
 export fn header_conflict_message(name: String) -> String =
   "extern fn " ++ name ++ " is declared by the runtime header with i64 parameters and result, so it cannot take another C class; rename it"
+
+# A module with a `c_callback` declares these itself, so an `extern fn` of the name would declare it twice.
+fn callback_symbol_message(name: String) -> String =
+  "extern fn " ++ name ++ " is a runtime symbol of c_callback, which declares it itself; rename it"
 
 fn is_all_i64(abi: sprout_ir.ExternAbi) -> Bool =
   all(is_i64_class, Cons(abi.result, abi.params))
@@ -1156,6 +1164,87 @@ fn extern_result_conv(r: String, c: sprout_ir.CClass) -> String =
   | sprout_ir.CI64 -> ""
   | sprout_ir.CStructArg _ _ _ -> ""
   | sprout_ir.CStructRet _ _ _ -> ""
+
+# ---------------------------------------------------------------------------
+# C callbacks: the thunk of `c_callback(f)` (docs/c-callbacks-v0.md §6.2, §7.2).
+
+fn callback_thunk_name(f: String) -> String = f ++ "$cb"
+
+# The runtime symbols every thunk uses, written once per module and only when a thunk exists, so a
+# program without a callback is unchanged. A user `extern fn` of one of these names is an error
+# (`header_conflict_text`): it would be a second `declare` of it.
+let callback_runtime_names: List String =
+  ["sprout_callback_foreign_thread", "sprout_callback_depth", "sprout_callback_thread_ok"]
+
+let callback_runtime_text: String =
+  "declare void @sprout_callback_foreign_thread() noreturn\n" ++
+  "@sprout_callback_depth = external global i64\n" ++
+  "@sprout_callback_thread_ok = external thread_local global i8\n"
+
+# The thunk of `f`, an internal function with the C signature `abi`, in the order of the design:
+# the foreign-thread check, the depth up, the parameters to Sprout's `i64`, the call, the depth down,
+# the result to its C type. The conversions are the mirror of an extern call's: `extern_result_conv`
+# widens a parameter as it widens a result C returned, and `extern_arg_conv` narrows the result as it
+# narrows an argument. A parameter that needs a conversion is `%a<i>$c` and its converted value
+# `%a<i>`; one that needs none is `%a<i>` itself. A parameter carries no attribute: on a definition
+# `signext` or `zeroext` would promise that the caller extended it, which C does not (docs/extern-c-abi-v0.md
+# §3.2). The result does carry one, which on a return makes the code generator extend it.
+fn callback_thunk_text(f: String, abi: sprout_ir.ExternAbi) -> String =
+  "define internal " ++ callback_result_attr(abi.result) ++ c_class_llvm_type(abi.result) ++ " @" ++
+    callback_thunk_name(f) ++ "(" ++ string.join(", ", callback_param_decls(abi.params, 0)) ++ ") {\n" ++
+  "entry:\n" ++
+  "  %ok = load i8, ptr @sprout_callback_thread_ok\n" ++
+  "  %ok$c = icmp ne i8 %ok, 0\n" ++
+  "  br i1 %ok$c, label %run, label %foreign\n" ++
+  "foreign:\n" ++
+  "  call void @sprout_callback_foreign_thread()\n" ++
+  "  unreachable\n" ++
+  "run:\n" ++
+  "  %d0 = load i64, ptr @sprout_callback_depth\n" ++
+  "  %d1 = add i64 %d0, 1\n" ++
+  "  store i64 %d1, ptr @sprout_callback_depth" ++
+  callback_param_convs(abi.params, 0) ++ "\n" ++
+  "  %r = call i64 @" ++ f ++ "(" ++ callback_call_args(list_length(abi.params)) ++ ")\n" ++
+  "  %d2 = load i64, ptr @sprout_callback_depth\n" ++
+  "  %d3 = sub i64 %d2, 1\n" ++
+  "  store i64 %d3, ptr @sprout_callback_depth\n" ++
+  extern_arg_conv("%t", 0, "%r", abi.result) ++
+  callback_ret(abi.result) ++ "}\n"
+
+fn callback_result_attr(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CInt _ true -> "signext "
+  | sprout_ir.CInt _ false -> "zeroext "
+  | _ -> ""
+
+fn callback_param_name(i: Int) -> String = "%a" ++ int_to_string(i)
+
+fn callback_param_decls(classes: List sprout_ir.CClass, i: Int) -> List String =
+  match classes with
+  | Nil -> Nil
+  | Cons c rest ->
+      Cons(c_class_llvm_type(c) ++ " " ++ callback_param_name(i) ++ (if is_i64_class(c) then "" else "$c"),
+           callback_param_decls(rest, i + 1))
+
+fn callback_param_convs(classes: List sprout_ir.CClass, i: Int) -> String =
+  match classes with
+  | Nil -> ""
+  | Cons c rest -> extern_result_conv(callback_param_name(i), c) ++ callback_param_convs(rest, i + 1)
+
+fn callback_call_args(n: Int) -> String =
+  string.join(", ", list_map(\i -> "i64 " ++ callback_param_name(i), range_list(0, n)))
+
+fn range_list(from: Int, to: Int) -> List Int =
+  if from >= to then Nil else Cons(from, range_list(from + 1, to))
+
+# The `ret`, of the converted result when it has one (`extern_arg_conv` names it `%t$a0`).
+fn callback_ret(c: sprout_ir.CClass) -> String =
+  match c with
+  | sprout_ir.CVoid -> "  ret void\n"
+  | sprout_ir.CI64 -> "  ret i64 %r\n"
+  | sprout_ir.CStructArg _ _ _ -> ""
+  | sprout_ir.CStructRet _ _ _ -> ""
+  | _ -> "  ret " ++ c_class_llvm_type(c) ++ " %t$a0\n"
 
 # ---------------------------------------------------------------------------
 # Marshalled calls: IRCCall (docs/c-structs-v0.md §4.5, §4.6).
@@ -1567,6 +1656,7 @@ fn walk_ops_for_globals(ops: List sprout_ir.IROp, next_idx: Int,
                                  Cons(emit_static_closure_global(code_fn, arity), parts),
                                  fn_table, set_insert(code_fn, statics))
           else walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+      | sprout_ir.IRCFnPtr _ f abi -> walk_callback_global(f, abi, rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRMkFrame _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRPerform _ _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRPerformUnboxed2 _ _ _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
@@ -1583,6 +1673,23 @@ fn walk_label_global(label: String, rest: List sprout_ir.IROp, next_idx: Int,
   else walk_ops_for_globals(rest, next_idx, Cons(emit_effect_label_global(label), parts),
                          fn_table, set_insert(key, statics))
   where key = effect_label_global(label)
+
+# The thunk of a `c_callback`, the first time the module meets `f`, with the runtime symbols it uses
+# ahead of the first thunk of all. Both keys start with `@`, as the effect-label ones do.
+fn walk_callback_global(f: String, abi: sprout_ir.ExternAbi, rest: List sprout_ir.IROp, next_idx: Int,
+                        parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
+  if set_member(key, statics)
+  then walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+  else walk_ops_for_globals(rest, next_idx,
+                            Cons(callback_thunk_text(f, abi), runtime_part(parts, statics)),
+                            fn_table, set_insert(key, set_insert(callback_runtime_key, statics)))
+  where key = "@" ++ callback_thunk_name(f)
+
+let callback_runtime_key: String = "@sprout_callback_runtime"
+
+fn runtime_part(parts: List String, statics: Set String) -> List String =
+  if set_member(callback_runtime_key, statics) then parts else Cons(callback_runtime_text, parts)
 
 fn emit_effect_label_global(label: String) -> String =
   effect_label_global(label) ++ " = linkonce_odr constant [" ++ int_to_string(str_byte_len(label) + 1) ++

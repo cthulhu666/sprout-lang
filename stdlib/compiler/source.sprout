@@ -358,7 +358,7 @@ export let double_sqrt_declaration_message: String =
   "`" ++ double_sqrt_name ++ "` may be declared only in `" ++ double_sqrt_declarer ++ "`"
 
 # The `stdlib.foreign` intrinsics (docs/foreign-memory-v0.md §4.2, §4.3, docs/c-callbacks-v0.md).
-# ast_to_ir lowers a call to any of these names inline (`c_callback`: not yet, stage 1B), so only
+# ast_to_ir lowers a call to any of these names inline (`c_callback` at its call site, to the address of a thunk), so only
 # `foreign_declarer` may declare one.
 export let foreign_load_names: List String =
   ["unsafe_peek_u8", "unsafe_peek_u16", "unsafe_peek_u32", "unsafe_peek_i8", "unsafe_peek_i16",

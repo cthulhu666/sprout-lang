@@ -1,0 +1,21 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.terminal as terminal
+
+# `sprout_abort_match`, the end of a match no arm covers, leaves a callback through `_Exit` as a panic
+# does. The checker accepts no such match, so helper.c reaches the runtime function itself.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+extern fn force_abort() -> Unit !{IO}
+
+fn cb() -> Int !{IO} =
+  do
+    terminal.write("partial")
+    force_abort()
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

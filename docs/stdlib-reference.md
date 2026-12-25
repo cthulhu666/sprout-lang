@@ -415,8 +415,9 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
 - `c_callback(f) -> Ptr Const Unit` — the C function pointer of top-level function `f`, to pass where
   C takes a callback ([c-callbacks-v0.md](c-callbacks-v0.md)). A call, not a value; `f` is a name,
   with annotated, monomorphic C-class parameters and result, and an empty or `{IO}` effect (spec §3
-  "C callbacks"). A pure caller cannot take the pointer of an `{IO}` `f`. Code generation lands in
-  stage 1B: until then `--emit-ir` rejects a use.
+  "C callbacks"). A pure caller cannot take the pointer of an `{IO}` `f`. Scalar and `Ptr`
+  signatures only so far: a by-value struct position is a compile error until stage 1C. Inside a
+  callback a parking runtime operation stops the program; a call from a foreign thread exits 70.
 - `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
   8 bits of `byte`. Both do nothing for `n <= 0`.
 - `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.

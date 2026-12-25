@@ -552,6 +552,12 @@ jobs:
         # runs but passes the wrong registers. docs/c-structs-v0.md §4.8.
         run: just extern-abi-e2e
 
+      - name: C callback traps on arm64
+        # A parking operation inside a callback, a panic that leaves through _Exit, and a call from a
+        # thread the runtime did not start. The Linux job runs it inside ci-fast-gates; this is the
+        # macOS runtime (kqueue, Mach-O thread-locals). docs/c-callbacks-v0.md §6.2.
+        run: just c-callback-traps
+
       - name: Constructor tag fold on arm64
         # A ctor tag the runtime names must be a constant after whole-program linking, in an
         # inlined `_unboxed` read and in the runtime's own builders; only the cold fallback

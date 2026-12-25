@@ -1,0 +1,41 @@
+module main
+
+import stdlib.foreign (Ptr, Mut, Const, I32, i32, c_callback, unsafe_peek_i32, unsafe_poke_32, ptr_add_bytes)
+
+# `qsort` from libc with a Sprout comparator (docs/c-callbacks-v0.md): C calls `compare` with two
+# pointers into the array and reads its `I32` result, which is negative, zero or positive.
+
+extern fn malloc(n: Int) -> Ptr Mut I32 !{IO}
+extern fn free(p: Ptr Mut I32) -> Unit !{IO}
+extern fn qsort(base: Ptr Mut I32, n: Int, size: Int, cmp: Ptr Const Unit) -> Unit !{IO}
+
+fn compare(a: Ptr Const I32, b: Ptr Const I32) -> I32 !{IO} =
+  do
+    let x = unsafe_peek_i32(0, a)
+    let y = unsafe_peek_i32(0, b)
+    i32(if x < y then -1 else if x > y then 1 else 0)
+
+fn fill(p: Ptr Mut I32, xs: List Int, off: Int) -> Unit !{IO} =
+  match xs with
+  | [] -> ()
+  | [x | rest] ->
+      do
+        unsafe_poke_32(off, x, p)
+        fill(p, rest, off + 4)
+
+fn show(p: Ptr Mut I32, i: Int, n: Int) -> Unit !{IO} =
+  if i == n then ()
+  else
+    do
+      print(to_string(unsafe_peek_i32(i * 4, p)))
+      show(p, i + 1, n)
+
+fn main() -> Unit !{IO} =
+  do
+    let xs = [5, -3, 9, 0, 2147483647, -2147483648, 7, 7, -1, 100]
+    let n = list_length(xs)
+    let p = malloc(n * 4)
+    fill(p, xs, 0)
+    qsort(p, n, 4, c_callback(compare))
+    show(p, 0, n)
+    free(p)

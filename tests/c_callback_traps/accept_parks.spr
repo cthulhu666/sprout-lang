@@ -1,0 +1,30 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.net (TcpListener, accept, close, close_listener, listen_local, tcp_error_message)
+
+# `accept` parks while no client waits, and traps on entry.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn wait_one(listener: borrowing TcpListener) -> Int !{IO} =
+  match accept(listener) with
+  | Ok conn ->
+      do
+        close(conn)
+        1
+  | Err e -> panic(tcp_error_message(e))
+
+fn cb() -> Int !{IO} =
+  match listen_local(0) with
+  | Ok listener ->
+      do
+        n <- wait_one(listener)
+        close_listener(listener)
+        n
+  | Err e -> panic(tcp_error_message(e))
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

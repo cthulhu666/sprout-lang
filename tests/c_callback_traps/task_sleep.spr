@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback)
+import stdlib.task (task_sleep)
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+fn cb() -> Int !{IO} =
+  do
+    task_sleep(5)
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

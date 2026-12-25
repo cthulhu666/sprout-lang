@@ -529,6 +529,9 @@ static long long sprout_task_invoke(long long work) {
 /* Park the current task: hand control to the pump. The pump restores
  * g_current_task + g_current_roots before it resumes us. */
 static void park_to_pump(void) {
+  /* The backstop of D3a (docs/c-callbacks-v0.md): every runtime function that may park checks on
+   * entry, so a task parks here inside a callback only through an entry the list missed. */
+  sprout_no_park_check("park");
   sprout_ctx_switch(&g_current_task->ctx, &g_pump);
 }
 
@@ -647,6 +650,7 @@ static void task_trampoline(void) {
  * (the pump/poller are not a with_scope-only facility). */
 __attribute__((constructor))
 static void sprout_scheduler_init(void) {
+  sprout_callback_thread_ok = 1;   /* this thread runs Sprout: a callback may be entered here */
   sprout_poll_init();
 
   /* task-0 runs on the process's own stack, which the runtime never frees. On Windows this
@@ -870,6 +874,7 @@ long long __task_fork(long long scope_handle, long long work) {
  * task's own context until the scope closes, so it survives any collection here
  * and remains valid when handed back to the caller (who then roots it). */
 long long __task_await(long long task_handle) {
+  sprout_no_park_check("task_await");   /* may park: not inside a C callback (docs/c-callbacks-v0.md D3a) */
   Task* t = task_of(task_handle, "__task_await");
   /* A task force-dropped by scope_cancel has its roots freed (roots == NULL) and never
    * ran to completion, so it has no result and nothing will ever wake an awaiter of it.
@@ -1042,6 +1047,7 @@ long long __task_stop_reason(void) {
  * only with ms > 0 — the stdlib wrapper routes ms <= 0 to an immediate Expired without forking.
  * See docs/concurrency-deadlines-design-2026-07-15.md §5.2/§5.3. */
 long long __await_deadline(long long scope_handle, long long task_handle, long long ms) {
+  sprout_no_park_check("await_deadline");
   Scope* s = scope_of(scope_handle, "__await_deadline");
   Task* child = task_of(task_handle, "__await_deadline");
   Task* owner = g_current_task;
@@ -1144,12 +1150,14 @@ long long __await_deadline(long long scope_handle, long long task_handle, long l
  * ready), so there is no "outside a task" case under the always-materialized
  * task-0. */
 void task_yield(void) {
+  sprout_no_park_check("task_yield");
   rq_push(g_current_task);
   park_to_pump();
   return;
 }
 
 void __scope_join(long long scope_handle) {
+  sprout_no_park_check("scope_join");
   Scope* s = scope_of(scope_handle, "__scope_join");
 
   /* Wait until every task spawned into `s` has finished. If any are still live,
@@ -1322,6 +1330,7 @@ static void scheduler_park_on_timer(long long ms) {
 /* task_sleep(ms) with ms > 0 (the wrapper handles ms <= 0).
  * Its `void` result is Sprout's `Unit`. */
 void __task_sleep(long long ms) {
+  sprout_no_park_check("task_sleep");
   scheduler_park_on_timer(ms);
   return;
 }
@@ -1424,6 +1433,7 @@ long long __chan_new(long long scope_handle, long long capacity) {
 /* Send `value` into `ch`. Hands directly to a waiting receiver, else buffers, else (full)
  * parks the sender holding the value until a receiver frees a slot. */
 void __chan_send(long long chan_handle, long long value) {
+  sprout_no_park_check("chan_send");   /* before the buffered fast path, so the trap does not depend on data */
   Chan* ch = chan_of(chan_handle, "__chan_send");
   /* Sending into a closed channel is a program bug (Go/Kotlin: send-after-close is an error).
    * Sprout has no recovery, so abort rather than silently dropping the value. */
@@ -1476,6 +1486,7 @@ void __chan_send(long long chan_handle, long long value) {
  * the freed slot. On an empty channel: `Closed` if it was closed (never parks), else park until a
  * sender hands over a value or chan_close wakes us with `Closed`. */
 long long __chan_recv(long long chan_handle) {
+  sprout_no_park_check("chan_recv");
   Chan* ch = chan_of(chan_handle, "__chan_recv");
 
   /* Ready (buffered value / parked rendezvous sender / closed-and-drained): take without parking.
@@ -1534,6 +1545,7 @@ void __chan_close(long long chan_handle) {
  * (lowest-index ready channel wins — the tie-break); if none is ready, register a SelectWaiter on
  * every channel and park until a sender/closer delivers into chan_pending and fires us. */
 long long __chan_select(long long list_handle) {
+  sprout_no_park_check("chan_select");
   /* Walk the List Int of channel handles into a C array (sprout_list_next hides the Nil/Cons tag
    * lookup, which is static in the runtime TU). Two passes: count, then fill. */
   long long n = 0, head, tail;

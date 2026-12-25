@@ -685,13 +685,16 @@ fn witness_slot_count(exist_constraints: List ast.TypeConstraint,
 # `plan` is the program's worker plan, built once: an unboxed branch twin chains to a worker in it.
 # `marshalled` is the struct externs the shim marshals, from `collect_extern_decls`; empty until the
 # builder has called it, and for a program with no target (docs/c-structs-v0.md §4.5).
+# `callback_tables` is the extern types and the aliases and wraps that reach them, built only when the
+# program declares `c_callback`: the thunk of one is told from a struct callback by them (§7.2).
 export type ProgEnv (..) = (ctors: Dict String sprout_ir.CtorInfo, top_level: Set String, let_names: Set String,
                             fn_arities: Dict String FnInfo, lambda_ctr_ref: Ref Int,
                             lifted_idx_ref: Ref (Dict String Int), adt_index: Dict String (List (Int, Int)),
                             argw: Dict String Int, groups: Dict String (Set String), eta_wrappers_ref: Ref (Dict String String),
                             transparent: type_kind.TransparentTable, ops: Dict String OpInfo,
                             effects: Dict String (List OpInfo), plan: WorkerPlan,
-                            target: target.TargetArg, marshalled: Dict String Marshal)
+                            target: target.TargetArg, marshalled: Dict String Marshal,
+                            callback_tables: Maybe c_layout.Tables)
 
 # How one struct extern crosses, per position, for its shim (docs/c-structs-v0.md §4.5): `abi` the C
 # classes the call is lowered with, and for each parameter and the result either the extern type's
@@ -736,15 +739,22 @@ export fn new_prog_env_for(tgt: target.TargetArg, structs: Dict String String,
     let (every_op, _) = build_effect_tables(decls, adt_index, \_ -> true)
     let matched = matched_perform_ops(decls, every_op, ctors)
     let (ops, effects) = build_effect_tables(decls, adt_index, \name -> set_member(name, matched))
+    let arities = fn_arities_from(decls, adt_index, transparent, structs)
     let penv = ProgEnv(ctors = ctors, top_level = build_top_level_set(decls, ctors),
                        let_names = build_top_level_let_names(decls),
-                       fn_arities = fn_arities_from(decls, adt_index, transparent, structs),
+                       fn_arities = arities,
                        lambda_ctr_ref = lambda_ctr_ref, lifted_idx_ref = lifted_idx_ref,
                        adt_index = adt_index, argw = build_argw_index(decls, ctors),
                        groups = scc.recursive_groups(decls), eta_wrappers_ref = eta_wrappers_ref,
                        transparent = transparent, ops = ops, effects = effects, plan = empty_worker_plan(),
-                       target = tgt, marshalled = dict_empty())
+                       target = tgt, marshalled = dict_empty(),
+                       callback_tables = callback_tables_of(decls, arities))
     penv with (plan = build_worker_plan(decls, penv))
+
+# The tables a `c_callback` reads, when the program declares it (a program that never imports it, or whose
+# dead-code pass dropped it, builds none).
+fn callback_tables_of(decls: List typed_ast.TypedDecl, arities: Dict String FnInfo) -> Maybe c_layout.Tables =
+  if dict_member(source.foreign_callback_name, arities) then Just(c_layout.tables_of_typed(decls)) else Nothing
 
 # The operation table and the per-label operation lists, from the effect declarations. The
 # bundler has qualified each operation's name, as it has a function's. `wanted` says which
@@ -1163,7 +1173,7 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                           if name == source.foreign_lend_name
                           then Err(lend_not_a_value_msg(var_pos))
                           else if name == source.foreign_callback_name
-                          then Err(callback_not_generated_msg)
+                          then Err(callback_not_a_value_msg(var_pos))
                           else if is_call_site_intrinsic(name)
                           then synthesize_intrinsic_eta_closure(name, info.arity, var_ty, var_pos,
                                                                 env, idx, cur_label, cur_ops)
@@ -4612,7 +4622,7 @@ fn translate_call_site_intrinsic(fname: String, args: List typed_ast.TypedExpr,
   else if fname == source.unsafe_pure_name
   then translate_unsafe_pure_call(args, params, env, idx, cur_label, cur_ops, captures)
   else if fname == source.foreign_callback_name
-  then Err(callback_not_generated_msg)
+  then translate_callback_call(args, env, idx, cur_label, cur_ops)
   else if source.is_foreign_intrinsic(fname)
   then translate_foreign_call(fname, args, params, env, idx, cur_label, cur_ops, captures)
   else translate_bits_call(fname, args, params, env, idx,
@@ -8005,9 +8015,35 @@ fn intrinsic_arg_types(t: types.Type, remaining: Int, acc: List types.Type) -> M
 fn intrinsic_not_a_value_msg(name: String, pos: source.SourcePos) -> String =
   `ast_to_ir: '${name}' cannot be used as a first-class value here (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It is a compiler intrinsic with no symbol of its own — each call site picks its lowering from the argument types, and at this reference they are not known. Wrap it in an ordinary function and pass that instead.`
 
-# `c_callback(f)` is checked (infer, checker) but has no thunk yet (docs/c-callbacks-v0.md §11).
-let callback_not_generated_msg: String =
-  "c_callback: code generation is not implemented yet (#926 stage 1B)"
+# infer rejects `c_callback` as a value first, so this is the backstop.
+fn callback_not_a_value_msg(pos: source.SourcePos) -> String =
+  `ast_to_ir: internal error: '${source.foreign_callback_name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
+
+# `c_callback(f)` (docs/c-callbacks-v0.md §7.2): the address of `f`'s C thunk, which lowering writes
+# from the C signature the op carries. By-value struct positions are stage 1C.
+fn translate_callback_call(args: List typed_ast.TypedExpr, env: TxEnv, idx: Int,
+                           cur_label: String, cur_ops: ListBuilder sprout_ir.IROp) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
+  let [typed_ast.TVar f _ _] = args else Err("ast_to_ir: internal error: c_callback needs the name of a top-level function; infer checks it")
+  in do
+       abi <- callback_abi(f, env)
+       Ok((Nil, cur_label, list_builder_add(sprout_ir.IRCFnPtr(fresh_name(idx), f, abi), cur_ops),
+           fresh_name(idx), idx + 1))
+
+# The C classes of `f`'s parameters and result, from its declaration. The extern-type test comes first:
+# `c_class_of` maps an extern type to `i64`, so a struct position would pass for a scalar one.
+fn callback_abi(f: String, env: TxEnv) -> Result String sprout_ir.ExternAbi =
+  let Just(typed_ast.TFnDecl _ params ret _ _ _) = dict_get(f, env.prog.plan.decls)
+        else Err(`ast_to_ir: internal error: c_callback \`${f}\` has no declaration`)
+      Just tables = env.prog.callback_tables
+        else Err("ast_to_ir: internal error: c_callback without extern-type tables")
+  in if any(\ty -> is_just(c_layout.extern_type_of(tables, ty)), list_map(callback_param_type, params) ++ [ret])
+     then Err("c_callback `" ++ string.after_last_dot(f) ++ "`: a by-value struct parameter or result lands in #926 stage 1C")
+     else Ok(extern_abi_of(env.prog.transparent, params, ret))
+
+fn callback_param_type(p: ast.Param) -> Maybe ast.TypeExpr =
+  match p with
+  | ast.Param _ ty _ -> ty
 
 fn lend_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: '${source.foreign_lend_name}' cannot be used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}). It lowers to one inline sequence at its call site, so call it directly.`

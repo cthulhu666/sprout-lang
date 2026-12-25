@@ -1853,6 +1853,11 @@ extern-abi-check: bootstrap-from-seed
   c_args=()
   for f in {{runtime_src}}; do c_args+=(--c "$f"); done
   bash scripts/check_extern_abi.sh "$TMPD/all_externs.ll" "${c_args[@]}" --require "$TMPD/required.txt"
+  # The runtime symbol of a C callback is declared only by a module that has one, so no stdlib import
+  # reaches it: a second pass over the callback smoke shape, which must check it.
+  echo sprout_callback_foreign_thread > "$TMPD/callback_required.txt"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/16_c_callback.spr > "$TMPD/callback.ll"
+  bash scripts/check_extern_abi.sh "$TMPD/callback.ll" "${c_args[@]}" --require "$TMPD/callback_required.txt"
 
 # The by-value struct classifier against clang for six triples: declares, layouts, backend, the ABI
 # marker in each object, and the link-time mismatch guard on the host. docs/gates.md §Extern ABI.
@@ -2030,6 +2035,15 @@ extern-abi-e2e: bootstrap-from-seed
     echo "extern-abi-e2e: the SROA check ran on $sroa_checked of: $sroa_fixtures — a name is stale" >&2; exit 1
   fi
   echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2)"
+
+# What a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a): a parking runtime
+# operation traps on entry, `try_accept` does not, a panic or a match no arm covers leaves through
+# `_Exit` after a flush (a partial stdout line survives), a call from a foreign pthread exits 70, and a
+# callback that returns leaves the depth at zero. Exit status, stdout and stderr are checked apart, at
+# -O0 and -O2. Details in scripts/c_callback_traps.sh.
+[group('smoke')]
+c-callback-traps: bootstrap-from-seed
+  SPROUT_TRAPS_BIN="{{build_dir}}/compile_driver_bin_stage1" SPROUT_TRAPS_STDLIB="{{stdlib_root}}" SPROUT_TRAPS_CC_EXTRA="{{clang_extra}}" bash scripts/c_callback_traps.sh
 
 # What `just test` cannot see of `LinVec` (stdlib/linvec.sprout): its test at -O2, the same
 # test against copying writes, the out-of-range traps, that a set allocates nothing and builds
@@ -2892,6 +2906,9 @@ check-approved-builtins: bootstrap-from-seed
   TMPD=$(mktemp -d /tmp/sprout_approved_ir_XXXXXX)
   trap 'rm -rf "$TMPD"' EXIT
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/01_noparam.spr > "$TMPD/header.ll"
+  # A module with a `c_callback` declares `sprout_callback_foreign_thread` itself, so a second IR joins
+  # the first: the allowlist is checked against the declares of both.
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/16_c_callback.spr >> "$TMPD/header.ll"
   ./scripts/check_approved_builtins.sh --allowlist runtime/APPROVED_BUILTINS --ir "$TMPD/header.ll" \
     --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide \
     --exclude tests/approved_builtins -- {{runtime_src}}
@@ -5454,6 +5471,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "extern-abi-check|extern-abi-check"
     "extern-abi-struct-check|extern-abi-struct-check"
     "extern-abi-e2e|extern-abi-e2e"
+    "c-callback-traps|c-callback-traps"
     "test-check-extern-abi|test-check-extern-abi"
     "ctor-tag-fold-check|ctor-tag-fold-check"
     "opt-harness-check|opt-harness-check"
@@ -5812,7 +5830,7 @@ gate-quick: fmt-check test compile-examples-stage1 smoke-shapes bundle-smoke
 # See docs/gates.md §Definition of Done.
 # The Definition of Done's gates (AGENTS.md), each once, one at a time.
 [group('gate')]
-dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e extern-abi-struct-check gc-gen-check
+dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e c-callback-traps extern-abi-struct-check gc-gen-check
 
 # Full CI-parity battery.  Dependencies are ordered cheap->expensive so a failure
 # surfaces fast; `just` runs them sequentially and deduplicates the shared
@@ -5820,7 +5838,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

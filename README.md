@@ -260,6 +260,11 @@ write `range_down(5, 1)`
   runtime and libc). A struct inside a
   struct is supported; arrays, unions and reading a struct through a pointer are not
   ([c-structs-v0.md](./docs/c-structs-v0.md), #925).
+- **C calling Sprout** — `c_callback(f)` gives C a function pointer to a top-level Sprout function
+  with scalar and `Ptr` parameters and result, for libraries such as `qsort`. A by-value struct
+  position, a closure, a name C can look up and a call from a thread the runtime did not start are
+  not supported (the last exits the process); a callback that would park the task (a channel, sleep or
+  socket wait) stops the program. See [c-callbacks-v0.md](./docs/c-callbacks-v0.md), #926.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

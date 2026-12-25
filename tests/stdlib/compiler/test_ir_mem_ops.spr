@@ -132,6 +132,10 @@ let mem_set: sprout_ir.IROp = sprout_ir.IRMemSet("%st", "%n", "%b", "%p")
 
 let keep_alive: sprout_ir.IROp = sprout_ir.IRKeepAlive("%x")
 
+# `c_callback(f)`: the address of a thunk, a constant (docs/c-callbacks-v0.md §7.2).
+let fn_ptr: sprout_ir.IROp =
+  sprout_ir.IRCFnPtr("%cb", "main.cmp", sprout_ir.ExternAbi(params = [sprout_ir.CI64], result = sprout_ir.CI64))
+
 fn main() -> Unit !{IO} =
   do
     plain_ok <- clang_verifies_ir(lower_plain(chunks_program()))
@@ -209,6 +213,14 @@ fn main() -> Unit !{IO} =
       check_eq("print_op IRMemMove", sprout_ir.print_op(mem_move), "    %mv = mem_move %n, %s, %d"),
       check_eq("print_op IRMemSet", sprout_ir.print_op(mem_set), "    %st = mem_set %n, %b, %p"),
       check_eq("print_op IRKeepAlive", sprout_ir.print_op(keep_alive), "    keep_alive %x"),
+
+      # IRCFnPtr: classification and print
+      check_eq("op_def IRCFnPtr is its result", ir_rooting.op_def(fn_ptr), Just("%cb")),
+      check_eq("op_uses IRCFnPtr uses nothing", ir_rooting.op_uses(fn_ptr), Nil),
+      check_false("IRCFnPtr is not a GC trigger", ir_rooting.op_triggers_gc_summary(fn_ptr, dict_empty())),
+      check_false("op_exposes_operands IRCFnPtr", ir_rooting.op_exposes_operands(fn_ptr)),
+      check_eq("op_direct_callee IRCFnPtr: no call", sprout_ir.op_direct_callee(fn_ptr), Nothing),
+      check_eq("print_op IRCFnPtr", sprout_ir.print_op(fn_ptr), "    %cb = c_fn_ptr @main.cmp"),
 
       # IRMemMove / IRMemSet: lowering
       check_true("memmove clamps with icmp sgt",

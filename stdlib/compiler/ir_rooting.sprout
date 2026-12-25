@@ -174,6 +174,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRMemSet _ _ _ _ -> false
   # A stack slot and a memset of it: no allocation.
   | sprout_ir.IRCSlot _ _ _ -> false
+  # The address of a thunk is a constant: no allocation.
+  | sprout_ir.IRCFnPtr _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
@@ -345,6 +347,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRMemSet _ _ _ _ -> Nothing
   # A slot address is an i64 on the stack, never a heap handle, so it is never rooted.
   | sprout_ir.IRCSlot _ _ _ -> Nothing
+  # A function address is an i64 constant, never a heap handle.
+  | sprout_ir.IRCFnPtr _ _ _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
@@ -587,6 +591,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRMemMove _ n s d -> [n, s, d]
   | sprout_ir.IRMemSet _ n b p -> [n, b, p]
   | sprout_ir.IRCSlot _ _ _ -> Nil
+  | sprout_ir.IRCFnPtr _ _ _ -> Nil
   # The result slot is read as an address by the call, so it is a use like an argument.
   | sprout_ir.IRCCall _ _ _ args ret_slot -> if ret_slot == "" then args else args ++ [ret_slot]
   # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
@@ -694,6 +699,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRMemMove r _ _ _ -> Just(r)
   | sprout_ir.IRMemSet r _ _ _ -> Just(r)
   | sprout_ir.IRCSlot s _ _ -> Just(s)
+  | sprout_ir.IRCFnPtr r _ _ -> Just(r)
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
@@ -1247,6 +1253,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRMemSet _ _ _ _ -> false
   # A slot is a stack address and allocates nothing.
   | sprout_ir.IRCSlot _ _ _ -> false
+  | sprout_ir.IRCFnPtr _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false
