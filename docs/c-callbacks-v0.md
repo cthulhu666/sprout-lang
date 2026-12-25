@@ -92,7 +92,9 @@ Unrelated hardening seen on the way, a separate change: `pump_loop` freed a fini
 fire-and-forget task's roots (`sprout_roots_free`) and reset `g_current_task`, but not
 `g_current_roots`. It now switches the roots back to task 0 as well. Nothing read the dangling
 pointer before the next `sprout_roots_switch` (only `sprout_poll_wait` or `sprout_fail` run in
-between, and the collector scans the registry), so no test could fail on the old code.
+between, and the collector scans the registry), so no Sprout program can observe it. The C
+runtime test `tests/c_runtime/pump_roots_reset.c` observes it from an atexit handler on the
+deadlock exit.
 
 ## 4. Prior art
 

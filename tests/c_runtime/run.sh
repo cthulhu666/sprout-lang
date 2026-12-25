@@ -125,6 +125,11 @@ clang "$ROOT/tests/c_runtime/analysis_service_log.c" "$ROOT/runtime/sprout_sched
 "$TMP_DIR/analysis_service_log" "$TMP_DIR/service_log" > "$TMP_DIR/analysis_service_log.out"
 test "$(cat "$TMP_DIR/analysis_service_log.out")" = "analysis-service-log"
 
+echo "==> c runtime: pump_loop switches back to task 0's roots after freeing a task"
+compile pump_roots_reset.c "$TMP_DIR/pump_roots_reset" -O0 -g
+"$TMP_DIR/pump_roots_reset" > "$TMP_DIR/pump_roots_reset.out"
+test "$(cat "$TMP_DIR/pump_roots_reset.out")" = "pump-roots-reset"
+
 echo "==> c runtime: sprout_fail is declared noreturn (analyzer-signal guard)"
 # Both sites must carry it: the definition, and the declaration in
 # sprout_scheduler.h that the poll and scheduler TUs compile against.
