@@ -1,1 +1,1 @@
-c_callback `cb` returns `Vec2`, a wrap of extern type `V2`; return `V2` itself
+c_callback `cb` returns `Vec2`, a wrap of extern type `V2`; return `V2` itself in function main

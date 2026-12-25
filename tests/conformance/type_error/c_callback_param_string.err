@@ -1,1 +1,1 @@
-c_callback `cb`: parameter `s` has type `String`, which C cannot hold; use `Ptr`
+c_callback `cb`: parameter `s` has type `String`, which C cannot hold; use `Ptr` in function main

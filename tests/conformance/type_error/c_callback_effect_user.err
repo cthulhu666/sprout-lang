@@ -1,1 +1,1 @@
-c_callback `cb` has effect `{Gfx}`; a C callback may only have `{IO}`
+c_callback `cb` has effect `{Gfx}`; a C callback may only have `{IO}` in function main

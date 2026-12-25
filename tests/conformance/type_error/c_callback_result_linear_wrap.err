@@ -1,1 +1,1 @@
-c_callback `cb`: the result has type `Handle`, a linear wrap; a value copied into C and back cannot be linear
+c_callback `cb`: the result has type `Handle`, a linear wrap; a value copied into C and back cannot be linear in function main

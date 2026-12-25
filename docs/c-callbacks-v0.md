@@ -256,14 +256,15 @@ fails:
   ```main` cannot be a C callback``.
 - Every parameter and the result are annotated, and the type is monomorphic, with no class
   constraint: ``c_callback `f`: parameter `x` needs a C type annotation`` /
-  ``c_callback `f` is generic``.
+  ``c_callback `f` is generic: a C callback needs concrete types``.
 - Each parameter type is one the extern-type field rule accepts: `Int`, `Double`, a
   `stdlib.foreign` scalar (`F32`, `I8`..`U32`), a `Ptr`, or an extern type by value; the result one
   of these or `Unit` (C `void`). The rule is `c_layout.classify` and `classify_head` (resolution
   through `type_kind.c_terminus`, which only follows `wrap`s and aliases and rejects nothing),
   `reject_hint` (`Bool`, `Char`, `String`, a `linear` wrap, with the `U8` hint) and
-  `wrapped_extern` (a `wrap` of an extern type); 1A factors them so that both callers use one copy: ``c_callback `f`: parameter `x`
-  has type `Bool`, which does not cross to C; use `U8` ``. `Bool` and `Char` cross as `i64` (spec
+  `wrapped_extern` (a `wrap` of an extern type); 1A factors them so that both callers use one copy
+  (`unholdable_message` builds the message of a type C cannot hold): ``c_callback `f`: parameter `x`
+  has type `Bool`, which C cannot hold; use `U8` ``. `Bool` and `Char` cross as `i64` (spec
   §Externs), and C passes a `bool` in 8 bits with the rest unspecified.
 - No parameter is `local` or `once`: C may keep and call the pointer any number of times. Needs no
   rule of its own: both apply only to function-typed parameters (`linear_check`), which the type
@@ -310,13 +311,14 @@ declarations:
 - **`infer`, at the call**, with `unsafe_pure` as the precedent for an intrinsic the checker
   recognises: not a value, the argument is a top-level function name (an `@sig:` and an `@arity:`
   marker in the env), not the entry's `main`, and the call's row is `f`'s own (`arrows_effect` of
-  `f`'s instantiated scheme, merged as the callee's effect). It records `(f, call position)` in
-  `InferState.callback_sites`.
+  `f`'s instantiated scheme, merged as the callee's effect). It records `(f, the position of the
+  `c_callback` name, the `fn` holding the call)` in `InferState.callback_sites`; the post-pass
+  attributes its errors to that `fn` (`in function <name>`) as `infer` does.
 - **`checker.enforce_c_callbacks`, a post-pass** beside `c_layout.check_decls`, over the recorded
   sites and a table of the bundled `FnDecl`s: annotations, monomorphic, the C type of each position,
   the effect row. It compares canonical names, as the extern-type rules do. The class of each
   position comes from the annotation through the functions `c_layout.check_decls` applies to
-  extern-type fields, which 1A exports (`classify`, `FieldClass`, `hint_text`, `type_text`,
+  extern-type fields, which 1A exports (`classify`, `FieldClass`, `unholdable_message`, `type_text`,
   `wrapped_extern`, `tables_of`) with `is_unit` for a `void` result. `ast_to_ir.c_class_of` is not
   reused for the check: it maps every non-boundary type, and a missing annotation, to `i64`.
 
