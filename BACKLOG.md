@@ -783,6 +783,12 @@ Legend:
   Only `tests/stdlib/compiler/test_compiler.spr` calls it today. Either bundle in
   `compile_source` or retire the unbundled path. `docs/c-structs-v0.md` §9.
 
+- [ ] `P2` **A struct extern argument that is not a literal is still built.** The flat shim takes
+  only a record literal written in the call. `let sv = R(..) in f(sv)` (`rec_inline` splits a
+  record let only when it is read through fields) and a builder call `f(mkv(n))` build the record,
+  then the record shim reads it back: 7.78 against 0.92 ns per call when built per iteration
+  (`bench/struct_call`). Do after #926. `docs/c-structs-v0.md` §4.5, §6.1.
+
 - [ ] `P3` **No `U64` boundary type.** A `uint64_t` crosses as `Int` with the same bits, so a
   value at or above 2^63 reads negative. A `U64` needs unsigned compare, print and conversion
   before it is more than a label. `docs/extern-c-abi-v0.md` §10.
