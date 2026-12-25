@@ -81,9 +81,12 @@ Non-goals (stage 1):
     parked by `__scope_cancel` or `__await_deadline` without unwinding it (the `Task.park_cleanup`
     comment). A task parked inside a callback would lose the library's frames mid-call, with its
     locks held. D3 must hold from the first stage that mints a callback.
-11. **`exit` runs handlers.** `sprout_fail`'s `exit(1)` runs `atexit(sprout_gc_collect)`,
-    `term_restore_on_exit` and the C library's own handlers; in a callback, the library's call is
-    mid-flight when they run. §6.2 handles this.
+11. **`exit` runs handlers.** `sprout_fail`'s `exit(1)` runs every Sprout atexit handler
+    (`sprout_gc_collect`, `term_restore_on_exit`, `sprout_at_flush`, `sprout_debug_alloc_report`,
+    `sprout_close_analysis_service`) and the C library's own; in a callback, the library's call is
+    mid-flight when they run. `_Exit` runs none and flushes no stdio buffer: stdout is line-buffered
+    (`setvbuf(stdout, NULL, _IOLBF, 0)`), so a `term_write` with no newline would be lost. §6.2
+    handles both.
 
 Unrelated hardening seen on the way, a separate change: `pump_loop` frees a finished
 fire-and-forget task's roots (`sprout_roots_free`) and resets `g_current_task`, but not
@@ -187,8 +190,9 @@ onto the running task's stack and race it.
   `sprout_scheduler_init`, read by the thunk before anything else (before any root push, §7.2). On a
   foreign thread the thunk calls one new noreturn runtime function,
   `sprout_callback_foreign_thread`, that writes ``callback called from a thread the runtime did not
-  start`` to stderr and calls `_exit(70)`. `_exit`, not `exit`: `exit` would run the atexit
-  collection on the wrong thread. This is a new runtime builtin (AGENTS.md "Builtin vs Stdlib" 6:
+  start`` to stderr with `write(2, …)` and calls `_exit(70)`. `_exit`, not `exit`: `exit` would run
+  the atexit collection on the wrong thread. It does not `fflush`: the runtime thread may hold a
+  stdio lock mid-call, so buffered output is lost on this path. This is a new runtime builtin (AGENTS.md "Builtin vs Stdlib" 6:
   correctness, not speed); declaring `write` and `_exit` from compiled code instead collides with a
   user `extern fn write` (`ir_lowering.extern_header_conflict`). Dart's `fromFunction` does the
   same: "will abort the process if invoked on any other thread". Cost: one TLS load and branch per
@@ -204,10 +208,12 @@ a top-level `let` must be pure (spec §5.2; `let t = mutvec_new(4, 0)` is a comp
 callback can read pure top-level lets and build values, but it cannot store a value anywhere the rest
 of the program reads.
 
-- **D5a. Foreign memory only, in stage 1 (recommended).** The caller allocates a buffer (a plain
-  `extern fn malloc`, or a lent `Ptr`, which may escape, `docs/foreign-memory-v0.md` §4.6), passes its
-  address as userdata; the callback pokes its results into it, and the caller peeks them after the
-  foreign call returns. Enough for the WebGPU requests (status and a handle), `qsort`, and an error
+- **D5a. Foreign memory only, in stage 1 (recommended).** The caller allocates a buffer with a plain
+  `extern fn malloc`, passes its address as userdata and frees it when C can no longer call back; the
+  callback pokes its results into it, and the caller peeks them. A lent `Ptr`
+  (`unsafe_with_bytes_ptr`) is not userdata: its escape is unchecked (`docs/foreign-memory-v0.md`
+  §4.6), it is a `Ptr Const`, and an async callback (WebGPU buffer map, fired from a later
+  `wgpuInstanceProcessEvents`) runs after the lend has closed and the GC may have freed the block. Enough for the WebGPU requests (status and a handle), `qsort`, and an error
   handler that prints; a `WGPUStringView` message is copied into the buffer with `unsafe_copy`.
 - **D5b. Scoped handles.** `with_handle(v, \h -> ...)` keeps `v` rooted for the scope and gives its
   address as a `Ptr` (premise 3); `handle_value(h)` turns it back. No runtime change, but unchecked:
@@ -227,9 +233,10 @@ D5b and D5c are stage 2, designed with the foreign-thread queue that also needs 
 - *No new process abort for a condition a program can meet in normal use.* D3a and D4a abort only
   on a program error (parking in a callback, a foreign-thread call) and do so on its first
   occurrence, independent of data; D3a's entry check exists to keep "normal use" (a buffer that
-  happens to fill) out of it. A panic in a callback exits as a panic does anywhere.
+  happens to fill) out of it. A runtime failure in a callback exits as it does anywhere, through
+  `_Exit` after a flush (§6.2).
 - *Explicit over implicit; one mechanism per job.* One intrinsic, one thunk builder; the extern
-  type rule (`type_kind.c_terminus`) decides what crosses in both directions.
+  type rule (`c_layout.classify`) decides what crosses in both directions.
 - *Typical workloads.* `qsort`, SQLite and GLFW callbacks are scalar or pointer callbacks on the
   calling thread; WebGPU adds structs; all are covered. Foreign-thread APIs wait for stage 2.
 - *Performance is measured.* The thunk adds a TLS load, a counter increment and decrement, and the
@@ -250,10 +257,12 @@ fails:
 - Every parameter and the result are annotated, and the type is monomorphic, with no class
   constraint: ``c_callback `f`: parameter `x` needs a C type annotation`` /
   ``c_callback `f` is generic``.
-- Each parameter type resolves, through `type_kind.c_terminus` (the extern-type field rule), to `Int`,
-  `Double`, a `stdlib.foreign` scalar (`F32`, `I8`..`U32`), a `Ptr`, or an extern type by value; the
-  result to one of these or `Unit` (C `void`). That rule already rejects `Bool`, `Char`, `String`,
-  type variables, a `wrap` of an extern type and a `linear` wrap: ``c_callback `f`: parameter `x`
+- Each parameter type is one the extern-type field rule accepts: `Int`, `Double`, a
+  `stdlib.foreign` scalar (`F32`, `I8`..`U32`), a `Ptr`, or an extern type by value; the result one
+  of these or `Unit` (C `void`). The rule is `c_layout.classify` and `classify_head` (resolution
+  through `type_kind.c_terminus`, which only follows `wrap`s and aliases and rejects nothing),
+  `reject_hint` (`Bool`, `Char`, `String`, a `linear` wrap, with the `U8` hint) and
+  `wrapped_extern` (a `wrap` of an extern type); 1A factors them so that both callers use one copy: ``c_callback `f`: parameter `x`
   has type `Bool`, which does not cross to C; use `U8` ``. `Bool` and `Char` cross as `i64` (spec
   §Externs), and C passes a `bool` in 8 bits with the rest unspecified.
 - No parameter is `local` or `once`: C may keep and call the pointer any number of times.
@@ -261,20 +270,29 @@ fails:
 - `c_callback` itself is not a value: `let g = c_callback` is rejected, as the lend is
   (`lend_not_a_value_msg`).
 
-`c_callback(f)` is pure: it is a constant address. Taking it has no effect; calling it from C runs
-`f`.
+`c_callback(f)` has `f`'s effect row: a pointer to an `{IO}` callback can be taken only in `{IO}`
+code. The address is a constant, but C runs `f` inside whatever foreign call receives it, and that
+call must be ordered with the rest of the program's IO; a pure `c_callback` would let a pointer to
+an `{IO}` comparator reach an extern declared pure (`qsort` without `!{IO}`), whose call the checker
+and the optimiser may drop, duplicate or move. Tested: a pure function taking `c_callback(f)` of an
+`{IO}` `f` is a type error.
 
 ### 6.2 Run-time behaviour
 
 - The callback runs on the stack of the task whose foreign call C is in (premise 6), with that
   task's roots. It may allocate, call externs and re-enter C; C may call back again, as deep as the
-  task's 1 MiB stack and 16384 root slots allow.
+  calling task's stack and root pool allow: 1 MiB and 16384 slots in a spawned task; the process
+  stack and the 131072-slot pool (`sprout_roots_main`) on task-0.
 - Arguments convert as an extern result does: a narrow integer is extended from its own width, an
   `F32` widened, a struct built as a record. The result converts as an extern argument does: a narrow
   integer truncated, a `Double` rounded to `float`, a record copied to C layout.
-- A panic in a callback writes its message, restores the terminal and calls `_Exit(1)` when
-  `sprout_callback_depth` is non-zero, so no atexit handler runs while the library is mid-call
-  (premise 11). Outside a callback a panic is unchanged.
+- Every runtime failure in a callback, not only `panic`: `sprout_fail` (a panic, D3a's trap, a
+  deadlock, out of memory, any runtime check) and `sprout_abort_match` test
+  `sprout_callback_depth`. When it is non-zero they write the message, `fflush(stdout)` and
+  `fflush(stderr)`, restore the terminal, and call `_Exit(1)`, so no atexit handler runs while the
+  library is mid-call (premise 11). Lost on this path: the `SPROUT_GC_ALLOCTRACE` tail
+  (`sprout_at_flush`), the debug allocation report, the exit collection. Outside a callback nothing
+  changes.
 - Parking traps on entry to the parking operation (D3a). A foreign-thread call exits (D4a).
 - The pointer is valid for the life of the process; there is nothing to free.
 
@@ -285,8 +303,9 @@ fails:
 `c_callback` is a `stdlib.foreign` intrinsic; declaring it outside `stdlib.foreign` is the existing
 error (`bundler.foreign_decl_error`). The check of §6.1 runs in `infer` at the call, with
 `unsafe_pure` (`infer.sprout`) as the precedent for an intrinsic the checker recognises, and records
-`f` in the typed AST. The class of each position comes from the annotation through `c_terminus`,
-the rule `c_layout.check_decls` applies to extern-type fields. `ast_to_ir.c_class_of` is not reused
+`f` in the typed AST. The class of each position comes from the annotation through the functions
+`c_layout.check_decls` applies to extern-type fields (`classify`, `classify_head`, `reject_hint`,
+`wrapped_extern`, §6.1). `ast_to_ir.c_class_of` is not reused
 for the check: it maps every non-boundary type, and a missing annotation, to `i64`.
 
 ### 7.2 IR and lowering
@@ -321,7 +340,7 @@ before any root push:
 ### 7.3 Runtime
 
 - `sprout_callback_depth` (a `long long` data symbol), the entry checks of D3a, the `park_to_pump`
-  backstop, and the panic path of §6.2.
+  backstop, and the callback exit path of §6.2 in `sprout_fail` and `sprout_abort_match`.
 - The `_Thread_local` runtime-thread flag and `sprout_callback_foreign_thread` (D4a), listed in
   `runtime/APPROVED_BUILTINS` with its justification; `sprout_callback_depth` goes in that file's
   "DELIBERATELY ABSENT" note beside the ABI markers.
@@ -343,7 +362,9 @@ before any root push:
 - Compile errors, one fixture per §6.1 rule (`tests/conformance/type_error/c_callback_*`), and a
   test that a user's own `fn c_callback` in another module does not clash.
 - Traps: each D3a entry check (a buffered `chan_send` that would not park traps too), a call from a
-  `pthread` (D4a), a panic in a callback (`_Exit`, terminal restored); exit status and message.
+  `pthread` (D4a), a panic and a failed match in a callback (`_Exit`, a `term_write` with no newline
+  before it still printed, terminal restored); exit status and message.
+- A pure function taking `c_callback(f)` of an `{IO}` `f` is a type error (§6.1).
 - `just linux-smoke` for the scheduler edits (AGENTS.md verification notes).
 
 ## 9. Compatibility
