@@ -380,10 +380,12 @@ As built (`ast_to_ir.sprout`; stage 3B):
     key is `f`, its eta wrapper's the shim's name), with its own `lifted_idx_ref` entry, and is
     minted on first use, so a program that never passes a literal has none and every existing
     program's IR is unchanged.
-  - **What does not take it.** A record let-bound and then passed (`let sv = R(..) in f(sv)`):
-    `rec_inline` splits a record let only when it is read through fields; a bare use keeps the record,
-    so the call is the record route. A builder call (`f(mkv(n))`) is an expression, not a literal.
-    Extending either is not part of 3D.
+  - **What does not take it.** A record with a bare use besides the call (stored, returned, passed
+    at a parameter that is not field-only): the call is the record route. A record let-bound and only
+    passed (`let sv = R(..) in f(sv)`, or the same as a `do` step), and a builder call (`f(mkv(n))`),
+    do take it: `rec_inline` splits the let or inlines the builder and the call gets a literal
+    ([record-sra-v0.md](record-sra-v0.md) §10). Not split: a builder written as a field of a literal at
+    the position, a branch written at the position, a struct extern used as a value or partially applied.
 
 ### 4.6 Lowering
 
@@ -529,6 +531,17 @@ unit. Stage 3C, before the flat shim (load average about 6), then stage 3D (abou
 | `scalar`: two scalars | 0.83 | 1.00x | 0.83 | 1.00x |
 | `struct`: a record literal in the call | 7.78 | 9.39x | 0.92 | 1.11x |
 | `struct_reuse`: one record, built before the loop | 1.11 | 1.34x | 0.83 | 0.99x |
+
+A record that is bound (`let..in` or a `do` step) or built by a function, then passed, costs what the
+record route does until `rec_inline` splits it ([record-sra-v0.md](record-sra-v0.md) §10, 3D did not):
+median ns per call, same program and machine type, load 13 to 25
+(`bench/results-2026-12-26-struct-sinks.md`):
+
+| path | before §10 | after §10 |
+|---|---:|---:|
+| `struct_let`: `let label = StringView(..)` in the loop, passed | 8.62 (9.7x) | 0.83 (0.99x) |
+| `struct_do_let`: the same as a `do` step | 8.93 (10.0x) | 0.90 (1.08x) |
+| `struct_builder`: `view(data, length)` returns the record | 8.48 (9.5x) | 0.85 (1.01x) |
 
 In 3C the record allocation dominated, not the shim: reusing the record left 1.3x, so the `struct` path
 was 9.4x, above the 2x the design allows. Stage 3D removed it: a record literal passed to a struct extern

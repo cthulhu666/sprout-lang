@@ -9,6 +9,9 @@ module main
 #   scalar         set_label2(device, data, length): the two scalars
 #   struct         set_label(device, StringView(data, length)): a literal, not built: the flat shim
 #   struct_reuse   the same, with one record built before the loop
+#   struct_let     the record bound by a `let..in` in the loop body, read only by the call
+#   struct_do_let  the record bound by a `do` step in the loop body, read only by the call
+#   struct_builder the record built by a function `view(data, length)` at the call
 #
 # This is a `.spr`, not a `.sprout`: `just compile-bench` links only the runtime, and the two C
 # functions are in struct_call.c. bench.sh builds and runs it.
@@ -44,6 +47,32 @@ fn loop_struct(i: Int, n: Int) -> Unit !{IO} =
       set_label(device(), StringView(data = text(), length = i))
       loop_struct(i + 1, n)
 
+fn loop_struct_let(i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    let label = StringView(data = text(), length = i)
+    in
+      do
+        set_label(device(), label)
+        loop_struct_let(i + 1, n)
+
+fn loop_struct_do_let(i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      let label = StringView(data = text(), length = i)
+      set_label(device(), label)
+      loop_struct_do_let(i + 1, n)
+
+fn view(data: Ptr Const U8, length: Int) -> StringView = StringView(data = data, length = length)
+
+fn loop_struct_builder(i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      set_label(device(), view(text(), i))
+      loop_struct_builder(i + 1, n)
+
 fn loop_struct_reuse(label: StringView, i: Int, n: Int) -> Unit !{IO} =
   if i >= n then ()
   else
@@ -59,6 +88,9 @@ fn want_sum(name: String, n: Int) -> Int =
 fn run_path(name: String, n: Int) -> Unit !{IO} =
   if name == "scalar" then loop_scalar(0, n)
   else if name == "struct" then loop_struct(0, n)
+  else if name == "struct_let" then loop_struct_let(0, n)
+  else if name == "struct_do_let" then loop_struct_do_let(0, n)
+  else if name == "struct_builder" then loop_struct_builder(0, n)
   else if name == "struct_reuse" then loop_struct_reuse(StringView(data = text(), length = reuse_length), 0, n)
   else panic(`unknown path ${name}`)
 

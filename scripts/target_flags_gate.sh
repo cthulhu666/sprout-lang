@@ -12,6 +12,10 @@
 #                `--declare-all-externs` with no target, or an unsupported one, is the same error.
 #   Shim:        with a target a program that references one struct extern from a lambda, a top-level
 #                `let` and two functions has exactly one `define` of its shim and no pre-pass warning.
+#   Sinks:       a record bound by a `let..in` or a do step, or built by a function at the call, and passed
+#                to a struct extern is split (docs/record-sra-v0.md §10): each use takes the flat shim and
+#                the function allocates nothing; a record that is also kept stays built, on the record
+#                shim. With no target the same program is the missing-target error.
 #   Callback:    a struct `c_callback(f)` (docs/c-callbacks-v0.md §7.2) needs the target as a struct extern
 #                does: with no target, or an unsupported one, it is that extern's error naming the first
 #                struct position of `f`; a scalar-only callback needs none and has no ABI marker. With a
@@ -142,6 +146,51 @@ if [ "$EMIT_RC" -eq 0 ] && [ "$(grep -c '^define .*@__sprout_cshim\$probe_len(' 
 else
   bad "a struct extern referenced five ways has one record shim, one flat shim and no pre-pass warning"; head -3 "$TMPD/shim.err"
   grep '^define .*@__sprout_cshim' "$TMPD/shim.ll"
+fi
+
+# A record bound or built and passed to a struct extern is not built: every use takes the flat shim
+# (docs/record-sra-v0.md §10). `kept` also keeps its record, so it is built and takes the record shim.
+emit snk --emit-ir --target x86_64-unknown-linux-gnu "$STDLIB" "$FIX/struct_sinks.spr"
+fn_body() { awk -v n="$1" '/^define / { p = ($0 ~ "^define .*@main\\." n "\\(") } p { print }' "$TMPD/snk.ll"; }
+# sink_fn <function> <flat calls it makes>: no allocation, no record-shim call, that many flat-shim calls.
+sink_fn() {
+  local body allocs rec flat
+  body="$(fn_body "$1")"
+  allocs="$(grep -c 'call .*@sprout_alloc_obj(' <<<"$body" || true)"
+  rec="$(grep -c 'call .*@__sprout_cshim\$probe' <<<"$body" || true)"
+  flat="$(grep -c 'call .*@__sprout_cshim_flat\$probe' <<<"$body" || true)"
+  if [ "$EMIT_RC" -eq 0 ] && [ -n "$body" ] && [ "$allocs" -eq 0 ] && [ "$rec" -eq 0 ] && [ "$flat" -eq "$2" ]; then
+    pass "$1 builds no record and makes $2 flat-shim calls"
+  else
+    bad "$1 builds no record and makes $2 flat-shim calls (allocs $allocs, record-shim calls $rec, flat-shim calls $flat)"
+  fi
+}
+sink_fn via_let 1
+sink_fn via_do_let 1
+sink_fn via_builder 1
+sink_fn via_two 2
+sink_fn via_lambda 1
+# The closure of `via_lambda` captures the fields, so its body (`__sprout_ir_lambda_0`) makes the other
+# flat call: across the module the record shim is called once, by `kept`, and the flat shims 6 + 1 times.
+if [ "$EMIT_RC" -eq 0 ] && [ "$(grep -c 'call .*@__sprout_cshim\$probe' "$TMPD/snk.ll" || true)" -eq 1 ] \
+   && [ "$(grep -c 'call .*@__sprout_cshim_flat\$probe_len(' "$TMPD/snk.ll" || true)" -eq 6 ] \
+   && [ "$(grep -c 'call .*@__sprout_cshim_flat\$probe_mix(' "$TMPD/snk.ll" || true)" -eq 1 ]; then
+  pass "the record shim is called once in the module, by the function that keeps its record"
+else
+  bad "the record shim is called once in the module, by the function that keeps its record"
+fi
+kept_body="$(fn_body kept)"
+if [ "$EMIT_RC" -eq 0 ] && [ "$(grep -c 'call .*@__sprout_cshim\$probe_len(' <<<"$kept_body" || true)" -eq 1 ] \
+   && [ "$(grep -c 'call .*@__sprout_cshim_flat' <<<"$kept_body" || true)" -eq 0 ]; then
+  pass "a record that is also kept is built and takes the record shim"
+else
+  bad "a record that is also kept is built and takes the record shim"; head -3 "$TMPD/snk.err"
+fi
+emit snk0 --emit-ir "$STDLIB" "$FIX/struct_sinks.spr"
+if [ "$EMIT_RC" -ne 0 ] && grep -qF 'by-value struct `V2` in `probe_' "$TMPD/snk0.err" && grep -qF 'needs `--target`' "$TMPD/snk0.err"; then
+  pass "struct_sinks with no target is the missing-target error"
+else
+  bad "struct_sinks with no target is the missing-target error"; head -3 "$TMPD/snk0.err"
 fi
 
 # A struct `c_callback` is two functions, the outer C thunk and the inner Sprout function, however many

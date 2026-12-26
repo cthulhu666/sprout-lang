@@ -1,0 +1,42 @@
+module main
+
+# A record bound by a `let..in` or a do step, or built by a function at the call, and passed to a struct
+# extern (docs/record-sra-v0.md §10): `rec_inline` splits it, the call carries the fields as a literal and
+# takes the flat shim. A record that is also kept (`kept`) is built and takes the record shim. The gate
+# (scripts/target_flags_gate.sh) reads the IR of each function.
+extern type V2 = (x: Int, y: Int)
+
+extern fn probe_len(v: V2) -> Int
+extern fn probe_mix(a: V2, k: Int, b: V2) -> Int
+
+fn mk(a: Int, b: Int) -> V2 = V2(x = a, y = b)
+
+fn via_let(n: Int) -> Int =
+  let v = V2(x = n, y = 1)
+  in probe_len(v)
+
+fn via_do_let(n: Int) -> Int !{IO} =
+  do
+    let v = V2(x = n, y = 1)
+    print("do")
+    probe_len(v)
+
+fn via_builder(n: Int) -> Int = probe_len(mk(n, 1))
+
+fn via_two(n: Int) -> Int =
+  let v = V2(x = n, y = 1)
+  in probe_mix(v, probe_len(v), v)
+
+fn via_lambda(n: Int) -> Int =
+  let v = V2(x = n, y = 1)
+      f = \k -> k + probe_len(v)
+  in f(n) + probe_len(v)
+
+fn kept(n: Int) -> Int =
+  let v = V2(x = n, y = 1)
+  in probe_len(v) + list_length([v])
+
+fn main() -> Unit !{IO} =
+  do
+    d <- via_do_let(5)
+    print(int_to_string(via_let(1) + via_builder(2) + via_two(3) + via_lambda(4) + kept(6) + d))

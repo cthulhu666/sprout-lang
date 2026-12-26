@@ -1,0 +1,70 @@
+module main
+
+import stdlib.foreign (I8, F32, i8, f32)
+
+# A record that is bound and then passed to a struct extern, or built by a function at the call, is not
+# built: `rec_inline` splits it and the call takes the flat shim, which receives the fields
+# (docs/record-sra-v0.md §10, docs/c-structs-v0.md §4.5). Each case is checked against a number the C side
+# computes, and the `eval` lines pin the evaluation order: a bound record's fields where it is bound, in
+# declaration order, an inlined builder's arguments left to right before its body, and the arguments of a
+# call left to right around a builder.
+
+extern type L2 = (a: Int, b: Int)
+extern type Inner = (c: I8, d: F32)
+extern type Outer = (a: Int, i: Inner)
+
+extern fn sk_l2(s: L2) -> Int
+extern fn sk_mix(x: L2, k: Int, y: L2) -> Int
+extern fn sk_outer(o: Outer) -> Int
+
+fn expect(name: String, got: Int, want: Int) -> Unit !{IO} =
+  print(if got == want then "ok " ++ name else `FAIL ${name}: got ${got} want ${want}`)
+
+fn tick(tag: String, v: Int) -> Int !{IO} =
+  do
+    print(`eval ${tag}`)
+    v
+
+fn mk_l2(a: Int, b: Int) -> L2 = L2(a = a, b = b)
+
+fn third(v: L2) -> Int = sk_l2(v)
+
+# A `let..in` record; fields written out of order are evaluated in declaration order.
+fn in_let(n: Int) -> Int !{IO} =
+  let v = L2(b = tick("let.b", n + 1), a = tick("let.a", n))
+  in sk_l2(v)
+
+fn main() -> Unit !{IO} =
+  do
+    expect("let..in", in_let(1), 12)
+    # A do step, where the record is bound before an effect that runs between the bind and the call.
+    let named = L2(b = tick("named.b", 2), a = tick("named.a", 1))
+    print("between")
+    expect("do step", sk_l2(named), 12)
+    # Two struct positions and a scalar between: the arguments left to right, the fields already evaluated.
+    expect("two positions", sk_mix(named, tick("k", 3), named), 120312)
+    # The same record read by field and passed.
+    expect("field and pass", named.a * 100 + sk_l2(named), 112)
+    # Under a lambda.
+    let f = \k -> k + sk_l2(named)
+    expect("under a lambda", f(1000), 1012)
+    # A builder at the call: its arguments, left to right, then its body.
+    expect("builder", sk_l2(mk_l2(tick("m.a", 3), tick("m.b", 4))), 34)
+    # A builder between an effectful argument and another builder.
+    expect("builders around an effect",
+           sk_mix(mk_l2(tick("p.a", 1), 2), tick("k2", 3), mk_l2(tick("q.a", 4), 5)),
+           120000 + 300 + 45)
+    # A wrapper that passes its parameter at a struct position takes a bound record.
+    expect("wrapper", third(L2(a = tick("t.a", 5), b = 6)), 56)
+    let w = L2(a = tick("w.a", 7), b = tick("w.b", 8))
+    expect("wrapper, bound", third(w) + third(w), 156)
+    # A nested extern type: the inner record bound first, then the outer.
+    let inn = Inner(c = i8(tick("i.c", -3)), d = f32(2.5))
+    let o = Outer(a = tick("o.a", 5), i = inn)
+    expect("nested", sk_outer(o), 4970025)
+    # Fields that allocate, so every collection under SPROUT_GC_STRESS=1 happens between the bind and the call.
+    let big = L2(b = list_length(list_map(\x -> x * 2, [1, 2, 3, 4])), a = list_length(list_map(\x -> x + 1, [1, 2])))
+    expect("allocating fields", sk_l2(big), 24)
+    # A record that is also kept in a list stays built: the record route, the same result.
+    let kept = L2(a = tick("kept.a", 9), b = tick("kept.b", 1))
+    expect("kept", sk_l2(kept) + list_length([kept]), 92)

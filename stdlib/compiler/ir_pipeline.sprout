@@ -343,7 +343,7 @@ export fn compile_program_streaming_for(tgt: target.TargetArg, externs: dce.Exte
     # them in `fn_arities` for the reachable one. The first set is a superset of the second, which
     # is enough for a lookup by name; no pass between them adds or renames an extern.
     let structs = program_struct_externs(stored)
-    versioned <- version_if(bce_on, split_records_if(rec_on, dce.elim_unreachable_for(externs, structs, stored)))
+    versioned <- version_if(bce_on, split_records_if(rec_on, structs, dce.elim_unreachable_for(externs, structs, stored)))
     compile_reachable(tgt, externs, structs, versioned)
 
 fn program_struct_externs(prog: typed_ast.TypedProgram) -> Dict String String =
@@ -361,8 +361,8 @@ fn inline_stores_if(on: Bool, prog: typed_ast.TypedProgram) -> typed_ast.TypedPr
 # Record let splitting runs on the reachable program, after DCE, so it walks only the code that
 # is emitted; and before BCE and Phase B, which see its scalar lets as ordinary ones
 # (docs/record-sra-v0.md).
-fn split_records_if(on: Bool, prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
-  if on then rec_inline.expand_program(prog) else prog
+fn split_records_if(on: Bool, structs: Dict String String, prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  if on then rec_inline.expand_program(prog, structs) else prog
 
 # Bounds-check elimination runs on the reachable program, before Phase B: the
 # clones it adds are ordinary self-tail-recursive functions to everything below.
