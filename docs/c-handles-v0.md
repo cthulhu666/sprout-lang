@@ -21,9 +21,10 @@ That is enough for a one-shot status and a handle, not for:
 Goals:
 - A Sprout value of any non-linear type crosses to C as a `Ptr` and comes back in a callback.
 - The value stays alive while the handle is live, across any number of collections.
-- A stale pointer (used after free) and a pointer to another type's handle are values the callback
-  sees, not undefined behaviour. C forging an arbitrary integer is caught as stale too (§6); only a
-  live handle of the right type passed to the wrong callback is out of reach.
+- A stale pointer (used after free), a number naming another kind's slot and a pointer to another
+  type's handle are values the callback sees, not undefined behaviour. Out of reach: a live handle
+  of the right type passed to the wrong callback, and a forged number that happens to equal one
+  (handles are guessable: the first is `0x100000000`). This is a safety check, not a capability.
 - A handle can be freed where it is last needed, including inside the callback (Go's documented use,
   Dart's `close` "inside the callback").
 - Mutation goes through the existing `Ref a`.
@@ -63,6 +64,10 @@ Non-goals (stage 2A):
    Starts empty (`g_handles` NULL, grown lazily); `realloc` there is no GC point.
 8. `c_layout` classifies a `Ptr` by its head alone, so `Ptr Const T` for any ground `T` is a C
    pointer type for a callback parameter (`c_layout.sprout`, `LeafPtr`).
+9. Pointers are 64 bits on every target the runtime links for today (x86-64, AArch64; the COFF IR
+   targets of `windows-ir-gate` too). A handle `(gen << 32) | idx` fits a `void*` only there. The
+   compiler rejects the four intrinsics on a target with 32-bit pointers (``c_handle_new needs
+   64-bit pointers``) until a 32-bit encoding is designed.
 
 ## 4. Prior art (primary sources)
 
@@ -116,8 +121,10 @@ slot; only Go checks the type on the way back.
   its generation check and wrap retirement. O(1) lookup. One handle mechanism in the runtime.
   What the value kind changes in that table:
   - **Liveness of its own.** A value slot holds a Sprout word, which may be 0 (`0`, `()`, `false`,
-    `0.0`, `null_ptr`), so `ptr == NULL` cannot mean free. Release sets `kind = 0`; a value slot is
-    live iff its kind is the value kind and its generation matches.
+    `0.0`, `null_ptr`), so `ptr == NULL` cannot mean free. A value slot is live iff its kind is the
+    value kind and its generation matches. `c_handle_free` clears the kind **before** calling
+    `handle_release`, because that returns early for a retired slot (`gen == UINT32_MAX`) and code
+    after it would not run on that path.
   - **A non-failing find.** `handle_find(handle, kind)` checks `idx < len`, `gen != 0`, the kind,
     the generation and liveness, and returns NULL on any miss. The chandle builtins use only it, and
     release only after it succeeds. A number that names a live Scope, Task or Chan slot (C, or
@@ -125,8 +132,11 @@ slot; only Go checks the type on the way back.
     an abort and never a release of that slot. The existing `handle_lookup` keeps its aborts for
     the scheduler's own kinds.
   - **The key.** The slot gains a `const void* key` field, set by `c_handle_new`.
-  - **A live count.** `g_value_handles_live` backs `c_handle_live` and lets the scan skip the table
-    when zero.
+  - **A dense list of live value slots.** The table grows to the peak count of tasks, scopes and
+    channels and never shrinks, so scanning it costs that peak at every collection while any value
+    handle lives. A separate growable array holds the indices of live value slots; each value slot
+    records its position in it, and free swap-removes. The scan walks only this list: O(live value
+    handles). Its length backs `c_handle_live`.
   - **The scan.** `sprout_scheduler.c` exports `sprout_sched_visit_value_handles(visit)`, called from
     `sprout_gc_mark_roots` beside its three sources, so minor and major collections and the
     GENCHECK verifier all see the values. A value slot needs no pointer/scalar tag:
@@ -153,9 +163,10 @@ dropped.
   the value's inferred type must be ground.
   - **The rule.** At every call of `c_handle_new`, `c_handle_get` and `c_handle_free`, `a` is ground
     once the enclosing binding group is solved. It is checked as an obligation after solving, as a
-    `BoundObligation` is, not when the call is inferred. The three are intrinsics refused in value
-    position (`let g = c_handle_new`, `list_map(c_handle_get, ps)`), as `c_callback` is
-    (`callback_not_a_value_msg`).
+    `BoundObligation` is, not when the call is inferred. These three take a key and are refused in
+    value position (`let g = c_handle_new`, `list_map(c_handle_get, ps)`), as `c_callback` is
+    (`callback_not_a_value_msg`). `c_handle_live` takes no key and has no type to check; it is an
+    ordinary extern, usable as a value.
   - **The key is exact type identity.** A dedicated encoder over `types.Type`, not the diagnostic
     printer: fully parenthesised; canonical names (`type_id_name`); phantom arguments kept; every
     `TFunc`'s `Ownership` kept (parameter ownership is invariant, `unifier.unify_tfunc_owned`, so
@@ -199,7 +210,7 @@ dropped.
   the table's existing out-of-handles and out-of-memory fails, renamed.
 - *One mechanism per job.* H3a frees one way; H1a keeps one handle table.
 - *Typical workloads.* Per-request handles, program-lifetime handlers and per-row callbacks.
-- *Performance is measured.* The lookup is an array index, a generation compare, a key pointer
+- *Performance is measured.* The GC scan is O(live value handles) (H1a's dense list); the lookup is an array index, a generation compare, a key pointer
   compare and a `Result`; measured per call on an `sqlite3_exec`-shaped row callback against the
   stage-1 foreign-memory version.
 
@@ -267,13 +278,15 @@ Checker errors, reported at the call:
 - ``c_handle_new: the value's type `File` is linear; C may call back any number of times``, and the
   same for `c_handle_get` and `c_handle_free` (not the generic "add `where linear a`" advice, which
   spec §5.8's phantom rule would otherwise print for a stdlib intrinsic)
-- ``c_handle_new is no value: call it as `c_handle_new(v)` ``, and the same for the other three
+- ``c_handle_new is no value: call it as `c_handle_new(v)` ``, and the same for `c_handle_get` and
+  `c_handle_free`
 
 ## 7. Implementation overview
 
 - Names: the Sprout names are `c_handle_*`; the C symbols `sprout_chandle_*`. An extern resolves by
-  its bare name (spec §Externs), so all four join `foreign_intrinsic_set` (`source.sprout`) and are
-  lowered at the call with the key as a hidden argument. A user `extern fn c_handle_*` is caught by
+  its bare name (spec §Externs), so all four join `foreign_intrinsic_set` (`source.sprout`). `new`,
+  `get` and `free` are lowered at the call with the key as a hidden argument; `c_handle_live` maps
+  to `sprout_chandle_live()` with no key. A user `extern fn c_handle_*` is caught by
   `bundler.foreign_decl_error`; a user `extern fn sprout_chandle_*` by the
   `callback_runtime_names` / `extern_header_conflict` guard in `ir_lowering`. A user's own
   `fn c_handle_new` in another module is unaffected.
@@ -309,17 +322,19 @@ Checker errors, reported at the call:
   an open row are rejected.
 - Type errors: each checker error in §6.
 - Measurement: per-call cost on an `sqlite3_exec`-shaped row callback, against the stage-1
-  foreign-memory version.
+  foreign-memory version; and minor-collection pause with one live value handle after 10^5 tasks
+  have come and gone, against the same run with none, to show the scan follows live handles only.
+- A 32-bit target rejects the intrinsics (premise 9).
 
 ## 9. Stages
 
-1. 2A — this design.
+1. 2A — this design; its implementation is the BACKLOG entry **Implement C value handles**.
 2. 2B (foreign-thread queue), 2C (closures as C function pointers), 2D (C-visible names and
    embedding) — separate designs, each a BACKLOG entry.
 
 ## 10. Docs on landing
 
 `docs/spec-v0.md` §Externs; `docs/stdlib-reference.md`; the header comment of `stdlib/foreign.sprout`;
-`docs/c-callbacks-v0.md` D5 and §11 item 5 pointing here; `docs/compiler-internals.md` and
+`docs/c-callbacks-v0.md` §11 item 5 struck through (D5 already points here); `docs/compiler-internals.md` and
 `docs/gc-generational-v0.md` §14.7 (the new root source); `docs/gates.md` (the smoke shape's
 passes); README §Limits.
