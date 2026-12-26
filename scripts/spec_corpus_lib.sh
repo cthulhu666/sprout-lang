@@ -36,6 +36,12 @@ call_pairs() {
 #   - `X_worker` (CPR follows tail calls, so a clone's worker gives the plain fn X one): allowed
 #     when X is in both the off and the on IR, and `X_worker` is called from a `$spec_` define
 #     or from an `_worker` already allowed (fixpoint, so chains work).
+#   - `X_argw` (argument CPR sends a plain fn's call of a consumer to its argw when an argument
+#     arrives as a clone's worker's two words): allowed when X is in both the off and the on IR
+#     and some caller of `X_argw` is a copy (`$spec_`, `$fn_`, `$lam<k>`), an accepted worker or
+#     argw, or also calls a copy's `_worker`. Same fixpoint. `X_argw_worker` ends in `_worker`, so
+#     the worker arm decides it (X_argw must then be an off define); copy names and `__sprout_ir_*`
+#     are decided by their own arms and skipped here.
 spec_added_rejects() {
   local off="$1" on="$2" ll="$3" w n c changed
   w="$(mktemp -d "${TMPDIR:-/tmp}/sprout_speccorpus_rule_XXXXXX")"
@@ -62,6 +68,27 @@ spec_added_rejects() {
         printf '%s\n' "$n" >> "$w/ok"; changed=1; break
       done < <(awk -F'\t' -v n="$n" '$2 == n { print $1 }' "$w/pairs")
     done < "$w/added"
+    while IFS= read -r n; do
+      case "$n" in
+        *'$spec_'* | *'$fn_'* | *'$lam'[0-9]* | __sprout_ir_*) continue ;;
+        *_argw) ;;
+        *) continue ;;
+      esac
+      grep -qxF -- "$n" "$w/ok" && continue
+      grep -qxF -- "${n%_argw}" "$off" || continue
+      grep -qxF -- "${n%_argw}" "$on" || continue
+      while IFS= read -r c; do
+        case "$c" in
+          *'$spec_'* | *'$fn_'* | *'$lam'[0-9]*) : ;;
+          *)
+            if ! grep -qxF -- "$c" "$w/ok" &&
+              ! awk -F'\t' -v c="$c" '$1 == c && ($2 ~ /\$spec_.*_worker$/ || $2 ~ /\$fn_.*_worker$/ || $2 ~ /\$lam[0-9].*_worker$/) { f = 1 } END { exit !f }' "$w/pairs"; then
+              continue
+            fi ;;
+        esac
+        printf '%s\n' "$n" >> "$w/ok"; changed=1; break
+      done < <(awk -F'\t' -v n="$n" '$2 == n { print $1 }' "$w/pairs")
+    done < "$w/added"
   done
   while IFS= read -r n; do
     [ -n "$n" ] || continue
@@ -69,6 +96,7 @@ spec_added_rejects() {
       *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$off" && continue ;;
       __sprout_ir_*) continue ;;
       *_worker) grep -qxF -- "$n" "$w/ok" && continue ;;
+      *_argw) grep -qxF -- "$n" "$w/ok" && continue ;;
     esac
     printf '%s\n' "$n"
   done < "$w/added"
