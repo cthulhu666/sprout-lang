@@ -1916,6 +1916,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   cannot catch because a hand-written list is not a `match`. Left at `P3` per the report; raise on a
   second consumer.
 
+- [ ] `P2` **Implement C value handles.** A callback cannot reach a Sprout value: userdata names
+  only foreign memory (`docs/c-callbacks-v0.md` D5a). Stage 2A is designed and decided in
+  `docs/c-handles-v0.md` (`c_handle_new` / `_get` / `_free` / `_live`, four runtime builtins).
 - [ ] `P2` **A C callback from a thread the runtime did not start exits the process.** The thunk
   stops it (`docs/c-callbacks-v0.md` D4a), so audio, thread-pool and libuv-style APIs cannot call
   Sprout. Stage 2B: a queue the foreign thread fills and the runtime thread drains, waking the
