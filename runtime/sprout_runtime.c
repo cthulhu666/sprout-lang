@@ -3457,6 +3457,7 @@ static long long sprout_gc_root_count(void) {
   /* Temp roots live per task; sum every registered context. */
   for (struct SproutRoots* rc = g_roots_registry; rc != NULL; rc = rc->reg_next)
     count += (long long)rc->pool_top;
+  count += sprout_chandle_live();   /* value handles: a fourth root source (g_handle_table is not counted) */
   return count;
 }
 

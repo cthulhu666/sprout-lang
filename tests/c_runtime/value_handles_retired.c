@@ -14,11 +14,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-long long      sprout_chandle_new(long long value, const void* key);
-SproutUnboxed2 sprout_chandle_get(long long handle, const void* key);
-long long      sprout_chandle_free(long long handle, const void* key);
-long long      sprout_chandle_live(void);
-
 static const char KEY = 'k';
 #define K ((const void*)&KEY)
 

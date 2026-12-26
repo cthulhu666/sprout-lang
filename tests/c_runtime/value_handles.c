@@ -3,8 +3,10 @@
  *
  * Includes sprout_runtime.c to reach the static collector entry; run.sh links the other TUs.
  * Each phase checks a behaviour of the design and ends with `live == 0`. `gencheck` as argv[1]
- * runs the same phases under SPROUT_GC_GENCHECK=1, so a minor collection that would free a value
- * reachable only from a handle aborts.
+ * runs the same phases under SPROUT_GC_GENCHECK=1. What guards the root source is the plain run's
+ * content checks (`heap_roots`, `growth`): GENCHECK's reach check starts from the same roots as the
+ * minor, so it cannot see a source missing from sprout_gc_mark_roots. GENCHECK adds the old->young
+ * edges reached from the handles: a store into a handle's value must be remembered.
  *
  *   round_trip   — new / get / free; live counts up and back to 0.
  *   word_zero    — a stored 0 is `found`, across a minor and a major collection.
@@ -24,11 +26,6 @@
 
 #include "../../runtime/sprout_runtime.c"
 #include "runtime_case.h"
-
-long long      sprout_chandle_new(long long value, const void* key);
-SproutUnboxed2 sprout_chandle_get(long long handle, const void* key);
-long long      sprout_chandle_free(long long handle, const void* key);
-long long      sprout_chandle_live(void);
 
 long long __scope_open(void);
 void      __scope_join(long long scope);
@@ -62,6 +59,12 @@ static int round_trip(void) {
   long long h = sprout_chandle_new(1234, KA);
   check(h != 0, "round_trip: a handle is never 0");
   check(sprout_chandle_live() == 1, "round_trip: live is 1 after new");
+  long long roots0 = sprout_gc_root_count();
+  long long hs2[3];
+  for (int i = 0; i < 3; i++) hs2[i] = sprout_chandle_new(i, KA);
+  check(sprout_gc_root_count() == roots0 + 3, "round_trip: root count rises by one per handle");
+  for (int i = 0; i < 3; i++) sprout_chandle_free(hs2[i], KA);
+  check(sprout_gc_root_count() == roots0, "round_trip: root count falls back after free");
   check(get_tag(h, KA) == 0 && get_val(h, KA) == 1234, "round_trip: get finds the value");
   check(sprout_chandle_live() == 1, "round_trip: get does not free");
   check(sprout_chandle_free(h, KA) == 0, "round_trip: free returns 0");

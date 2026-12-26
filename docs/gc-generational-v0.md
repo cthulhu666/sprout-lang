@@ -1003,8 +1003,10 @@ Each premise has a test or a check that fails when it breaks.
 3. A minor collection scans every root a major does — it calls the same
    `sprout_gc_mark_roots`; §14.5. Its fourth source is the live C value handles
    (`sprout_sched_visit_value_handles`, `docs/c-handles-v0.md` §5 H1a), so a value held only for
-   C userdata survives a minor and a major alike; `tests/c_runtime/value_handles.c` runs under
-   GENCHECK.
+   C userdata survives a minor and a major alike. The plain run of `tests/c_runtime/value_handles.c`
+   (`heap_roots`, `growth`) checks that; its GENCHECK run checks the old->young edges reached from
+   the handles, not the root source, since GENCHECK's reach check starts from the same roots as the
+   minor.
 4. After a minor collection no young object exists — by construction while the sweep
    visits every slot, since each visited slot is freed or keeps its colour bit. Stage 2
    removes that construction, so stage 2 must restate this premise with its own check.
