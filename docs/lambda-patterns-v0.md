@@ -1,7 +1,7 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **approved: A'' (§13), 2026-12-26; stage 0 first.** The §8 tuple-slot diagnostic
-is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda
+Status: **approved: A'' (§13), 2026-12-26; stage 0a landed, 0b next.** The §8 tuple-slot
+diagnostic is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda
 parameter is a name; option A changes that rule.
 
 §1 describes the language before that diagnostic, which now rejects the `list_map` case
@@ -271,16 +271,17 @@ built diagnostic, each reproduced:
   the call to `go`: the slot was unresolved when the lambda was checked.
 
 **Stage 0, shared by every option (its own PR).**
-- Hole lambdas: say "this partial application has n holes"; print no `let` line.
-- Widen the k = 1 rejection to `n >= 2`, whether or not the slot has resolved; the tuple hint
-  only when it is a known n-tuple. **Not for constructor callees**: a constructor stores its
-  argument, and `Box(\ (x, y) -> x + y)` then `f(1, 2)` runs correctly today. The non-tuple
-  message names both ways out: `\x -> \y -> …`, or bind the lambda with `let` first.
-- The same check for a bare function name of declared arity ≥ 2 in a k = 1 slot.
-- A unifier hint for an n-arrow function against a one-arrow function over an n-tuple, only
-  when the parameters unify pairwise with the elements; and the tuple arm at
+- ~~Hole lambdas: say "this partial application has n holes"; print no `let` line.~~ Landed (0a).
+- ~~Widen the k = 1 rejection to `n >= 2`, whether or not the slot has resolved; the tuple hint
+  only when it is a known n-tuple. Not for constructor callees, unless the slot's result is
+  rigid: a constructor stores its argument, and `Box(\ (x, y) -> x + y)` then `f(1, 2)` runs
+  correctly. The non-tuple message names both ways out: `\x -> \y -> …`, or bind the lambda
+  with `let` first.~~ Landed (0a); spec §5.3.
+- ~~The same check for a bare function name of declared arity ≥ 2 in a k = 1 slot.~~ Landed (0a).
+- Stage 0b: a unifier hint for an n-arrow function against a one-arrow function over an
+  n-tuple, only when the parameters unify pairwise with the elements; and the tuple arm at
   `typecheck_let_rhs` / `typecheck_fn_body`, where the expected type is written.
-- Fixtures: alias as the slot's result; one per name-taking message.
+- ~~Fixtures: alias as the slot's result; one per name-taking message.~~ Landed (0a).
 
 **A'' — recommended.** Option A, defined as a desugar:
 - Slot grammar: `pattern [: [borrowing|consuming] Type]`, parsed by `parse_pattern`. A
@@ -288,6 +289,8 @@ built diagnostic, each reproduced:
   lambda parameter today). Any other pattern becomes a parameter `$lp_i` plus
   `let pat = $lp_i in body`, so irrefutability, linearity, borrowing and effects come from
   `let`, and the tree equals today's workaround.
+- `$lp_i` stays one plain named `ast.Param`, and a lambda's `TLambda` parameter count stays its
+  source arity: later passes read lambda parameters by name and count.
 - `ast.lambda_slots` decodes the written slots and body for infer (a `LambdaParam` match
   source for the refutable-pattern message; the cross-slot duplicate check), lint
   (`multi-line-lambda-arg` judges the decoded body) and the stage 0 hint. `linear_check` gets
