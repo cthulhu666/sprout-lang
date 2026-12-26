@@ -183,7 +183,8 @@ Legend:
   read compiles silently. Decide between a compile error (as in Go) and a lint rule
   (`docs/lint-rules-v0.md`; `docs/fallible-bind-diagnostic-v0.md` says `CompileResult` has no
   warning channel). `_` stays the way to discard, and its RHS still runs (spec §6 rule 4). Needs a
-  design doc: the rule, and migration of stdlib and compiler code that binds unused names.
+  design doc: the rule, and migration of stdlib and compiler code that binds unused names. An
+  unused import is silent too, in the compiler and in `fmt_bin lint`.
 
 **Existentials / GADTs**
 
@@ -537,10 +538,27 @@ Legend:
   has nothing to search for. A nested one fails the same way: `type U = | C Unit | D` with
   `match u with | C () -> 1 | D -> 2` passes the checker, then errors "nested UnitPattern in
   constructor match not yet supported". Either lower a unit pattern (it always matches) or
-  reject it in the checker with a located error.
+  reject it in the checker with a located error. Also hit in AoC 2026 (day 10).
 - [ ] `P3` **No total Int remainder.** There is no `%`, and `stdlib.math.int.mod` returns
   `Maybe`, so `i - (i / m) * m` is the idiom (LeetCode survey: 3 solutions plus every test-data
-  generator). Decide between an operator, behaving as `/` does at zero, and a total named function.
+  generator; AoC 2026: 8 sites over days 2, 5 and 9). Decide between an operator, behaving as `/`
+  does at zero, and a total named function.
+- [ ] `P3` **`deriving` after a sum type's constructors gives "Expected declaration".**
+  `type C = | R | G deriving (Eq)` fails at the `deriving` column with no hint. The clause goes
+  before `=` on a sum type but after the fields on a record, so the record habit misleads. Either
+  accept both places or name the right one in the error.
+- [ ] `P3` **Positional record construction says "Unknown variable".** With
+  `type P = (x: Int, y: Int)`, `P(1, 2)` fails with `Unknown variable: P`, though `P` is a known
+  record. Say that a record is built with named fields: `P(x = 1, y = 2)`.
+- [ ] `P3` **Calling a parameter that shadows a prelude function gives a misdirected error.**
+  `fn go(map: Dict String Int, xs: List String) = map(\s -> …, xs)` fails with
+  `Call type mismatch: Dict String Int vs (String -> Int) -> …`, naming neither the shadowing
+  binding nor the prelude function. Point at the parameter when the callee is a local of
+  non-function type and a prelude function has that name.
+- [ ] `P3` **A comprehension in a `Vec` record field is not lowered to a `Vec`.**
+  `R(xs = [x * 2 for x in ys])` with `xs: Vec Int` fails, and the error itself says a
+  comprehension "in a `Vec` position converts automatically". Spec §5.5.1 lists only arguments and
+  return positions. Extend §5.5.1 to record-constructor fields, or narrow the message.
 
 ### 2) Networking and HTTP Client
 
@@ -1003,8 +1021,25 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   `!{IO}` throughout, so pure code holds a grid as `List (List a)`, which can be ragged:
   `list.transpose` must skip missing cells and so does not round-trip. Wanted: a module
   `stdlib.matrix` with an abstract `Matrix a` (rows, cols, flat `Vec a`), `from_rows` returning
-  `Maybe`, a total `transpose` that round-trips, and conversion to and from `MutMatrix`. Trigger: a
-  second grid caller beyond LeetCode p0054.
+  `Maybe`, a total `transpose` that round-trips, and conversion to and from `MutMatrix`. Trigger
+  met: AoC 2026 days 3, 9, 10 and 12 each parse, bounds-check and index their own grid.
+- [ ] `P3` **No graph search in the stdlib.** AoC 2026 days 5, 6, 10 and 12 each hand-write
+  multi-source BFS (level sets into a `Dict a Int`), Dijkstra or A* over `stdlib.linheap`, or a
+  `fixpoint` over a `Set`. Wanted: a `stdlib.graph` taking a neighbour function `a -> List a` (and
+  a cost for Dijkstra) with `Ord a`, so no graph type is needed.
+- [ ] `P3` **No exact rationals.** AoC 2026 day 7 solves a linear system with a hand-written
+  `Rat` record over `Int`, whose `*` traps on overflow in a larger system. A `stdlib.rational`
+  over `BigInt` needs `bigint` `gcd` (missing, see "Text and number gaps").
+- [ ] `P3` **`dict_from_list` and `set_from_list` take only a `List`.** `string_lines` returns a
+  `Vec`, so the common parse-then-build line needs `vec_to_list` first (AoC 2026 days 1, 7, 8).
+  Widen both to `Foldable f`, like `string.join`. Issue #990 asks the same for `frequencies` but
+  names `ordmap.frequencies`; `stdlib/ordmap.sprout` no longer exists.
+- [ ] `P3` **Small AoC 2026 helper gaps.** `parse_int("+17")` returns `Nothing` (decide whether
+  a leading `+` is accepted); no `List Char` or `Vec Char` to `String`; no `maybe_to_list`; no
+  stepped range (`range_up`/`range_down` fix the step at ±1); no `dict_upsert` (adding to a
+  multimap needs `dict_update` plus `maybe_with_default`).
+- [ ] `P3` **No `let` inside a comprehension.** `[y for x in xs let y = f(x) if p(y)]` is a parse
+  error, so `f(x)` is computed twice or the comprehension becomes a fold (AoC 2026 day 10).
 - [ ] `P2` **Prelude O(n²) audit.** Several helpers are quadratic via naive list-append recursion
   and mostly undocumented: `ToString` for `List`/`Vec`/`Dict`, `list_dedup`,
   `Semigroup (Dict v)`. Document true complexity inline or fix to linear.
@@ -1111,7 +1146,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P2` **List toolkit, rest: `scanl`, LeetCode migration.**
   Frequent gaps in the survey (`docs/leetcode-survey-2026-10-27.md` §2). Design:
   `docs/list-toolkit-v0.md` §9 steps 3–4; `scanl` waits on `NonEmpty`. `enumerate` deferred to
-  laziness.
+  laziness; a strict `vec_map_indexed` does not need it (AoC 2026 days 9, 10 and 12).
 - [ ] `P3` **No trapping `Vec` index read.** Index-heavy code writes `vec_get_or(i, 0, v)` with a
   meaningless fallback (7 of 31 survey problems). `mutvec_at` traps on a bad index; a `vec_at`
   would mirror it. Needs a ruling against guideline §2: is an out-of-range index our bug or caller
@@ -1133,7 +1168,7 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   emptiness with `list_length(…) == 0`. Not approved. `docs/collections-surface-v0.md` §6, §8.
 - [ ] `P3` **`IntRange` is not `Foldable`.** `any(\x -> x > 3, range_up(1, 5))` fails with a
   type mismatch, `Int vs IntRange`, so a range needs `range_fold` or `range_to_vec` before any
-  generic consumer. `docs/stdlib-review-2026-12-02.md` §6.
+  generic consumer. `docs/stdlib-review-2026-12-02.md` §6. `Set` has the same gap (AoC 2026 day 5).
 - [ ] `P3` **Comprehensions take only four built-in sources.** `List`, `IntRange`, `Vec` and
   `String` are a closed set in `resolve_comprehension_source`, so a user type needs an adapter to a
   list. Stage 2 adds user-defined sources: option A, a `Cursor` source kind, or option B, an
@@ -1563,8 +1598,9 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   only formatter is UTC `log.format_iso8601`. Review §6, §7.
 - [ ] `P3` **Text and number gaps.** No pad left/right, exported `rfind`, `parse_int` with a
   radix, `Double` to N decimal places, `Int` to hex, percent-encoding (url only decodes), Unicode
-  case mapping, `abs_diff`, `isqrt`, `popcount`. `BigInt` has no `pow`, `gcd` or `Ord`
-  (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random `Double`. Review §7.
+  case mapping, `abs_diff`, `isqrt` (AoC 2026 day 8), `Int` to octal, `popcount`. `BigInt` has
+  no `pow`, `gcd` or `Ord` (`bigint.cmp` returns -1/0/1). `rng` has no shuffle, choice or random
+  `Double`. Review §7.
 
 **Developer setup**
 
@@ -2172,7 +2208,8 @@ deferral happened, not for current behaviour. Still open:
 - [ ] `P3` **Patterns in lambda parameters (`\((a, b)) -> e`).** Today a pair is unpacked
   in the body: `\p -> let (a, b) = p in e`. Design (parked, unapproved):
   `docs/lambda-patterns-v0.md`, option A (patterns that always match) or B (Scala/Swift-style
-  untupling). Its §8 diagnostic is built separately and is not part of this entry.
+  untupling). Its §8 diagnostic is built separately and is not part of this entry. The most
+  frequent friction in AoC 2026: 8 lambdas over days 1, 5, 6, 7 and 12.
 - [ ] `P2` **Integer ranges: range patterns, half-open forms, diagnostics.** Spec §8.3 is the
   contract for `IntRange`, `a..b` and the `range*` helpers. Open: whether range patterns or
   half-open forms should exist at all, and sharper diagnostics.
@@ -2398,7 +2435,7 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   `docs/linear-borrowing-v0.md` §20), and the escape notion for the borrow half (`local`,
   `docs/local-closures-v0.md`), with the prelude combinators marked `local` (design §8). Left: a
   linear value MOVED into a closure at an UNANNOTATED parameter (the true 0..n case); CONSUMING
-  linear lambda parameters (`\c -> close(c)`); a linear `Scope`, both at once.
+  linear lambda parameters (`\c -> close(c)`; AoC 2026 days 10, 12); a linear `Scope`, both at once.
 - [ ] `P3` **Compile-time check that `Scope`/`Chan` do not outlive `with_scope`.** Today the
   scheduler's handle table aborts a handle used after its scope closed; no type rejects the
   program. Candidates, none chosen: a containment bound on `with_scope`'s result type (misses a
