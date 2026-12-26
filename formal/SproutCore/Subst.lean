@@ -62,6 +62,13 @@ theorem Ty.instList_eq_map (us : List Ty) (ts : List Ty) :
   | nil => rfl
   | cons t ts ih => simp [Ty.instList, ih]
 
+theorem Ty.instList_length (X ts : List Ty) : (Ty.instList X ts).length = ts.length := by
+  rw [Ty.instList_eq_map, List.length_map]
+
+theorem Ty.instList_getElem (X ts : List Ty) (k : Nat) (hk : k < (Ty.instList X ts).length) :
+    (Ty.instList X ts)[k] = (ts[k]'(by simpa [Ty.instList_length] using hk)).inst X := by
+  simp [Ty.instList_eq_map]
+
 theorem Ty.app_arr (θ : Nat → Ty) (ps : List Ty) (r : Ty) (e : Eff) :
     Ty.app θ (.arr ps r e) = mkArr (ps.map (Ty.app θ)) (Ty.app θ r) e := by
   simp [Ty.app, Ty.appList_eq_map]

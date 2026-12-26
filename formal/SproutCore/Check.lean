@@ -1338,12 +1338,15 @@ abbrev MarkTab := List (String × List Marks)
 def MarkTab.get (mt : MarkTab) (n : String) (i : Nat) : Marks :=
   ((mt.lookup n).bind (·[i]?)).getD {}
 
+/-- The fields of the type `ti`, over all its constructors: what a pass reads. -/
+def TypeInfo.fieldsOf (ctors : List CtorInfo) (ti : TypeInfo) : List Ty :=
+  (ctors.filter (·.ty == ti.name)).flatMap (·.fields)
+
 /-- One pass: every parameter keeps its marks and adds those its constructors' fields give, the
 types they name read at the marks so far. A mark once set stays. -/
 def MarkTab.step (types : List TypeInfo) (ctors : List CtorInfo) (mt : MarkTab) : MarkTab :=
   types.map fun ti => (ti.name, (List.range ti.nparams).map fun i =>
-    let fs := (ctors.filter (·.ty == ti.name)).flatMap (·.fields)
-    (mt.get ti.name i).join (genMarksList mt.get i true fs))
+    (mt.get ti.name i).join (genMarksList mt.get i true (TypeInfo.fieldsOf ctors ti)))
 
 /-- spec §7 rule 8: "repeat until no mark changes". A pass that changes something sets at least
 one of the `2 × parameters` marks, so `2 × parameters + 1` passes reach the fixed point. -/

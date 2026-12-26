@@ -537,10 +537,11 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      (a local may shadow a top-level `fn`). The runtime typing drops `ArityOk` (substituting a
      named `fn` into a callee position must stay typed), `covers` and `unreachableAt` (T1 allows
      a stuck match), and adds one subsumption rule. One PR per step:
-     - **2d-1: variance soundness.** A flow between two instances of a declared type gives a flow
-       between each constructor field at those instances. It checks `Program.variance`
-       against the fields, so it comes before the rest. Done: `checkTypes_flows_field`
-       (`VarianceSound.lean`), with the type's parameter count as its one premise. It needed
+     - ~~**2d-1: variance soundness.**~~ Landed. A flow between two instances of a declared type
+       gives a flow between each constructor field at those instances. It checks the variances
+       `checkTypes` reads from the fields (`withVariance`; `p.table`'s, by `checkTypes_table`),
+       so it came before the rest: `checkTypes_flows_field` (`VarianceSound.lean`), with the
+       type's parameter count as its one premise. It needed
        two facts `TableBridge.lean` lacked: the final marks are a fixed point of one pass
        (`MarkTab.final_fixed`), and no declared parameter is left unmarked (`MarkTab.final_set`).
      - **2d-2: semantics.** The renaming, values, run-time arity, a call-by-value small-step
