@@ -12,6 +12,8 @@ import SproutCore.TestsAdt
 import SproutCore.Judgment
 import SproutCore.Subst
 import SproutCore.FlowsLemmas
+import SproutCore.FlowsTrans
+import SproutCore.SkolemSubst
 import SproutCore.FlowSound
 import SproutCore.InferHelpers
 import SproutCore.InferSound
