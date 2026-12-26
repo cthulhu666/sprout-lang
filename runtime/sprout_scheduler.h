@@ -14,6 +14,7 @@
 #define SPROUT_SCHEDULER_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* Opaque per-task GC temp-root context. The struct is completed in
  * sprout_runtime.c; the scheduler only ever holds pointers to it. */
@@ -85,10 +86,28 @@ long long sprout_chan_make_closed(void);
 long long sprout_chan_make_selected(long long index, long long recv_boxed);
 int sprout_list_next(long long cur, long long* out_head, long long* out_tail);
 
+/* CPR unboxed return type of the _unboxed extern variants: tag in the low word,
+ * payload in the high word, returned in two registers. An integer, not a struct:
+ * clang spells unsigned __int128 `i128` on x86_64 SysV and AArch64, matching the
+ * emitted declare, while a two-word struct is `{ i64, i64 }` on x86_64 and
+ * `[2 x i64]` on AArch64, and LLVM will not inline a call whose type differs from
+ * the callee's. Windows x64 matches neither (docs/compiler-internals.md).
+ * `just cpr-declare-check` pins the declares to these definitions. */
+typedef unsigned __int128 SproutUnboxed2;
+
+static inline SproutUnboxed2 sprout_unboxed2(int64_t tag, int64_t f0) {
+  return ((SproutUnboxed2)(uint64_t)f0 << 64) | (uint64_t)tag;
+}
+
 /* Task-0 (main) GC root context — the static 131072-slot pool. The scheduler
  * materializes main as a task record pointing at this; main keeps the native
  * stack + this pool (a green main would exhaust it and break the bootstrap). */
 SproutRoots* sprout_roots_main(void);
+
+/* The collector's root source for C value handles (docs/c-handles-v0.md §5 H1a): calls `visit` with
+ * the word of every live value handle. Defined in sprout_scheduler.c; sprout_gc_mark_roots calls it
+ * beside its other sources. */
+void sprout_sched_visit_value_handles(void (*visit)(void* ptr));
 
 /* The generational write barrier (sprout_runtime.c): record `payload`, an object about to be
  * stored into, if it is old. */

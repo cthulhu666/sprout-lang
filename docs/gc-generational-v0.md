@@ -1001,7 +1001,10 @@ Each premise has a test or a check that fails when it breaks.
    (codegen: field values are computed first, then one allocating call and its stores; C:
    the census in §7) — §14.5.
 3. A minor collection scans every root a major does — it calls the same
-   `sprout_gc_mark_roots`; §14.5.
+   `sprout_gc_mark_roots`; §14.5. Its fourth source is the live C value handles
+   (`sprout_sched_visit_value_handles`, `docs/c-handles-v0.md` §5 H1a), so a value held only for
+   C userdata survives a minor and a major alike; `tests/c_runtime/value_handles.c` runs under
+   GENCHECK.
 4. After a minor collection no young object exists — by construction while the sweep
    visits every slot, since each visited slot is freed or keeps its colour bit. Stage 2
    removes that construction, so stage 2 must restate this premise with its own check.

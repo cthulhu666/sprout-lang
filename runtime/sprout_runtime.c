@@ -2837,19 +2837,6 @@ void sprout_roots_free(SproutRoots* r) {
  * The shadow root stack (sprout_gc_push_i64_root / sprout_gc_pop_roots)
  * remains in use for generated Sprout IR code; handles are for C builtins.
  */
-/* CPR unboxed return type of the _unboxed extern variants: tag in the low word,
- * payload in the high word, returned in two registers. An integer, not a struct:
- * clang spells unsigned __int128 `i128` on x86_64 SysV and AArch64, matching the
- * emitted declare, while a two-word struct is `{ i64, i64 }` on x86_64 and
- * `[2 x i64]` on AArch64, and LLVM will not inline a call whose type differs from
- * the callee's. Windows x64 matches neither (docs/compiler-internals.md).
- * `just cpr-declare-check` pins the declares to these definitions. */
-typedef unsigned __int128 SproutUnboxed2;
-
-static inline SproutUnboxed2 sprout_unboxed2(int64_t tag, int64_t f0) {
-  return ((SproutUnboxed2)(uint64_t)f0 << 64) | (uint64_t)tag;
-}
-
 #define SPROUT_HANDLE_TABLE_SIZE 1024
 typedef int32_t SproutHandle;
 #define SPROUT_INVALID_HANDLE ((SproutHandle)-1)
@@ -3504,6 +3491,8 @@ static inline void sprout_gc_mark_roots(SproutRootVisit visit) {
     if (g_handle_table[i].in_use)
       visit((void*)(uintptr_t)g_handle_table[i].value);
   }
+  /* C value handles (docs/c-handles-v0.md): only the live ones, not the whole shared table. */
+  sprout_sched_visit_value_handles(visit);
 }
 
 /* ── Minor collections (on by default, docs/gc-generational-v0.md §14.4) ─────────

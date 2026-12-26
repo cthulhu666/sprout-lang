@@ -423,13 +423,24 @@ static Task* rq_pop(void) {
  * can all hold one), so the check sits where the handle is used. Generations start at 1, so a
  * handle is never 0. A slot whose generation would wrap is retired, never reused, so a stale
  * handle cannot match a new record. Records stay non-moving mallocs; only the table moves. */
-enum { HANDLE_SCOPE = 1, HANDLE_TASK = 2, HANDLE_CHAN = 3 };
+enum { HANDLE_SCOPE = 1, HANDLE_TASK = 2, HANDLE_CHAN = 3, HANDLE_VALUE = 4 };
 
+/* HANDLE_VALUE is a Sprout value a C callback gets back as userdata (docs/c-handles-v0.md §5 H1a).
+ * Its slot differs from the other kinds in four ways. It holds a Sprout word, which may be 0, so
+ * `ptr == NULL` cannot mean free: a value slot is live iff `kind == HANDLE_VALUE` and its
+ * generation matches, and a free clears `kind`. It carries the creator's type `key`. It is
+ * listed in g_vals, the dense array of live value slots, at position `vpos`. And the collector
+ * scans it, through sprout_sched_visit_value_handles. */
 typedef struct HandleSlot {
-  void*    ptr;        /* the live record, or NULL when the slot is free or retired */
+  union {
+    void*     ptr;     /* the live record, or NULL when the slot is free or retired */
+    long long word;    /* HANDLE_VALUE: the Sprout value */
+  };
+  const void* key;     /* HANDLE_VALUE: address of the creator's type key */
   uint32_t gen;        /* generation of the live record, or of the next one when free */
   uint32_t next_free;  /* free-list link (HANDLE_NONE ends it); only meaningful when free */
-  int      kind;       /* HANDLE_* of the live record */
+  uint32_t vpos;       /* HANDLE_VALUE: this slot's position in g_vals */
+  int      kind;       /* HANDLE_* of the live record; 0 for a freed value slot */
 } HandleSlot;
 
 #define HANDLE_NONE UINT32_MAX
@@ -448,11 +459,11 @@ static long long handle_alloc(int kind, void* ptr) {
     idx = g_handles_free;
     g_handles_free = g_handles[idx].next_free;
   } else {
-    if (g_handles_len >= (size_t)HANDLE_NONE) sprout_fail("scheduler: out of handles");
+    if (g_handles_len >= (size_t)HANDLE_NONE) sprout_fail("handle table: out of handles");
     if (g_handles_len == g_handles_cap) {
       size_t cap = g_handles_cap == 0 ? 64 : g_handles_cap * 2;
       HandleSlot* grown = (HandleSlot*)realloc(g_handles, cap * sizeof(HandleSlot));
-      if (grown == NULL) sprout_fail("scheduler: out of memory (handle table)");
+      if (grown == NULL) sprout_fail("handle table: out of memory");
       g_handles = grown;
       g_handles_cap = cap;
     }
@@ -496,6 +507,92 @@ static void* handle_lookup(long long handle, int kind, const char* op, const cha
   }
   return slot->ptr;
 }
+
+/* Resolve a handle to its slot of `kind`, or NULL. Never aborts: the chandle builtins take numbers
+ * from C, and a number that names another kind's slot, a freed slot, a retired slot or nothing at
+ * all is a miss, not a fault. Checks idx < len, gen != 0, the kind, the generation, and liveness:
+ * a value slot is live by its kind (a freed one has kind 0), any other kind by `ptr != NULL`. */
+static HandleSlot* handle_find(long long handle, int kind) {
+  uint32_t idx = (uint32_t)((uint64_t)handle & 0xffffffffu);
+  uint32_t gen = (uint32_t)((uint64_t)handle >> 32);
+  if (idx >= g_handles_len || gen == 0) return NULL;
+  HandleSlot* slot = &g_handles[idx];
+  if (slot->kind != kind || slot->gen != gen) return NULL;
+  if (kind != HANDLE_VALUE && slot->ptr == NULL) return NULL;
+  return slot;
+}
+
+/* Live value slots: their indices, densely, so the collector's scan costs the number of live value
+ * handles and not the table's peak (which tasks, scopes and channels set). Each slot records its
+ * position (`vpos`); a free swap-removes. The length is the live count. */
+static uint32_t* g_vals = NULL;
+static size_t    g_vals_len = 0;
+static size_t    g_vals_cap = 0;
+
+static void vals_push(uint32_t idx) {
+  if (g_vals_len == g_vals_cap) {
+    size_t cap = g_vals_cap == 0 ? 64 : g_vals_cap * 2;
+    uint32_t* grown = (uint32_t*)realloc(g_vals, cap * sizeof(uint32_t));
+    if (grown == NULL) sprout_fail("handle table: out of memory");
+    g_vals = grown;
+    g_vals_cap = cap;
+  }
+  g_handles[idx].vpos = (uint32_t)g_vals_len;
+  g_vals[g_vals_len++] = idx;
+}
+
+static void vals_remove(uint32_t idx) {
+  uint32_t pos = g_handles[idx].vpos;
+  uint32_t last = g_vals[--g_vals_len];
+  if (pos != g_vals_len) {
+    g_vals[pos] = last;
+    g_handles[last].vpos = pos;
+  }
+}
+
+/* The collector's root source for value handles (called from sprout_gc_mark_roots, so minor, major
+ * and GENCHECK all see it). The word is passed raw: sprout_heap_lookup_region rejects a non-pointer,
+ * as for the other root sources. */
+void sprout_sched_visit_value_handles(void (*visit)(void* ptr)) {
+  for (size_t i = 0; i < g_vals_len; i++)
+    visit((void*)(uintptr_t)g_handles[g_vals[i]].word);
+}
+
+/* C value handles (docs/c-handles-v0.md §6). Runtime thread only: the table is touched nowhere else,
+ * so it needs no lock. None allocates a Sprout object; sprout_chandle_get returns a status in the
+ * tag word (0 found, 1 stale, 2 wrong type) and the value in the payload word (0 unless found). */
+long long sprout_chandle_new(long long value, const void* key) {
+  long long handle = handle_alloc(HANDLE_VALUE, NULL);
+  uint32_t idx = (uint32_t)((uint64_t)handle & 0xffffffffu);
+  g_handles[idx].word = value;
+  g_handles[idx].key = key;
+  vals_push(idx);
+  return handle;
+}
+
+SproutUnboxed2 sprout_chandle_get(long long handle, const void* key) {
+  HandleSlot* slot = handle_find(handle, HANDLE_VALUE);
+  if (slot == NULL) return sprout_unboxed2(1, 0);
+  if (slot->key != key) return sprout_unboxed2(2, 0);
+  return sprout_unboxed2(0, slot->word);
+}
+
+long long sprout_chandle_free(long long handle, const void* key) {
+  HandleSlot* slot = handle_find(handle, HANDLE_VALUE);
+  if (slot == NULL) return 1;
+  if (slot->key != key) return 2;
+  vals_remove((uint32_t)((uint64_t)handle & 0xffffffffu));
+  slot->word = 0;
+  slot->key = NULL;
+  /* A value slot's liveness is its kind, and handle_release knows nothing of kinds (it returns
+   * early for a retired slot, generation used up). So the kind is cleared here, before the release,
+   * on every path, including the one that retires the slot. */
+  slot->kind = 0;
+  handle_release(handle);
+  return 0;
+}
+
+long long sprout_chandle_live(void) { return (long long)g_vals_len; }
 
 /* Scope handle ABI: __scope_open returns the handle the Sprout `Scope` value wraps;
  * spawn/join decode it back. Valid from open until join releases it. */
