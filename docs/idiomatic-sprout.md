@@ -1162,7 +1162,8 @@ When the slot's parameter is not yet known (`\ps -> list_map(\ (a, b) -> a + b, 
 message says `calls it with one argument` and offers the unpacking first, then `\a -> \b -> …` if
 the lambda should return a function, then binding it with `let` if the callee only stores it. A
 named function of two or more parameters in such a slot, `list_map(add, xs)`, is rejected the same
-way: `'add' takes 2 arguments, but 'list_map' calls it with one`.
+way: `'add' takes 2 arguments, but 'list_map' calls it with one`, and the fix is a partial
+application such as `list_map(add(_, 1), xs)`.
 
 The check needs the callee's declared type, so it does not cover a local function value.
 There the lambda still type-checks, with a function as its result. The error appears at the

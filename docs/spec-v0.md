@@ -1254,7 +1254,7 @@ Lambda expressions are anonymous functions.
     parameter type has resolved. A callee that applies the parameter does so with one
     argument, which aborts. A callee that only stores or returns the parameter is rejected
     too, since the rule reads the callee's declared type, not its body. The message depends on
-    what is known about the slot:
+    what is known about the resolved slot:
     - its parameter is an `n`-tuple: the unpacking. `list_map(\ (_, n) -> n, pairs)` is
       rejected, and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix;
     - its result is neither a type variable nor a function type: no hint, since no `n`-ary
@@ -1263,17 +1263,27 @@ Lambda expressions are anonymous functions.
       the lambda if the callee only stores it; when the parameter is still a type variable,
       the unpacking comes first.
 
-    A `_`-hole lambda (`add(_, _)`) is reported as a partial application with `n` holes.
+    When another argument fails to match, the slot does not resolve, and that call mismatch
+    is reported instead. A `_`-hole lambda (`add(_, _)`) is reported as a partial application
+    with `n` holes.
   - A bare function name, or a constructor named as a value, of declared arity `m ≥ 2` is
     rejected: `list_map(add, xs)` with `add(a, b)` fails with `'add' takes 2 arguments, but
-    'list_map' calls it with one`.
+    'list_map' calls it with one. To pass it one argument, fill the others with _; if
+    'list_map' only stores it, bind it with let first`. The last hint is left out when the
+    slot's result is neither a type variable nor a function type; when the slot's parameter is
+    an `m`-tuple, the message says so and suggests unpacking it. This check runs after the
+    call's other arguments are inferred, so their own errors come first.
 
-  A fold step `\ (acc, x) -> …` is not rejected even when `acc` is a pair: its slot has two
-  arrows, and so does `list_fold(add, 0, xs)`. A constructor callee stores its argument, so it is
-  exempt for named functions, and for a written lambda unless the slot's result is neither a type
-  variable nor a function type: `Box(\ (x, y) -> x + y)` (slot `a -> b`) is called later with
-  both, but `W(\ (a, b) -> a + b)` with slot `(Int, Int) -> Int` can never fit and is rejected.
-  Callees that are local bindings or other function-typed values keep the run-time check above.
+  Names print as the compiler resolves them: `'main.add'` in `module main`,
+  `'stdlib.string.join'` for an imported function. A fold step `\ (acc, x) -> …` is not rejected
+  even when `acc` is a pair: its slot has two arrows, and so does `list_fold(add, 0, xs)`.
+
+  A constructor callee stores its argument, so it is exempt unless the slot's result, after the
+  call's other arguments are matched, is neither a type variable nor a function type:
+  `Box(\ (x, y) -> x + y)` (slot `a -> b`) is called later with both, but `W(\ (a, b) -> a + b)`
+  and `W(add)` with slot `(Int, Int) -> Int` can never fit and are rejected. The message then
+  says the constructor `expects a function of one argument` (or `of one n-tuple`). Callees that
+  are local bindings or other function-typed values keep the run-time check above.
 
 **Placeholder partial application.** A bare `_` in a call-argument position is a
 *hole*. A call containing one or more holes desugars, at parse time, to a lambda

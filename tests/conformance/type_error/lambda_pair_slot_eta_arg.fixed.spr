@@ -1,0 +1,12 @@
+module main
+
+# A bare constrained function is eta-expanded into a lambda the user did not write, so the
+# lambda-pair diagnostic stays silent on it; the named-function check names it instead.
+
+fn bigger(a: a, b: a) -> a where Ord a = max(a, b)
+
+fn sums(coords: List (Int, Int)) -> List Int =
+  list_map(\p -> let (a, b) = p in bigger(a, b), coords)
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(sums([(1, 2)]))))

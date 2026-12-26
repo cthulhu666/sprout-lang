@@ -1,0 +1,8 @@
+module main
+
+# A constructor named as a value is a function of its fields.
+
+type Pair2 = | Pair2 Int Int
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(Pair2(_, 0), [1, 2, 3]))))

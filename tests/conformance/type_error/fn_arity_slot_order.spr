@@ -1,0 +1,11 @@
+module main
+
+# An earlier argument's own error comes before the arity check on a later one.
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn pair_with(xs: List Int, f: Int -> Int) -> List Int = list_map(f, xs)
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(pair_with(undefined_xs, add))))
+#~^ ERROR

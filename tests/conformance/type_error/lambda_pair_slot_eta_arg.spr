@@ -5,7 +5,7 @@ module main
 
 fn bigger(a: a, b: a) -> a where Ord a = max(a, b)
 
-fn sums(coords: List (Int, Int)) -> List String =
+fn sums(coords: List (Int, Int)) -> List Int =
   list_map(bigger, coords)
 #~^ ERROR
 

@@ -110,6 +110,10 @@ callee with a declared arity, and:
   `type alias` expansion and before substitution (`list_map`'s `a -> b`); and
 - that arrow's parameter type, after substitution, is an n-tuple.
 
+Stage 0a (§13) widened this: the second condition is gone, and the check covers a bare function
+name of arity ≥ 2 too. The tuple shape now picks the message, not whether the check fires;
+spec §5.3 holds the rule as built.
+
 A callee that applies the lambda then passes one argument, and §5.3's run-time check
 aborts. The exception is a callee that lets the lambda escape unapplied: it returns it
 (`fn keep(f: a -> b) -> a -> b = f`), stores it in a list, record or constructor, or
@@ -212,7 +216,8 @@ Pro: no grammar change. Con: the workaround stays, at every use.
 - **The tuple-slot condition (§4)**, at the lambda. As built, it suggests today's form:
   `this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple. To unpack the
   tuple, take one name: \p -> let (_, n) = p in …`. When A lands, the suggestion becomes
-  `\((_, n)) -> …`.
+  `\((_, n)) -> …`. The other messages stage 0a added (an unresolved or non-tuple slot, a
+  named function, a constructor callee) are listed in spec §5.3.
 
 ## 9. Later: lambda-case
 
@@ -225,9 +230,10 @@ own.
 
 - The pattern forms are parse errors today, and a bare identifier keeps its meaning, so no
   program that compiles today parses differently.
-- The §8 diagnostic rejects programs that used to compile: those meeting §4. Each such
-  program aborts when the lambda is applied. A program that compiled and does not abort
-  is rejected when:
+- The §8 diagnostic rejects programs that used to compile: those meeting §4 as widened in
+  stage 0a, so also a lambda whose slot is not a tuple or not yet resolved, and a bare
+  function name of arity ≥ 2 (`list_map(add, xs)`). Each such program aborts when the
+  argument is applied. A program that compiled and does not abort is rejected when:
   - the lambda is never applied (for example, `list_map` over an empty list), or
   - a callee lets the lambda escape unapplied, as in §4.
 - Migration is optional. The 26 workaround sites in §1 can move in the landing PR, or
