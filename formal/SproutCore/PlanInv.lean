@@ -6,11 +6,12 @@ import SproutCore.CheckWF
 `checkPlan p = .ok pl` gives `Plan.Inv p pl`: the edge array has one entry per node, `pl.nodes`
 are `p.nodes` read as declarations, `pl.mains` are the `mainFn` declarations, and `pl.order` is a
 list of non-empty groups of node indices whose concatenation is a permutation of
-`List.range pl.nodes.size`. The permutation needs the reachability matrix to be transitive, so the
-file proves the checker's Warshall loop computes the transitive closure of the edge relation
-(`warshall_k`); the groups then partition the nodes (`groups_loop`) and `orderGroups` only moves
-whole groups (`orderGroups_perm`). Each loop is read through `Except.forIn_prefix`, a loop
-invariant that knows which prefix of the list was processed.
+`List.range pl.nodes.size`. The node names are distinct, there is at most one `main`, and no node
+is named `main` beside it (spec §5.1). The permutation needs the reachability matrix to be
+transitive, so the file proves the checker's Warshall loop computes the transitive closure of the
+edge relation (`warshall_k`); the groups then partition the nodes (`groups_loop`) and
+`orderGroups` only moves whole groups (`orderGroups_perm`). Each loop is read through
+`Except.forIn_prefix`, a loop invariant that knows which prefix of the list was processed.
 -/
 
 namespace SproutCore
@@ -652,8 +653,10 @@ structure Plan.Inv (p : Program) (pl : Plan) : Prop where
   order_perm : pl.order.flatten.Perm (List.range pl.nodes.size)
   /-- spec §5.1: a name is declared at most once. -/
   names_nodup : (pl.nodes.toList.map Node.name).Nodup
-  /-- spec §10.10: at most one `main`. -/
+  /-- spec §5.1: at most one `main`. -/
   mains_le : pl.mains.length ≤ 1
+  /-- spec §5.1: a `main` declaration is the one declaration of the name `main`. -/
+  main_fresh : pl.mains ≠ [] → "main" ∉ pl.nodes.toList.map Node.name
 
 /-- A list whose `zipIdx` has no two entries with one name and two indices has no duplicate. -/
 theorem nodup_of_zipIdx {names : List String}
@@ -676,6 +679,13 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
   split at h
   · simp [throw, throwThe, MonadExcept.throw, bind, Except.bind] at h
   rename_i hmains
+  have hm1 : st.2.length ≤ 1 := by
+    simp only [Bool.not_eq_true, Bool.or_eq_false_iff, decide_eq_false_iff_not] at hmains
+    omega
+  have hm2 : st.2 ≠ [] → "main" ∉ st.1.toList.map Node.name := by
+    intro hne hmem
+    apply hmains
+    simp [List.isEmpty_iff, hne, hmem]
   -- the nodes
   have hnodes : st.1.toList.map Node.toDecl = p.nodes ∧
       ∀ sg body, Decl.mainFn sg body ∈ p.decls ↔ ∃ pos, (pos, sg, body) ∈ st.2 := by
@@ -822,7 +832,7 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
     exact ⟨g4 x, g6 x⟩
   obtain ⟨hperm, hne⟩ := orderGroups_perm edges st.1.size (st.1.size + 1) gs.1 [] order hperm0 g3 g5
     (by simp) h8
-  refine ⟨hedges.1, hnodes.1, hnodes.2, ?_, hne, hperm, hdup, by simp only; omega⟩
+  refine ⟨hedges.1, hnodes.1, hnodes.2, ?_, hne, hperm, hdup, hm1, hm2⟩
   intro g hg i hi
   have : i ∈ order.flatten := List.mem_flatten.mpr ⟨g, hg, hi⟩
   simpa using hperm.mem_iff.mp this

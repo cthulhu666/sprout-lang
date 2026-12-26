@@ -648,7 +648,8 @@ inductive Groups (T : Table) : Ctx → List Decl → Ctx → Prop
 
 /-- `Groups` with the order fixed: the given groups, in the given order. `Program.Typed` leaves the
 order free; the run-time semantics runs the top-level `let`s in the checker's order, so `T1` needs
-a derivation that follows it. -/
+a derivation that follows it. The groups are in the checker's order; the members of a `fn` group
+are in reverse of source order (see `Plan.declGroups`). -/
 inductive GroupsAlong (T : Table) : Ctx → List (List Decl) → Ctx → Prop
   | nil (Γ : Ctx) : GroupsAlong T Γ [] Γ
   | cons (Γ Γ₁ Γ₂ : Ctx) (g : List Decl) (gs : List (List Decl)) :
