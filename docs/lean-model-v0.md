@@ -235,8 +235,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   in a field, `unknown-type` in a signature or annotation), by `fieldTy` and `elabTy` and by
   `Ty.elab`, which `Program.ctorFields` and every signature and annotation rule read through.
   Patterns, constructors and `match` have judgment rules (`PatOk`, `HasType.ctor`,
-  `HasType.matchE` over `ArmsTy`; 2c-1), but the soundness proof T2 still excludes ADTs
-  (`Expr.Surf`, `Decl.Surf`; 2c-4b), and a lambda takes one parameter in the model. An unknown
+  `HasType.matchE` over `ArmsTy`; 2c-1), and the soundness proof T2 covers them (2c-4b), but a
+  lambda takes one parameter in the model. An unknown
   type name in a signature is refused by the bundler, though §5.6 calls that position
   unvalidated, so the generator never writes one. It is a `BACKLOG.md` entry. Written types are
   kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation that
@@ -362,9 +362,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        edge list, an index out of range is an `internal` rejection, not a default node. 3b proved
        the index invariants (`PlanInv.lean`). `runPlan` has no index guard.
      - ~~**3a.**~~ Landed. `infer_sound_run` (`formal/SproutCore/InferSound.lean`): a successful
-       `infer {} env e` from a well-formed, named-free state and environment, on a source
-       expression, gives a type and effect that every grounding `θ` solving the final state turns
-       into `HasType (Env.app θ env) e (Ty.app θ t) ε`. The state stays well formed and named-free
+       `infer {} env e` (any `rules` with a well-formed table since 2c-4b) from a well-formed,
+       named-free state and environment, on a source expression, gives a type and effect that
+       every grounding `θ` solving the final state turns into `HasType (Env.app θ env) e (Ty.app θ t) ε`. The state stays well formed and named-free
        and the type is named-free. The layers: `Subst.lean` (`Ty.app`, `Solves`), `Ext`
        (`CheckWF.lean`), `FlowsLemmas.lean` and `FlowSound.lean` (the curried-level bridge, then
        `flow`, `joinTy`, `peel`, `expectBool`), `InferHelpers.lean`, `SolvesExists.lean` (a
@@ -379,9 +379,9 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `p.Surf → checkProgram {} p fuel = .ok () → p.Typed`. `p.Surf` says every written type of
        a `fn` signature or a top-level `let` annotation is a surface type (`Ty.surf`: no `.mv`,
        `.skolem`, `.gen`; the parser builds none) and every term is a surface term (`Expr.Surf`);
-       `Expr.Src` follows. No counterexample beyond the one below: every case derives. The layers:
-       `PlanInv.lean` (`checkPlan` gives edges of the right size, `p.nodes`, the `main`s, and a group
-       order that is a permutation; it proves the Warshall loop computes the transitive closure),
+       `Expr.Src` followed until 2c-4b. No counterexample beyond the one below: every case
+       derives. The layers: `PlanInv.lean` (`checkPlan` gives edges of the right size, `p.nodes`,
+       the `main`s, and a group order that is a permutation; it proves the Warshall loop computes the transitive closure),
        `Ground.lean` (a grounding that sends each unsolved metavariable to its own fresh skolem makes
        `generalize`'s scheme `Generalises`; the bound `B` is picked after the run from the finitely
        many zonked types, so no skolem-range invariant on the state; closed environments do not
@@ -426,13 +426,15 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
    - **2a: checker and oracle.** Syntax, checker, printer, generator (with the "remove an arm" and
      "move an arm earlier" mutations), shrinker. Each compiler fallback the oracle reaches is an
      allowlist entry with a witness or a `BACKLOG.md` entry. `checkProgram_fuel_mono` covers the new
-     code; T2 and the well-formedness invariants cover programs without ADTs until 2c.
+     code. T2 covered programs without ADTs until 2c-4b; the well-formedness invariants
+     (`infer_wp`, `Expr.Src`) still do.
      One judgment rule lands early: `Flows.adt` (a type argument flows by its parameter's
      variance, spec §7 rule 8), so the soundness of `flow` and `joinTy` stays a lemma over all
      types. The variances are read from the fields (`Program.variance` in the judgment,
      `withVariance` in the checker, each from the spec text) and reach `Flows` as a table `V`. A
-     type neither table holds reads as invariant, so T2 over ADT-free programs takes the empty
-     `Table` (all-`inv`, `Table.variance_empty`), which no derivation of such a program reads. Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
+     type neither table holds reads as invariant, so T2 over ADT-free programs took the empty
+     `Table` (all-`inv`, `Table.variance_empty`), which no derivation of such a program reads.
+     Landed. Half the programs declare 1-3 types (recursive, mutual, now and then uninhabited);
      values come from constructor calls, nullary constructors and bare constructors in slots; a
      `match` on any non-arrow type takes full, partial-plus-catch-all, split and diagonal pattern
      sets. Every written type, in a field, a signature or an annotation, names a declared type
@@ -468,14 +470,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      the proof that a program the checker accepts has a derivation. Five PRs:
      - ~~**2c-1.**~~ Landed. The judgment takes the program's `Table` (`Program.table`) where it
        took the variances; `Flows` still takes a `VTab`, read at `Table.variance`, and
-       `Table.variance_empty` ties the old all-`inv` table to `{}`, at which every T2 theorem is
-       now stated. `Ty.elab` checks kinds against the table (spec §5.6, §8.5.1). New rules:
+       `Table.variance_empty` ties the old all-`inv` table to `{}`, at which every T2 theorem was
+       then stated. `Ty.elab` checks kinds against the table (spec §5.6, §8.5.1). New rules:
        `HasType.ctor`, `PatOk` (directional, as `checkPat`), `HasType.matchE` over the fold
        `ArmsTy` (as `inferArms`; `covers` and `unreachableAt` are premises, so the rule rests on
        2b's lemmas, not on independence), and the constructor half of `ArityOk`.
        `Program.table_variance` is `p.table.variance = p.variance`. Examples: seven accepts (three
        of them controls) and six proved rejects in `JudgmentExamples.lean`. `Expr.Surf` and
-       `Decl.Surf` still exclude ADTs, so T2 is unchanged.
+       `Decl.Surf` still excluded ADTs, so T2 was unchanged.
      - ~~**2c-2.**~~ Landed. `checkTypes_table` (`TableBridge.lean`): `checkTypes p = .ok tab →
        tab = p.table`. A field is read alike on both sides (`fieldTys_elab`); the marks agree
        under `Marks.toPair` (`genMarks_fieldTy`), so a checker pass is a judgment pass
@@ -505,22 +507,18 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        leading catch-all). The arrow gap (`Ty.app` merges arrows through `mkArr`, `instTy` does
        not) is a relation, `Ty.Ref`: an arrow refines to any arrow, and the checks never look
        inside one.
-     - **2c-4b.** Soundness: widen `Expr.Surf`, `Ty.surf` and `Decl.Surf`; drop the `Src`
-       premise from `infer_sound` and its helpers (`inferPlainArgs_sound`, `inferLamArgs_sound`,
-       `inferTuple_sound`, `inferSteps_sound`), `checkBody_sound` and `infer_sound_run`/`_exists`.
-       Then delete `Expr.src_of_surf` with its mutual siblings `Expr.srcList_of_surf` and
-       `Expr.stepSrc_of_surf` (`InferHelpers.lean`), and the calls to it in `inferFnGroup_sound`
-       (`FnSound.lean`), `inferLet_sound` (`LetSound.lean`) and `runPlan_sound`
-       (`ProgramSound.lean`). No soundness lemma uses `infer_wp`, and `infer_sound` only threads
-       `Src`; `Expr.Src` stays the ADT-free premise of `infer_wp`. The `.ctor`, constructor-callee
-       and `.matchE` cases of `infer_sound` call `MatchSound.lean`, which needs
-       `rules.tab.WF`: `infer_sound`, `infer_sound_run`/`_exists` and `checkBody_sound` gain it
-       as a premise, and `checkProgram_sound` supplies it from `Program.table_wf` (with
-       `checkTypes_ctorsNe`). `infer_sound` already takes any `rules`, but `FnSound.lean`, `LetSound.lean` and `ProgramSound.lean` fix the table to
-       `{}` (`checkBody_sound`, `BuiltT`, `MemberOk`, `GroupTy`, `groupEffs_wp (rules := {})`,
-       `inferLet_sound`, `Groups`, `runPlan_sound`): generalize them to `p.table`, then prove
-       `checkProgram_sound` at it and delete the four `_of_surf` "no types" lemmas in
-       `ProgramSound.lean`.
+     - ~~**2c-4b.**~~ Landed. T2 covers type declarations, constructors and `match`:
+       `Ty.surf`, `Expr.Surf` (with `Expr.SurfArms`) and `Decl.Surf` admit them, and
+       `elabTy_elab` has a real `.adt` case. `infer_sound` and its helpers (and `infer_sound_run`/
+       `_exists`, `checkBody_sound`) drop the `Src` premise and take `rules.tab.WF`; the `.ctor`
+       and `.matchE` cases call `infer_ctor_sound` and `matchE_sound`, the `.app` case
+       `arityOk_full` (`arityOk_of_good` is gone), and `inferArms_ok` gives the branch bodies'
+       `InferOkAt` by recursion on the arms. `FnSound.lean`, `LetSound.lean` and
+       `ProgramSound.lean` take any `rules` with that premise instead of fixing the table to
+       `{}`. `checkProgram_sound` runs at `p.table`: `checkTypes_table` gives `tab = p.table`,
+       `checkTypes_wf` `tab.WF`, and `checkTypes_inv` with `Program.ctorFields_of_fieldTys`
+       `p.FieldsOk`. `Expr.src_of_surf` and its siblings, and the four `_of_surf` "no types"
+       lemmas, are deleted. `Expr.Src` stays the ADT-free premise of `infer_wp`.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads

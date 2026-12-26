@@ -5,8 +5,9 @@ import SproutCore.Covers
 /-!
 # The table's invariants and their preservation (docs/lean-model-v0.md §9, 2c-3)
 
-What `infer_sound`'s constructor and `match` cases (2c-4a, 2c-4b) need from the checker's state and table,
-proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf`.
+What `infer_sound`'s constructor and `match` cases (2c-4a, 2c-4b) need from the checker's state and
+table, proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf` (2c-4b widened the
+`Surf` ones).
 
 * `Table.WF tab`: the table `checkTypes` builds is well formed. Every field of every constructor
   is a `Ty.Field`, a type with `gen`s below the type's parameter count and nothing else open:
@@ -23,7 +24,7 @@ proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf`.
 * `elabTy_nf`: `elabTy` returns a named-free type, on `.adt` too.
 
 `Ty.skOf` and `Ty.SkLt` live here, not in `Ground.lean` where they were first needed: this file
-sits below `InferSound.lean`, so 2c-4b's new cases of `infer_sound` may use it.
+sits below `InferSound.lean`, so the constructor and `match` cases of `infer_sound` use it.
 -/
 
 namespace SproutCore

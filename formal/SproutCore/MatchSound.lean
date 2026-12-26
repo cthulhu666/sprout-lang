@@ -6,16 +6,15 @@ import SproutCore.InferHelpers
 # Constructors, patterns and `match`: the soundness lemmas (docs/lean-model-v0.md §9, 2c-4a)
 
 What `infer_sound`'s constructor, constructor-call and `match` cases (2c-4b) need, proved as
-standalone lemmas so that `Expr.Src`, `Expr.Surf`, `Ty.surf`, `Decl.Surf` and `infer_sound` stay
-as they are. This file sits below `InferSound.lean`; 2c-4b makes each case a call into it.
+standalone lemmas. This file sits below `InferSound.lean`, whose cases call into it.
 
 * `InferOkAt rules e`: `infer_sound`'s conclusion at `e`, without the `Src` and `Surf` premises.
-  `inferArms_sound` and `matchE_sound` take it for the
-  scrutinee and each branch body; 2c-4b discharges it from the widened induction.
+  `inferArms_sound` and `matchE_sound` take it for the scrutinee and each branch body;
+  `infer_sound` discharges it from its induction.
 * `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`: the empty table is well formed, a closed
   canonical type is fixed by every grounding, and the constructor case gives `HasType.ctor`.
 * `ctorArity_good` (`InferHelpers.lean`), `arityOk_full`: a constructor call's arity, and the full
-  `ArityOk` (`arityOk_of_good` of `InferSound.lean` is vacuous on a constructor).
+  `ArityOk`, constructor half included.
 * `checkPat_sound`, `checkPats_sound`: every `θ` that solves the state after a pattern gives
   `PatOk`/`PatsOk` at the grounded types, with the bindings grounded; the binder names are
   distinct. `Env.app_bindPat`: `bindPat` under `θ` is `bindParams` of the grounded bindings.
@@ -147,8 +146,7 @@ theorem infer_ctor_sound {rules : Rules} (htab : rules.tab.WF) (env : Env) (c : 
 /-! ### A constructor call's arity -/
 
 /-- The two arity checks give the judgment's `ArityOk`, constructor half included: the `fn` half
-is `arityOk_fn_half` (`InferHelpers.lean`). 2c-4b replaces `arityOk_of_good` (`InferSound.lean`),
-which leaves the constructor half vacuous, by this. -/
+is `arityOk_fn_half` (`InferHelpers.lean`). `InferSound.lean`'s `.app` case uses it. -/
 theorem arityOk_full (T : Table) (θ : Nat → Ty) {env : Env} {f : Expr} {n : Nat}
     (h : ArityGood env f n) (hc : CtorArityGood T f n) : ArityOk T (Env.app θ env) f n :=
   ⟨arityOk_fn_half θ h, hc⟩
