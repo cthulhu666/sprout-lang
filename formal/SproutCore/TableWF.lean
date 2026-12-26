@@ -6,8 +6,7 @@ import SproutCore.Covers
 # The table's invariants and their preservation (docs/lean-model-v0.md §9, 2c-3)
 
 What `infer_sound`'s constructor and `match` cases (2c-4a, 2c-4b) need from the checker's state and
-table, proved without widening `Expr.Src`, `Expr.Surf`, `Ty.surf` or `Decl.Surf` (2c-4b widened the
-`Surf` ones).
+table.
 
 * `Table.WF tab`: the table `checkTypes` builds is well formed. Every field of every constructor
   is a `Ty.Field`, a type with `gen`s below the type's parameter count and nothing else open:

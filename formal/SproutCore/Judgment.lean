@@ -88,8 +88,8 @@ about, to show the two agree.
   is typed as the rest of the arrow when it supplies fewer arguments (`Peel.rest`); a call to a
   named `fn` must supply exactly its declared arity (`ArityOk`).
 * **Local `let` is monomorphic.** `letIn` and a `do` `let` bind a `local`, whose type is used
-  as is (spec §5.6: "a local `let` is monomorphic"). The judgment covers the default rules
-  (`rules := {}`) only.
+  as is (spec §5.6: "a local `let` is monomorphic"). The judgment models `localLetMono = true`
+  only, the checker's default.
 * **Program level is existential** (spec §7 rule 16). A program is typed if *some* partition of
   its top-level `fn` and `let` declarations into groups, and *some* order of the groups, types
   each group with its members monomorphic, then generalises them. That is weaker than rule 16's

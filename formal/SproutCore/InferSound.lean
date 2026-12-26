@@ -23,8 +23,8 @@ The proof is by induction on the expression, mutual with the helpers `inferPlain
 call `infer_ctor_sound` and `matchE_sound` (`MatchSound.lean`).
 
 The side conditions beyond the well-formedness of the state and environment: `rules.tab.WF` (the
-table is the one `checkTypes` builds, `TableWF.lean`), `Expr.Surf` (lambda annotations are surface
-types, `InferHelpers.lean`), and `CState.NF`,
+table is well formed, as every table `checkTypes` builds is: `checkTypes_wf`, `TableWF.lean`),
+`Expr.Surf` (lambda annotations are surface types, `InferHelpers.lean`), and `CState.NF`,
 `Env.NF` (no `.named` in a bound type or a binding; `Ty.app` keeps a `.named`, which has no solved
 grounding, so a `.named` would leave the state with no solving `θ`). `infer` keeps them: `Ext`
 carries `CState.NF`, and each result type is `Ty.NF`.

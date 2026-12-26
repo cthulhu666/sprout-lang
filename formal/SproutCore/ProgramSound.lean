@@ -9,8 +9,9 @@ theorem checkProgram_sound : p.Surf → checkProgram {} p fuel = .ok () → p.Ty
 ```
 `p.Surf`: every written type of a `fn` signature or a top-level `let` annotation, and every lambda
 annotation, is a surface type (`Ty.surf`: no `.mv`, `.skolem`, `.gen`), and every term is a surface
-term (`Expr.Surf`). The parser builds nothing else. Type declarations, constructors and `match`
-are covered: the table is the program's own (`checkTypes_table`, `checkTypes_wf`).
+term (`Expr.Surf`). The parser builds nothing else. A type declaration's fields are not
+constrained. Type declarations, constructors and `match` are covered: the table is the program's
+own (`checkTypes_table`, `checkTypes_wf`, `checkTypes_fieldsOk`).
 
 `runPlan_sound` walks the plan's groups in order. After each group the environment holds only
 closed schemes, so `Env.app θ` of it does not depend on `θ` (`Env.app_closed`); the loop keeps one
@@ -293,7 +294,6 @@ theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
   obtain ⟨tab, htc, h⟩ := h
   have hwf := checkTypes_wf htc
   have htp := checkTypes_table p tab htc
-  obtain ⟨_, _, hfs, _⟩ := checkTypes_inv htc
   change (do
       let pl ← checkPlan p
       match ((runPlan { ({} : Rules) with tab := tab } pl).run fuel).run {} with
@@ -310,10 +310,6 @@ theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     have hrp := runPlan_sound (rules := { ({} : Rules) with tab := tab }) rfl hwf hinv hp
       fuel u s' hrun
     rw [← htp]
-    refine ⟨?_, hrp⟩
-    intro n ps cs hd c fs hc
-    obtain ⟨fs', hfs'⟩ := hfs (n, ps, cs) hd (c, fs) hc
-    rw [Program.ctorFields_of_fieldTys p ps fs fs' hfs']
-    rfl
+    exact ⟨checkTypes_fieldsOk htc, hrp⟩
 
 end SproutCore
