@@ -145,12 +145,13 @@ chainable call; any other tail is built and repacked, as in a named function.
   `h` it reaches meets §4.2, and the chain fits the depth limit and the budget. If any link fails,
   the call is declined at its root. A copy never holds a pass-through to an uncopied function,
   because it has no closure to pass.
-- **Depth.** At most `D` = 3 functions in a chain. `list_filter_map` is 2 deep and
-  `mutvec_sort_with` → `sort_blocks` → `sort_insertion` is 3. §10: 3 admits 98% of the sites
-  the other rules admit.
+- **Depth.** At most `D` = 3 functions in a chain. A chain's depth is counted on the strongly
+  connected components of the pass graph: a component weighs the functions in it, since copying
+  a cycle copies all of them. `list_filter_map` is 2 deep; `mutvec_sort_with` is 5 and declines.
+  §10: 3 admits 98.8% of the sites the other rules admit.
 - **Budget.** The node count of everything copied (`spec_keys.Callee.nodes` counts a body). It is
-  capped per chain at `B_g` = 200 nodes, which no chain in §10 exceeds, and per program at
-  `B_p`. Copying every admitted call grows the compiler by 15% of its nodes (§10), against the
+  capped per chain at `B_g` = 200 nodes, which no admitted chain in §10 exceeds, and per program
+  at `B_p`. Copying every admitted call grows the compiler by 15% of its nodes (§10), against the
   2% binary growth §6 accepts, so `B_p` binds. S2 sets it from the binary growth measured in
   bytes, since nodes are a proxy whose ratio to bytes is unmeasured. Calls are admitted in a
   fixed order: sites in a self-tail-recursive function first, then by chain size, smallest
@@ -215,8 +216,7 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
   - the `docs/gates.md` entry.
 
   It measures the compiler binary's growth in bytes with the pass on and no program cap, and
-  sets `B_p` (§4.4) from it. It lowers `fn_admit.max_depth` from 4, which the census measured
-  past, to `D` = 3.
+  sets `B_p` (§4.4) from it.
 - **S3 captures, default off.** Tests:
   - captures of each rooting kind;
   - a capture named like a parameter of `g`, and like a pattern variable of `g`;
@@ -262,38 +262,40 @@ module. The budget is what keeps growth bounded here; §10 shows it binds.
 
 ## 10. Census (S1)
 
-`--phase fn-keys` at `add4e4825` over 585 files: `examples/`, `bench/`, `tests/stdlib/` and
-`stdlib/compiler/compile_driver.sprout`. Each run counts the whole program, prelude included, so
-the rows are deduplicated by holder, position and argument. A site counts when any run reaches
-it from `main`: 4,042 of 4,191 function-typed arguments.
+`--phase fn-keys` over 591 files: `examples/`, `bench/`, `tests/stdlib/` and
+`stdlib/compiler/compile_driver.sprout`, at the commit that adds this section. Each run counts the
+whole program, prelude included, so the rows are deduplicated by holder, position and argument.
+A site counts when any run reaches it from `main`: 4,316 of 4,463 function-typed arguments.
+Sites in instance methods and top-level `let` values count, and so do `() -> T` arguments.
 
 | Argument | Callee | Verdict | Arguments |
 |---|---|---|---:|
-| lambda | top-level | ok | 1,375 |
-| named | top-level | ok | 639 |
-| lambda | top-level | escapes | 706 |
-| named | top-level | escapes | 529 |
-| parameter | top-level, other | — | 418 |
-| other | any | — | 90 |
-| any | class method | — | 147 |
-| lambda, named | other callee | — | 64 |
-| lambda | top-level | capture | 50 |
-| lambda, named | top-level | depth (> 4) | 16 |
-| lambda | top-level | evidence | 5 |
-| lambda | top-level | effects | 3 |
+| lambda | top-level | ok | 1,491 |
+| named | top-level | ok | 670 |
+| lambda | top-level | escapes | 731 |
+| named | top-level | escapes | 549 |
+| parameter | top-level, other | — | 451 |
+| other | any | — | 98 |
+| any | class method | — | 158 |
+| lambda, named | other callee | — | 68 |
+| lambda | top-level | capture | 53 |
+| lambda, named | top-level | depth (> 3) | 27 |
+| lambda | top-level | evidence | 15 |
+| lambda, named | top-level | effects | 5 |
 
-- **Depth** of the 2,045 ok-or-too-deep chains: 1 for 406, 2 for 1,571, 3 for 31, 4 for 6,
-  5 or more for 16. `D` = 3 admits 2,008.
-- **Chain size**, copied nodes plus the lambda: 67 at most 10, 555 at 11–25, 1,183 at 26–50,
-  147 at 51–100, 62 at 101–200, none above. `B_g` = 200.
-- **Reach.** `list_map` (486), `list_fold` (428), `list_filter` (116), `list_filter_map` (82),
-  `list_flat_map` (80) and `range_fold` (78) take most ok sites. 82 ok sites are in a
+- **Depth** of the 2,188 ok-or-too-deep chains: 1 for 413, 2 for 1,720, 3 for 28, 4 for 5,
+  5 or more for 22. `D` = 3 admits 2,161.
+- **Chain size**, copied nodes plus the lambda: 68 at most 10, 591 at 11–25, 1,296 at 26–50,
+  161 at 51–100, 67 at 101–200, and 5 above 200, all `mutvec_sort_with` chains of depth 5, which
+  `D` declines. `B_g` = 200.
+- **Reach.** `list_map` (522), `list_fold` (465), `list_filter` (119), `list_filter_map` (99),
+  `range_fold` (86) and `list_flat_map` (85) take most ok sites. 86 ok sites are in a
   self-tail-recursive function, both of `bench/fn_args/`'s among them.
 - **Escapes** come from the generic surface after dictionary copies: `find_map`, `any`, `find`,
-  `all`, `fold` and `count` at `List`, `map` and `and_then` at `Maybe` capture their function
+  `fold`, `all` and `count` at `List`, `map` and `and_then` at `Maybe` capture their function
   parameter in an inner lambda (§8). `task_spawn`, `task_fork` and `unsafe_with_ptr` store theirs,
   correctly.
-- **Growth.** On the compiler, the 1,877 keys copy 25,124 nodes against 167,586 live ones (15%).
-  The lifted lambdas' 4,225 nodes move rather than grow. Most keys are a wrapper and its helper,
-  `list_map` + `list_map_go` (325) and `list_fold` + `list_fold_go` (281), at about 23 nodes a
-  pair.
+- **Growth.** On the compiler, the 2,042 keys copy 27,226 nodes against 185,174 live ones (15%),
+  both counted on the specialised program before lowering. The lifted lambdas' 4,558 nodes move
+  rather than grow. Most keys are a wrapper and its helper, `list_map` + `list_map_go` and
+  `list_fold` + `list_fold_go`, at about 23 nodes a pair.

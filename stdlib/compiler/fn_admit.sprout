@@ -1,6 +1,7 @@
 module stdlib.compiler.fn_admit
 import stdlib.compiler.ast as ast
 import stdlib.compiler.linear_check as linear_check
+import stdlib.compiler.lowering as lowering
 import stdlib.compiler.source as source
 import stdlib.compiler.spec_keys as spec_keys
 import stdlib.compiler.typed_ast as typed_ast
@@ -168,9 +169,10 @@ export type PassCall (..) = (to_fn: String, args: List (Int, Int))
 
 export type Facts (..) = (uses: List Use, pass_calls: List PassCall)
 
-# `ok` holds `fn#position` for every parameter that is only called or passed on.
+# `ok` holds `fn#position` for every parameter that is only called or passed on, and `depths`
+# the chain depth of every `fn#position` (see "Chains").
 export type Table (..) = (fns: Dict String FnInfo, methods: Dict String Bool, facts: Dict String Facts,
-                          ok: Set String, lin: linear_check.LinEnv)
+                          ok: Set String, depths: Dict String Int, lin: linear_check.LinEnv)
 
 fn fn_info(d: typed_ast.TypedDecl) -> Maybe FnInfo =
   match d with
@@ -183,11 +185,15 @@ fn fn_info(d: typed_ast.TypedDecl) -> Maybe FnInfo =
 
 fn pos_key(name: String, i: Int) -> String = name ++ "#" ++ int_to_string(i)
 
+# The key of a parameter, for the callers that memoise per (function, position).
+export fn chain_key(g: String, i: Int) -> String = pos_key(g, i)
+
 export fn build(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Table =
   let infos = list_filter_map(fn_info, decls)
       fns = list_fold(\ (d, f) -> dict_set(f.name, f, d), dict_empty(), infos)
       facts = list_fold(\ (d, f) -> dict_set(f.name, fn_facts(fns, f), d), dict_empty(), infos)
   in Table(fns = fns, methods = spec_keys.method_table(decls), facts = facts, ok = ok_set(facts),
+           depths = chain_depths(facts),
            lin = linear_check.make_lin_env(env, linear_check.build_lin_tables(env)))
 
 # ---------------------------------------------------------------------------
@@ -209,8 +215,18 @@ fn uses_from(i: Int, n: Int, acc: UAcc) -> List Use =
   if i >= n then Nil else Cons(use_of(i, acc), uses_from(i + 1, n, acc))
 
 fn use_of(i: Int, acc: UAcc) -> Use =
-  Use(calls = list_filter_map(call_count(i, _), acc.called), passes = list_filter_map(pass_of(i, _), acc.passed),
-      escapes = list_member(i, acc.escaped))
+  Use(calls = list_dedup(list_filter_map(call_count(i, _), acc.called)),
+      passes = distinct_passes(list_filter_map(pass_of(i, _), acc.passed)), escapes = list_member(i, acc.escaped))
+
+# One edge per (function, position), however many calls pass the parameter there.
+fn distinct_passes(ps: List Pass) -> List Pass =
+  let (_, kept) = list_fold(keep_pass, (set_empty(), Nil), ps)
+  in list_reverse(kept)
+
+fn keep_pass(state: (Set String, List Pass), p: Pass) -> (Set String, List Pass) =
+  let (seen, kept) = state
+      key = pos_key(p.to_fn, p.to_pos)
+  in if set_member(key, seen) then state else (set_insert(key, seen), Cons(p, kept))
 
 fn call_count(i: Int, c: (Int, Int)) -> Maybe Int =
   let (p, n) = c
@@ -354,20 +370,20 @@ fn unknown_use() -> Use = Use(calls = Nil, passes = Nil, escapes = true)
 # ---------------------------------------------------------------------------
 
 # Everything `g`'s parameter `i` reaches by being passed on: its (function, position) nodes,
-# the functions among them, the argument counts it is called with along the way, and the
-# length in functions of the longest acyclic path.
+# the functions among them, the argument counts it is called with along the way, and its depth.
+# The depth is the number of functions a copy of the chain holds: the longest path in the
+# graph of passes with each cycle contracted to one node that weighs the distinct functions
+# in it, since a copy of one function of a cycle copies all of them. A self loop weighs 1.
 export type Chain (..) = (reached: List (String, Int), fn_names: List String, arities: List Int, length: Int)
 
-# The longest path counted. A longer chain reports this number; the rule limit is below it.
-let depth_cap: Int = 8
-
-# The most functions a copied chain may hold.
-export let max_depth: Int = 4
+# D: the most functions a copied chain may hold (docs/closure-specialisation-v0.md §4.4). The
+# `depth=` column of the census shows the full depth.
+export let max_depth: Int = 3
 
 export fn chain(t: Table, g: String, i: Int) -> Chain =
   let reached = reach(t, Cons((g, i), Nil), set_insert(pos_key(g, i), set_empty()), Cons((g, i), Nil))
   in Chain(reached = reached, fn_names = distinct_names(reached), arities = list_flat_map(node_calls(t, _), reached),
-           length = depth_from(t, (g, i), Nil))
+           length = dict_get_or(pos_key(g, i), 1, t.depths))
 
 fn node_calls(t: Table, node: (String, Int)) -> List Int =
   let (h, j) = node
@@ -399,15 +415,72 @@ fn visit_pass(state: (List (String, Int), Set String, List (String, Int)), p: Pa
     if set_member(key, seen) then state
     else (Cons((p.to_fn, p.to_pos), work), set_insert(key, seen), Cons((p.to_fn, p.to_pos), acc))
 
-fn depth_from(t: Table, node: (String, Int), path: List String) -> Int =
-  let (h, j) = node
-      onpath = Cons(h, path)
-  in
-    if list_length(onpath) >= depth_cap then 1
-    else 1 + list_fold(\ (best, p) -> deeper(t, onpath, best, p), 0, use_at(t, h, j).passes)
+# The depth of every parameter, once per program: Tarjan's strongly connected components over
+# the graph of passes. A component is finished after every component it reaches, so its depth
+# is its weight plus the deepest of those, read from the table as it fills.
+type Node = (owner: String, succ: List String)
 
-fn deeper(t: Table, onpath: List String, best: Int, p: Pass) -> Int =
-  if list_member(p.to_fn, onpath) then best else max(best, depth_from(t, (p.to_fn, p.to_pos), onpath))
+type Tj = (counter: Int, num: Dict String Int, low: Dict String Int, stack: List String, pending: Set String,
+           depths: Dict String Int)
+
+fn chain_depths(facts: Dict String Facts) -> Dict String Int =
+  let graph = list_fold(\ (acc, entry) -> add_nodes(entry, acc), dict_empty(), vec_to_list(dict_entries(facts)))
+      start = Tj(counter = 0, num = dict_empty(), low = dict_empty(), stack = Nil, pending = set_empty(),
+                 depths = dict_empty())
+      done = list_fold(\ (s, k) -> if dict_member(k, s.num) then s else tj_visit(graph, k, s), start,
+                       vec_to_list(dict_keys(graph)))
+  in done.depths
+
+fn add_nodes(entry: (String, Facts), graph: Dict String Node) -> Dict String Node =
+  let (g, f) = entry
+  in add_uses(g, 0, f.uses, graph)
+
+fn add_uses(g: String, i: Int, uses: List Use, graph: Dict String Node) -> Dict String Node =
+  match uses with
+  | Nil -> graph
+  | Cons u rest ->
+      add_uses(g, i + 1, rest,
+               dict_set(pos_key(g, i), Node(owner = g, succ = list_map(\p -> pos_key(p.to_fn, p.to_pos), u.passes)), graph))
+
+# A target that is no parameter of a known function is a leaf of weight 1.
+fn node_of(graph: Dict String Node, key: String) -> Node =
+  match dict_get(key, graph) with
+  | Just n -> n
+  | Nothing -> Node(owner = key, succ = Nil)
+
+fn tj_visit(graph: Dict String Node, v: String, s: Tj) -> Tj =
+  let entered = s with (counter = s.counter + 1, num = dict_set(v, s.counter, s.num),
+                        low = dict_set(v, s.counter, s.low), stack = Cons(v, s.stack),
+                        pending = set_insert(v, s.pending))
+      after = list_fold(\ (st, w) -> tj_edge(graph, v, w, st), entered, node_of(graph, v).succ)
+  in if dict_get_or(v, 0, after.low) == dict_get_or(v, 0, after.num) then tj_finish(graph, v, after) else after
+
+fn tj_edge(graph: Dict String Node, v: String, w: String, s: Tj) -> Tj =
+  if !dict_member(w, s.num) then
+    let after = tj_visit(graph, w, s)
+    in after with (low = dict_set(v, min(dict_get_or(v, 0, after.low), dict_get_or(w, 0, after.low)), after.low))
+  else if set_member(w, s.pending) then
+    s with (low = dict_set(v, min(dict_get_or(v, 0, s.low), dict_get_or(w, 0, s.num)), s.low))
+  else s
+
+# `v` roots a component: pop it off the stack and give each member the component's depth.
+fn tj_finish(graph: Dict String Node, v: String, s: Tj) -> Tj =
+  let (members, rest) = pop_to(v, s.stack, Nil)
+      inside = set_from_list(members)
+      weight = list_length(list_dedup(list_map(\m -> node_of(graph, m).owner, members)))
+      below = list_fold(\ (best, m) -> deepest_out(graph, inside, s.depths, best, m), 0, members)
+      d = weight + below
+  in s with (stack = rest, pending = list_fold(\ (o, m) -> set_remove(m, o), s.pending, members),
+             depths = list_fold(\ (acc, m) -> dict_set(m, d, acc), s.depths, members))
+
+fn pop_to(v: String, stack: List String, acc: List String) -> (List String, List String) =
+  match stack with
+  | Nil -> (acc, Nil)
+  | Cons x rest -> if x == v then (Cons(x, acc), rest) else pop_to(v, rest, Cons(x, acc))
+
+fn deepest_out(graph: Dict String Node, inside: Set String, depths: Dict String Int, best: Int, m: String) -> Int =
+  list_fold(\ (b, w) -> if set_member(w, inside) then b else max(b, dict_get_or(w, 1, depths)), best,
+            node_of(graph, m).succ)
 
 # ---------------------------------------------------------------------------
 # Verdicts
@@ -532,17 +605,28 @@ type SAcc = (found: List Site, lams: Int)
 export fn sites(t: Table, decls: List typed_ast.TypedDecl) -> List Site =
   list_reverse(list_fold(\ (acc, d) -> decl_sites(t, d, acc), Nil, decls))
 
+# Function bodies, instance method bodies (held by the name the method has after lowering) and
+# top-level `let` values.
 fn decl_sites(t: Table, d: typed_ast.TypedDecl, acc: List Site) -> List Site =
   match d with
-  | typed_ast.TFnDecl name params _ _ _ body ->
-      let hot = tail_self(name, body)
-          r = walk(body, bind_fn_params(params, scope_empty()), \ (e, s, a) -> site_visit(t, name, hot, e, s, a),
-                   SAcc(found = acc, lams = 0))
-      in r.found
+  | typed_ast.TFnDecl name params _ _ _ body -> body_sites(t, name, params, body, acc)
+  | typed_ast.TLetDecl name value -> body_sites(t, name, Nil, value, acc)
+  | typed_ast.TInstanceDecl c _ methods -> list_fold(\ (a, m) -> method_sites(t, c, m, a), acc, methods)
   | typed_ast.TExternFnDecl _ _ _ _ -> acc
-  | typed_ast.TLetDecl _ _ -> acc
-  | typed_ast.TInstanceDecl _ _ _ -> acc
   | typed_ast.TPassThrough _ -> acc
+
+fn method_sites(t: Table, c: ast.TypeConstraint, m: typed_ast.TypedInstanceMethod, acc: List Site) -> List Site =
+  match m with
+  | typed_ast.TypedInstanceMethod name params _ _ _ body ->
+      body_sites(t, lowering.instance_fn_name(c, name), params, body, acc)
+
+# An instance method is never hot: its self-call is a dispatch, not a call of its lowered name.
+fn body_sites(t: Table, holder: String, params: List ast.Param, body: typed_ast.TypedExpr, acc: List Site)
+    -> List Site =
+  let hot = tail_self(holder, body)
+      r = walk(body, bind_fn_params(params, scope_empty()), \ (e, s, a) -> site_visit(t, holder, hot, e, s, a),
+               SAcc(found = acc, lams = 0))
+  in r.found
 
 fn site_visit(t: Table, holder: String, hot: Bool, e: typed_ast.TypedExpr, s: Scope, acc: SAcc) -> (SAcc, Bool) =
   match e with
@@ -586,7 +670,7 @@ fn is_function_type(t: types.Type) -> Bool =
   | types.TVar _ -> false
   | types.TConst _ -> false
   | types.TApp _ _ -> false
-  | types.TThunk _ _ -> false
+  | types.TThunk _ _ -> true
   | types.TTuple _ -> false
 
 fn classify_arg(t: Table, holder: String, s: Scope, j: Int, a: typed_ast.TypedExpr, lam: Int) -> Arg =

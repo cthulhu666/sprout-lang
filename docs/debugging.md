@@ -211,32 +211,38 @@ dictionary copy (`f$spec_Int`) carries concrete evidence. It rewrites nothing. T
 
 ```
 compile_driver_bin_stage1 --phase fn-keys stdlib prog.spr
-fn-census sites=5 lambda=2 named=1 param=1 other=1 callee_method=0 callee_closure=0 ok=2 arity=0 escapes=1 evidence=0 capture=0 effects=0 depth=0 keys=3 closed_nodes=13 program_nodes=43 hot_ok=0
-  $entry.main 23:18 keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
-  dead_site 20:37 apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=0
+fn-census sites=7 lambda=4 named=1 param=1 other=1 callee_method=0 callee_closure=0 ok=4 arity=0 escapes=1 evidence=0 capture=0 effects=0 depth=0 keys=6 closed_nodes=31 program_nodes=53 hot_ok=0
+  $entry.main 30:18 keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  __tc_Sz_Bool_size 17:35 apply1 arg0=lambda callee=top ok depth=1 nodes=4 hot=0 live=0
   key apply1[0=helper_live$lam0] chain=apply1 nodes=3
 ```
 
 **Liveness.** A function is live when it survives `dce.elim_unreachable` on the lowered program,
 which is what is emitted, so a function reached only through an instance method stays live. With
 no `main` everything is live. The summary counts live sites only, and `program_nodes` is the
-lowered live program; each line keeps its site, marked `live=0|1`, so a script can still see
-the dead ones.
+nodes of the live declarations, specialised and not lowered, as `closed_nodes` counts them; each
+line keeps its site, marked `live=0|1`, so a script can still see the dead ones.
 
-A **site** is a call with a function-typed argument. Each such argument is a line: `lambda`,
-`named` (a top-level function not shadowed locally), `param` (a parameter of an enclosing
-function or lambda) or `other`. The callee is `top` (a top-level function), `method` or
-`closure` (anything else: a local, an extern, a constructor).
+A **site** is a call with a function-typed argument, a `() -> T` one included (arity 0), in a
+function body, a top-level `let` value or an instance method body. An instance method's holder is
+the name it has after lowering (`__tc_<Class>_<Type>_<method>`), which is what liveness reads. Each
+such argument is a line: `lambda`, `named` (a top-level function not shadowed locally), `param` (a
+parameter of an enclosing function or lambda) or `other`. The callee is `top` (a top-level
+function), `method` or `closure` (anything else: a local, an extern, a constructor); an instance
+method is never a callee.
 
 - **Verdict.** A lambda or named argument to a `top` callee gets the first rule of §4.2 that
   fails: `arity` (the parameter is called with another argument count), `escapes` (used other
   than called or passed on; passed on to a function whose parameter escapes counts), `evidence`
   (the lambda body forwards a dictionary), `capture` (a `local`, `once` or `borrowing` parameter,
-  a binder over one, or a linear value), `effects` (an open row), `depth` (a chain longer than 4
-  functions), else `ok`. Everything else is `n/a`.
-- **`depth` and `nodes`** are printed for `ok` and `depth` lines: the longest acyclic chain of
-  functions the parameter is passed through, and the nodes of the chain's functions plus the
-  lambda's body.
+  a binder over one, or a linear value), `effects` (an open row), `depth` (a chain longer than 3
+  functions, `fn_admit.max_depth`), else `ok`. Everything else is `n/a`.
+- **`depth` and `nodes`** are printed for `ok` and `depth` lines. The depth is the number of
+  functions a copy of the chain holds: the longest path through the functions the parameter is
+  passed to, with each cycle of passes counted once at the number of distinct functions in it,
+  since a copy of one of them copies all (`ping` and `pong` are 2, a self loop is 1). It is
+  computed once per program over the strongly connected components, so a dense cycle costs no
+  more than a chain. `nodes` is the chain's functions plus the lambda's body.
 - **`key` lines** are the distinct copies the `ok` arguments make, one per function and
   `position=function` pair, `chain=` the functions their copies call and `nodes=` the key's own
   function. `keys` and `closed_nodes` count them, with each lifted lambda once.
@@ -248,7 +254,8 @@ the position names no file. A fixture it cannot build: a `borrowing` capture, wh
 rejects before the census. Calibrated by `just fn-census-smoke` against `tests/fn_census/args.spr`;
 the prelude holds sites of its own, so the summary counts are masked there and only the fixture's
 lines are kept. `tests/fn_census/pinned.spr` has a `no_prelude` header, so its summary and its
-liveness are pinned unmasked.
+liveness are pinned unmasked, and `tests/fn_census/scc.spr` is nine functions that pass a
+function to each other, pinned at depth 9 and run in a blink.
 
 ## What did a program allocate? (`SPROUT_DEBUG_ALLOC=1`, `SPROUT_DEBUG_GC=1`)
 

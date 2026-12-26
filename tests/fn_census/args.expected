@@ -22,7 +22,7 @@ fn-census sites=N lambda=N named=N param=N other=N callee_method=N callee_closur
   $entry.s_escape_tuple 40:48 $entry.keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
   $entry.s_evidence 42:55 $entry.apply_p arg0=lambda callee=top evidence depth=- nodes=- hot=0 live=1
   $entry.s_evidence$spec_Int 42:55 $entry.apply_p arg0=lambda callee=top ok depth=1 nodes=8 hot=0 live=1
-  $entry.s_hot 75:80 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=1 live=1
+  $entry.s_hot 89:80 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=1 live=1
   $entry.s_method 49:34 fmap arg0=lambda callee=method n/a depth=- nodes=- hot=0 live=1
   $entry.s_mutual 52:28 $entry.ping arg0=lambda callee=top ok depth=2 nodes=27 hot=0 live=1
   $entry.s_ok_chain 38:31 $entry.wrap2 arg0=lambda callee=top ok depth=2 nodes=10 hot=0 live=1
@@ -35,14 +35,20 @@ fn-census sites=N lambda=N named=N param=N other=N callee_method=N callee_closur
   $entry.s_param 47:42 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
   $entry.s_pass_in_lambda 72:46 $entry.pass_in_lambda arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
   $entry.s_shadow 51:55 $entry.apply1 arg0=other callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_thunk 76:35 $entry.apply0 arg0=lambda callee=top ok depth=1 nodes=5 hot=0 live=1
   $entry.s_two_known 54:31 $entry.both arg0=lambda callee=top ok depth=1 nodes=8 hot=0 live=1
   $entry.s_two_known 54:31 $entry.both arg1=named callee=top ok depth=1 nodes=5 hot=0 live=1
+  $entry.table 80:24 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=1
   $entry.wrap2 25:48 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  __tc_$entry.Sz_Int_size 86:34 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=1
+  key $entry.apply0[0=$entry.s_thunk$lam0] chain=$entry.apply0 nodes=2
   key $entry.apply1[0=$entry.inc] chain=$entry.apply1 nodes=3
   key $entry.apply1[0=$entry.pass_in_lambda$lam0] chain=$entry.apply1 nodes=3
   key $entry.apply1[0=$entry.s_hot$lam0] chain=$entry.apply1 nodes=3
   key $entry.apply1[0=$entry.s_ok_chain$lam0] chain=$entry.apply1 nodes=3
   key $entry.apply1[0=$entry.s_ok_lambda$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=$entry.table$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=__tc_$entry.Sz_Int_size$lam0] chain=$entry.apply1 nodes=3
   key $entry.apply_p[0=$entry.s_evidence$spec_Int$lam0] chain=$entry.apply_p nodes=3
   key $entry.both[0=$entry.s_one_known$lam0] chain=$entry.both nodes=5
   key $entry.both[0=$entry.s_two_known$lam0,1=$entry.inc] chain=$entry.both nodes=5

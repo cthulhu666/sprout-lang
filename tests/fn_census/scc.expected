@@ -1,0 +1,3 @@
+=== tests/fn_census/scc.spr ===
+fn-census sites=217 lambda=1 named=0 param=216 other=0 callee_method=0 callee_closure=0 ok=0 arity=0 escapes=0 evidence=0 capture=0 effects=0 depth=1 keys=0 closed_nodes=0 program_nodes=1573 hot_ok=0
+  $entry.main 19:28 m0 arg0=lambda callee=top depth depth=9 nodes=1569 hot=0 live=1

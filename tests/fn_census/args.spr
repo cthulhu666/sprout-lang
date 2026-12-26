@@ -71,5 +71,19 @@ fn s_any() -> Bool = any2(\n -> n > 1, [1, 2])
 fn s_call_in_let() -> Int = call_in_let(\n -> n + 1, 3)
 fn s_pass_in_lambda() -> Int = pass_in_lambda(\n -> n + 1, 3)
 
+# A `() -> T` argument is a function argument of arity 0, called as `f()`.
+fn apply0(f: () -> Int) -> Int = f()
+fn s_thunk(k: Int) -> Int = apply0(\ () -> k + 1)
+
+# A top-level `let` and an instance method hold sites too. The instance's holder is the name
+# the method has after lowering.
+let table: Int = apply1(\n -> n + 1, 0)
+
+class Sz a
+  fn size(x: a) -> Int
+
+instance Sz Int
+  fn size(x: Int) -> Int = apply1(\k -> k + x, 1)
+
 # A self-tail-recursive holder: the site is hot.
 fn s_hot(n: Int, acc: Int) -> Int = if n == 0 then acc else s_hot(n - 1, apply1(\x -> x + n, acc))
