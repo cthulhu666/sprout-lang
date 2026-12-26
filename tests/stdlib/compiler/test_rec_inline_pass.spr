@@ -493,6 +493,36 @@ let sra_src =
   "  do\n" ++
   "    let o = Pair3(a = n, i = Pair(x = n, y = 1))\n" ++
   "    o.a + o.i.x + o.i.y\n" ++
+  # chains of record lets, walked in one pass (docs/record-sra-v0.md §10.7)
+  "fn ch_let(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = a.x, y = a.y + 1) in\n" ++
+  "  let c = mk_pair(b.x + b.y) in\n" ++
+  "  let d = Pair(x = c.y, y = a.x) in\n" ++
+  "  a.x + b.y + c.x + d.y\n" ++
+  "fn ch_do(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    a1 <- tick(a.x)\n" ++
+  "    let b = Pair(x = a1, y = a.y)\n" ++
+  "    let c = mk_pair(b.x)\n" ++
+  "    tick(a.x + b.y + c.y)\n" ++
+  "fn ch_shadow(n: Int) -> Int =\n" ++
+  "  let p = Pair(x = n, y = 1) in\n" ++
+  "  let a = p.x in\n" ++
+  "  let p = Pair(x = a, y = a + 1) in\n" ++
+  "  a + p.x + p.y\n" ++
+  "fn ch_bare_middle(n: Int) -> Holder =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = a.x, y = 2) in\n" ++
+  "  let c = Pair(x = b.x, y = a.y) in\n" ++
+  "  let d = keep(b) in\n" ++
+  "  let e = Pair(x = c.x, y = c.y) in\n" ++
+  "  keep(e)\n" ++
+  "fn ch_callee_name(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let third = Pair(x = a.x, y = a.y) in\n" ++
+  "  a.x + third.y\n" ++
   # struct sinks
   "fn sk_let(n: Int) -> Int =\n" ++
   "  let v = V2(x = n, y = 1)\n" ++
@@ -781,6 +811,14 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "the whole record captured by a lambda is a bare use: built", records_in(prog, e("dl_whole_capture")), 1)
           assert_eq(state, "the whole record at a parameter that is not field-only: built", records_in(prog, e("dl_whole_arg")), 1)
           assert_eq(state, "a nested record field splits again in a do-step let", records_in(prog, e("dl_nested")), 0)
+          assert_eq(state, "before the pass: ch_let binds three record literals", binds_in(prog0, e("ch_let")), 3)
+          assert_eq(state, "a chain of record lets, read by field: all split", records_in(prog, e("ch_let")), 0)
+          assert_eq(state, "and the builder in the chain inlines", calls_in(prog, e("ch_let"), e("mk_pair")), 0)
+          assert_eq(state, "a do chain of record lets with a bind between: all split", records_in(prog, e("ch_do")), 0)
+          assert_eq(state, "and its builder inlines", calls_in(prog, e("ch_do"), e("mk_pair")), 0)
+          assert_eq(state, "a chain that rebinds a name: both lets split", records_in(prog, e("ch_shadow")), 0)
+          assert_eq(state, "a bare use in the middle of a chain stays built, the others split", records_in(prog, e("ch_bare_middle")), 2)
+          assert_eq(state, "a chain binder named like a callee is walked one let at a time: still splits", records_in(prog, e("ch_callee_name")), 0)
           assert_eq(state, "before the pass: sk_let builds its V2", built_in(prog0, ext, e("sk_let")), 1)
           assert_eq(state, "a let-bound record at a struct position is not built", built_in(prog, ext, e("sk_let")), 0)
           assert_eq(state, "the call gets the fields as a literal", arg_kinds(prog, e("sk_let"), "probe", 0), ["lit"])
