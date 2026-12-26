@@ -1,9 +1,8 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **parked, unapproved.** The §8 tuple-slot diagnostic is built on its own, in the
-k = 1 form of §4 (spec §5.3): it changes no syntax and keeps options A and B open, since
-both need the §4 test. Spec §5.3 says a lambda parameter is a name; option A would change
-that rule.
+Status: **proposed, decision pending** (§13). The §8 tuple-slot diagnostic is built on its
+own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda parameter is a name;
+option A would change that rule.
 
 §1 describes the language before that diagnostic, which now rejects the `list_map` case
 at the lambda when the callee is a named function.
@@ -81,19 +80,22 @@ also compiled locally.
 | Elm (compiler source) | `\a b -> e` | `\(a, b) -> e` | Yes. **Yes**: "UNSAFE PATTERN" error | None |
 | F# (spec, §Function Expressions) | `fun a b -> e` | `fun (a, b) -> e` | Yes. No: warning, then `MatchFailureException` | None described |
 | Scala 3 (syntax; parameter-untupling spec) | `(a, b) => e` | `{ case (a, b) => e }` | Plain params: names only | A literal n-parameter lambda is adapted when the expected type is `TupleN[…] => R` |
-| Swift (TSPL grammar; SE-0110) | `{ (a, b) in }` | Not expressible | Names only | An n-parameter closure is accepted for a `((T, U)) -> V` parameter, in argument position only |
+| Swift (TSPL grammar; SE-0110) | `{ (a, b) in }` | Not expressible | Names only | Any multi-parameter function argument (closures included) is accepted for a `((T, U)) -> V` parameter, in argument position only |
+| Kotlin (docs, "Destructuring declarations") | `{ a, b -> e }` | `{ [a, b] -> e }` | Yes, delimited; "it still counts as a single parameter" | None |
+| Python 2 (PEP 3113) | `lambda a, b: e` | `lambda (a, b): e` | Removed in Python 3: introspection, poor errors, 0.18% usage | None |
 
 The table splits two ways:
-- **Haskell, OCaml, Elm, F#, Rust:** these languages separate parameters with spaces or
-  `|…|`, so a parenthesized pair can only be a pattern. Of these, only Rust and Elm reject,
-  at compile time, a pattern that can fail.
-- **Scala and Swift:** like Sprout, they write parameters as a parenthesized list, so
-  `(a, b)` was already taken. Neither added patterns to parameters. Both added a narrow,
-  type-directed exception for the pair case:
+- **Haskell, OCaml, Elm, F#:** these languages separate parameters with spaces, so a
+  parenthesized pair can only be a pattern. Only Elm rejects a pattern that can fail.
+- **Rust and Kotlin:** like Sprout, they write a comma-separated parameter list, and each
+  slot may hold a delimited pattern (`|(a, b), c|`, `{ [a, b], c -> }`). Rust requires it
+  to be irrefutable, "just like a `let` binding". This is option A's shape.
+- **Scala and Swift:** they also use a parenthesized list. Neither added patterns to
+  parameters. Both added a type-directed exception for the pair case:
   - Swift removed implicit tuple splatting in SE-0110. Its Core Team then called that "the
     SE-0110 usability regression" and restored the conversion for function arguments only.
-  - Scala 3 untuples only a literal lambda, and only against a fully known
-    `TupleN => R` type.
+  - Scala 3 untuples against a "fully defined" `TupleN[…] => R` expected type, and the
+    rule "composes with eta-expansion", so it adapts named functions too.
 
 ## 4. The tuple-slot condition
 
@@ -129,8 +131,8 @@ list_fold(\(acc, (_, n)) -> acc + n, 0, pairs)  # a name, then a pair
 list_map(\(Shape x f) -> f(x), shapes)          # a constructor with fields
 ```
 
-The slot's grammar. A mode keyword (`borrowing`, `once`, `local`) is read first, as today;
-what follows it must be a binder (§6). Then:
+The slot's grammar (superseded by §13). A mode follows the colon (`c: borrowing T`), as
+today. Then:
 - A bare identifier followed by `,`, `)` or `:` is a **binder**, as today, in any case.
   `\(Ok) -> Ok + 1` keeps shadowing `Ok` (§5.3; `tests/stdlib/test_ctor_shadowed_by_param.spr`).
 - Anything else is a pattern: one that starts with `(`, or a constructor applied to fields.
@@ -139,8 +141,8 @@ what follows it must be a binder (§6). Then:
 
 Pro:
 - It is explicit, and means the same in every position, `let`-bound too.
-- It covers records, `wrap` types and existentials, which are half the census, as well as
-  tuples.
+- It covers `wrap` types, one-constructor ADTs and existentials, which are half the
+  census, as well as tuples. Records have no pattern (spec §3), so not records.
 
 Con: doubled parentheses for the common one-pair case.
 
@@ -195,8 +197,8 @@ Pro: no grammar change. Con: the workaround stays, at every use.
 - A pattern parameter has the type its slot gives it, unified with the annotation if one
   is written. `\((a, b): (Int, Int)) -> …` annotates the whole pattern.
 - The pattern must not be able to fail to match. That is decided by the same judgement
-  `match` exhaustiveness uses (§5.5), as for generator patterns (§5.10). Tuple, `wrap`,
-  record and constructor-with-fields patterns of a one-constructor type are accepted,
+  `match` exhaustiveness uses (§5.5), as for generator patterns (§5.10). Tuple, `wrap`
+  and constructor-with-fields patterns of a one-constructor type are accepted,
   nested too. `Just x` is not.
 - Each name is bound at most once across all of a lambda's parameters.
 - The match cannot fail and runs no user code, so when it runs is not observable, and
@@ -256,3 +258,65 @@ own.
   landing A.
 - `docs/idiomatic-sprout.md` §"Rules that surprise newcomers": replace the workaround
   with the new form.
+
+## 13. Decision record (2026-12-26)
+
+**New evidence.** The largest downstream game has about 211 single-parameter tuple workaround
+lambdas, about 22 fold steps that destructure their second parameter, about 5 `let`-bound ones
+and 4–6 refutable one-arm sites. AoC 2026 has 8, 3 of them `let`-bound. Defects found in the
+built diagnostic, each reproduced:
+- `list_map(add(_, _), pairs)` suggests `let ($ph_0, $ph_1) = p`: a synthesized name leaks.
+- `list_map(\ (a, b) -> a + b, [1, 2, 3])` and `list_map(add, [1, 2, 3])` compile, then abort.
+- `let go = \ps -> list_map(\ (a, b) -> a + b, ps)` reports only `Int vs (Int, Int)` at
+  the call to `go`: the slot was unresolved when the lambda was checked.
+
+**Stage 0, shared by every option (its own PR).**
+- Hole lambdas: say "this partial application has n holes"; print no `let` line.
+- Widen the k = 1 rejection to `n >= 2`, whether or not the slot has resolved; the tuple hint
+  only when it is a known n-tuple. **Not for constructor callees**: a constructor stores its
+  argument, and `Box(\ (x, y) -> x + y)` then `f(1, 2)` runs correctly today. The non-tuple
+  message names both ways out: `\x -> \y -> …`, or bind the lambda with `let` first.
+- The same check for a bare function name of declared arity ≥ 2 in a k = 1 slot.
+- A unifier hint for an n-arrow function against a one-arrow function over an n-tuple, only
+  when the parameters unify pairwise with the elements; and the tuple arm at
+  `typecheck_let_rhs` / `typecheck_fn_body`, where the expected type is written.
+- Fixtures: alias as the slot's result; one per name-taking message.
+
+**A'' — recommended.** Option A, defined as a desugar:
+- Slot grammar: `pattern [: [borrowing|consuming] Type]`, parsed by `parse_pattern`. A
+  variable or `_` stays an `ast.Param` (`once` only there; `local` is rejected on every
+  lambda parameter today). Any other pattern becomes a parameter `$lp_i` plus
+  `let pat = $lp_i in body`, so irrefutability, linearity, borrowing and effects come from
+  `let`, and the tree equals today's workaround.
+- `ast.lambda_slots` decodes the written slots and body for infer (a `LambdaParam` match
+  source for the refutable-pattern message; the cross-slot duplicate check), lint
+  (`multi-line-lambda-arg` judges the decoded body) and the stage 0 hint. `linear_check` gets
+  a `LamPattern` origin. Messages say "this lambda's pattern parameter"; there is no pattern
+  printer.
+- Gates: no `$` in any expected diagnostic; a paired fixture whose IR matches the workaround
+  modulo binder names.
+- Open sub-decision: whether a bare capitalized identifier in a lambda slot becomes a
+  constructor pattern, as in every other pattern position (one test changes,
+  `test_ctor_shadowed_by_param.spr`), or stays a binder.
+- Canonical spelling is the formatter's: `\ ((a, b)) -> …`.
+
+**Rejected.**
+- **B (untupling).** The same text has different arities by context, and whether it is
+  accepted depends on inference order. It covers tuples only, not fold steps or ADTs.
+- **A+B.** B's flaws, plus two spellings for one job.
+- **C (stage 0 only), D (plus `fst`/`snd`).** They break nothing but leave about 180 sites
+  with the workaround. `fst`/`snd` stays a separate entry.
+- **`tupled`/`uncurry`.** An unmeasured call per element, and pairs only.
+- **Lambda-match (unary or n-ary).** It duplicates `\x -> match x with` and gains about 5
+  characters on tuples. Its only unique coverage is 4–6 refutable sites; revisit on evidence.
+- **G (redefine `\(a, b)`).** About 2,200 edits, and lambda parameters would stop mirroring
+  `fn f(a, b)` and calls.
+
+**Consequences of A''.**
+- The first guess `\ (a, b)` is still wrong; after stage 0 it is a compile error at the lambda
+  in argument position, and a hinted mismatch elsewhere.
+- One pair means doubled parentheses.
+- `fn` parameters stay name-only until a follow-up gives them the same slot grammar.
+- A third synthesized prefix; two earlier ones leaked, hence the gates.
+- Arity-carrying function types (BACKLOG "Package C-a") remain the full fix for the abort;
+  stage 0 covers the k = 1 half.
