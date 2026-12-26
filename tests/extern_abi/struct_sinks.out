@@ -1,0 +1,30 @@
+eval let.a
+eval let.b
+ok let..in
+eval named.a
+eval named.b
+between
+ok do step
+eval k
+ok two positions
+ok field and pass
+ok under a lambda
+eval m.a
+eval m.b
+ok builder
+eval p.a
+eval k2
+eval q.a
+ok builders around an effect
+eval t.a
+ok wrapper
+eval w.a
+eval w.b
+ok wrapper, bound
+eval i.c
+eval o.a
+ok nested
+ok allocating fields
+eval kept.a
+eval kept.b
+ok kept

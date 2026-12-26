@@ -305,8 +305,7 @@ Legend:
   source: a callee that ends in an update stays a call, and `let r = q with (..)` allocates; a
   literal rewrite needs the type of each unchanged field, which a typed AST read off the
   declaration gets wrong for an alias. A tuple built in branches then destructured allocates too
-  (the split covers records only). A `do`-block `let` (`TDoLetStep`) bound to a record literal
-  does not split; no measured consumer. `walk` leaves a `THandle` subtree untouched, so code
+  (the split covers records only). `walk` leaves a `THandle` subtree untouched, so code
   under a `handle` is skipped: walk the operand, and each branch with its parameters in
   `Ctx.locals`. When they land, re-measure the callees left dead by
   inlining (`docs/record-sra-v0.md` §3, §9).
@@ -782,12 +781,6 @@ Legend:
   program, never runs `c_layout.check_decls`, so `extern type T = (s: String)` passes there.
   Only `tests/stdlib/compiler/test_compiler.spr` calls it today. Either bundle in
   `compile_source` or retire the unbundled path. `docs/c-structs-v0.md` §9.
-
-- [ ] `P2` **A struct extern argument that is not a literal is still built.** The flat shim takes
-  only a record literal written in the call. `let sv = R(..) in f(sv)` (`rec_inline` splits a
-  record let only when it is read through fields) and a builder call `f(mkv(n))` build the record,
-  then the record shim reads it back: 7.78 against 0.92 ns per call when built per iteration
-  (`bench/struct_call`). Do after #926. `docs/c-structs-v0.md` §4.5, §6.1.
 
 - [ ] `P3` **No `U64` boundary type.** A `uint64_t` crosses as `Int` with the same bits, so a
   value at or above 2^63 reads negative. A `U64` needs unsigned compare, print and conversion
