@@ -5,9 +5,10 @@ import SproutCore.LetSound
 
 `inferFnGroup_sound`: a successful `inferFnGroup` under rules with a well-formed table, from a
 well-formed, named-free state and a closed environment, types the group by `GroupTy.fnG`, for
-every grounding fresh above a `B` the caller picks after the run. One `FnWit` per member, in the reverse of the member order (the checker
-conses `groupEnv` and `out`): `σ` is the member's skolem map, `τ` the grounded member type, `s` the
-scheme (the complete signature's, or what `generalize` built).
+every grounding fresh above a `B` the caller picks after the run. One `FnWit` per member, in the
+reverse of the member order (the checker conses `groupEnv` and `out`): `σ` is the member's skolem
+map, `τ` the grounded member type, `s` the scheme (the complete signature's, or what `generalize`
+built).
 
 * Pure facts: a written type read through a map (`Ty.elab`) commutes with instantiation and keeps
   skolem-freeness; `ParamsTy` is functional and commutes with instantiation for written parameters.
@@ -701,7 +702,8 @@ theorem MemInv.mono {tab : Table} {s s' : CState} {b : BuiltT} {sks : List (Stri
     par := fun θ hθ => h.par θ (hθ.back e) }
 
 /-- The state of the first loop after `pre`. -/
-def GInv1 (tab : Table) (s : CState) (pre : List FnInfo) (st : Env × List BuiltT) (s1 : CState) : Prop :=
+def GInv1 (tab : Table) (s : CState) (pre : List FnInfo) (st : Env × List BuiltT) (s1 : CState) :
+    Prop :=
   Ext s s1 ∧ s1.WF ∧ st.2.map BuiltT.f = pre ∧
     (∃ sksL : List (List (String × Ty)), All2 (MemInv tab s1) st.2 sksL ∧
       (sksL.flatMap (fun l => l.map Prod.snd)).Nodup ∧
@@ -927,7 +929,8 @@ theorem member_wit {tab : Table} {s : CState} {θ : Nat → Ty} {B : Nat} {E : E
     · show Ty.app θ b.t = _
       rw [mem.t_eq, Ty.app_mkArr]
 
-theorem fnWitnesses {tab : Table} {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Solves θ s) :
+theorem fnWitnesses {tab : Table} {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env}
+    (hθ : Solves θ s) :
     ∀ (bs : List BuiltT) (sksL : List (List (String × Ty))) (outS : List (Nat × Ty × Option Ty)),
     All2 (MemInv tab s) bs sksL → All2 (OutRel s) bs outS →
     (sksL.flatMap fun l => l.map Prod.snd).Nodup → (∀ b ∈ bs, BodyOK tab θ E b) →

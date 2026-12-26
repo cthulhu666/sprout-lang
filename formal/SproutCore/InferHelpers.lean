@@ -5,9 +5,10 @@ import SproutCore.FlowSound
 
 * `Env.app θ env`: the judgment's context for a checker environment under a grounding.
 * `Ty.surf`, `Expr.Surf`: the annotations of a source term are surface types: no `.mv`, `.skolem`
-  or `.gen`. `Expr.Src` (`CheckWF.lean`) only says no `.mv` and no `.gen`. The judgment's `Ty.elab`
-  reads none of the three, so a lambda annotation holding a `.skolem` is accepted by the checker
-  and has no derivation. The parser never builds one.
+  or `.gen`. The judgment's `Ty.elab` reads none of the three, so a lambda annotation holding a
+  `.skolem` is accepted by the checker and has no derivation. The parser never builds one.
+  `Expr.Src` (`CheckWF.lean`, `infer_wp`'s premise) is neither weaker nor stronger: it allows a
+  `.skolem` annotation and excludes constructors and `match`.
 * `elabTy_elab`: the checker's `elabTy` returns what the judgment's `Ty.elab` reads.
 * `lamParam_sound`, `arityCheck_sound`, `bindLocal_leaf`: the small checker functions.
 -/

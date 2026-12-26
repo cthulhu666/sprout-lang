@@ -102,13 +102,7 @@ local macro_rules
                simp only [Bind.NF] at hb; assumption))
 
 /-- `infer_sound` at the subterm `e`, with the environment left open. -/
-abbrev InferSoundAt (rules : Rules) (e : Expr) : Prop :=
-  ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
-    (he : Env.WF s.sz env) (hen : Env.NF env) (hsb : e.Surf)
-    (h : ∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF →
-      (∀ θ, Solves θ s' → HasType rules.tab (Env.app θ env) e (Ty.app θ t) ε) →
-        Q (t, ε) s'),
-    Wp (infer rules env e) Q s
+abbrev InferSoundAt (rules : Rules) (e : Expr) : Prop := e.Surf → InferOkAt rules e
 
 mutual
 theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rules.tab.WF) :
@@ -177,7 +171,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
   | .lam x ann body, env, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hann, hbody⟩ := hsurf
     have inferB : InferSoundAt rules body :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
     unfold infer
     refine Wp.bind (lamParam_sound hs hnf (fun t ht => by cases ht) (fun t ht => by cases ht) hann ?_)
     intro pt s1 e1 w1 wpt _ hpt
@@ -197,7 +191,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
   | .app f args, env, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hsf, hsargs⟩ := hsurf
     have inferF : InferSoundAt rules f :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab f _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab f _ _ _ hs hnf he hen hsb h
     have plainK : ∀ {slots : List Ty} {eff : Eff} {Q : Eff → CState → Prop} {s : CState}
         (hs : s.WF) (hnf : s.NF) (he : Env.WF s.sz env) (hen : Env.NF env)
         (hsargs : Expr.SurfList args)
@@ -241,9 +235,9 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
   | .letIn x rhs body, env, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hs1, hsb1⟩ := hsurf
     have inferR : InferSoundAt rules rhs :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab rhs _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab rhs _ _ _ hs hnf he hen hsb h
     have inferB : InferSoundAt rules body :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
     unfold infer
     repeat' (first | sleaf inferR | sleaf inferB | sleaf bindLocal_leaf | sound_step)
     rename_i t1 ε1 _ hε s1 e1 w1 wt1 ht1 t ε s2 e2 w2 wt _ ht
@@ -255,11 +249,11 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
   | .ite c t e, env, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hsc, hst, hse⟩ := hsurf
     have inferC : InferSoundAt rules c :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab c _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab c _ _ _ hs hnf he hen hsb h
     have inferT : InferSoundAt rules t :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab t _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab t _ _ _ hs hnf he hen hsb h
     have inferE : InferSoundAt rules e :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsb h
     unfold infer
     repeat' (first | sleaf inferC | sleaf inferT | sleaf inferE | sound_step)
     rename_i tc ec s1 e1 w1 wtc _ htc s2 e2 w2 hbool tt et s3 e3 w3 wtt _ htt te ee s4 e4 w4
@@ -294,7 +288,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
     exact HasType.tup _ es _ eff (hts θ hθ)
   | .notE e, env, Q, s, hs, hnf, he, hen, hsurf, h => by
     have inferE : InferSoundAt rules e :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsb h
     unfold infer
     repeat' (first | sleaf inferE | sound_step)
     rename_i t ε s1 e1 w1 wt _ ht s2 e2 w2 hb
@@ -314,7 +308,7 @@ theorem infer_sound (rules : Rules) (hr : rules.localLetMono = true) (htab : rul
         Wp (inferSteps rules env steps) Q s :=
       fun hs hnf he hen hsst h => inferSteps_sound rules hr htab env steps _ _ hs hnf he hen hsst h
     have inferF : InferSoundAt rules final :=
-      fun hs hnf he hen hsb h => infer_sound rules hr htab final _ _ _ hs hnf he hen hsb h
+      fun hsb => fun hs hnf he hen h => infer_sound rules hr htab final _ _ _ hs hnf he hen hsb h
     unfold infer
     repeat' (first | sleaf stepsK | sleaf inferF | sound_step)
     rename_i env' eff s1 e1 w1 we _ hst t ε s2 e2 w2 wt _ ht
@@ -343,9 +337,10 @@ theorem inferPlainArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (h
   | a :: as, s0 :: ss, eff, Q, s, hs, hnf, he, hen, hsurf, hsl, hsln, h => by
     obtain ⟨hsa, hsas⟩ := hsurf
     have inferA : InferSoundAt rules a :=
-      fun hs hnf he hen hsf h => infer_sound rules hr htab a _ _ _ hs hnf he hen hsf h
+      fun hsf => fun hs hnf he hen h => infer_sound rules hr htab a _ _ _ hs hnf he hen hsf h
     have plainK : ∀ {eff : Eff} {Q : Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
-        (he : Env.WF s.sz env) (hen : Env.NF env) (hsas : Expr.SurfList as) (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
+        (he : Env.WF s.sz env) (hen : Env.NF env) (hsas : Expr.SurfList as)
+        (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF →
           (∀ θ, Solves θ s' → as.length = ss.length →
             ∃ os εp, PlainRel rules.tab (Env.app θ env) as (ss.map (Ty.app θ)) os εp ∧
@@ -402,7 +397,8 @@ theorem inferLamArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (hta
   | a :: as, s0 :: ss, eff, Q, s, hs, hnf, he, hen, hsurf, hsl, hsln, h => by
     obtain ⟨hsa, hsas⟩ := hsurf
     have lamK : ∀ {eff : Eff} {Q : Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
-        (he : Env.WF s.sz env) (hen : Env.NF env) (hsas : Expr.SurfList as) (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
+        (he : Env.WF s.sz env) (hen : Env.NF env) (hsas : Expr.SurfList as)
+        (hsl : ∀ t ∈ ss, Ty.WF s.sz 0 t) (hsln : ∀ t ∈ ss, t.NF)
         (h : ∀ eff' s', Ext s s' → s'.WF → eff' = eff →
           (∀ θ, Solves θ s' → as.length = ss.length →
             ∃ os, LamRel rules.tab (Env.app θ env) as (ss.map (Ty.app θ)) os) → Q eff' s'),
@@ -417,7 +413,7 @@ theorem inferLamArgs_sound (rules : Rules) (hr : rules.localLetMono = true) (hta
     | lam x ann body =>
       obtain ⟨hann, hbody⟩ := hsa
       have inferK : InferSoundAt rules body :=
-        fun hs hnf he hen hsb h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
+        fun hsb => fun hs hnf he hen h => infer_sound rules hr htab body _ _ _ hs hnf he hen hsb h
       simp only [inferLamArgs]
       refine Wp.bind (lamParam_sound hs hnf
         (fun t ht => by have h1 := Option.some.inj ht; subst h1; exact hs0)
@@ -469,7 +465,7 @@ theorem inferTuple_sound (rules : Rules) (hr : rules.localLetMono = true) (htab 
   | e :: es, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hse, hses⟩ := hsurf
     have inferE : InferSoundAt rules e :=
-      fun hs hnf he hen hsf h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsf h
+      fun hsf => fun hs hnf he hen h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsf h
     have tupleK : ∀ {Q : List Ty × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
         (he : Env.WF s.sz env) (hen : Env.NF env) (hses : Expr.SurfList es)
         (h : ∀ ts eff s', Ext s s' → s'.WF → (∀ t ∈ ts, Ty.WF s'.sz 0 t) → (∀ t ∈ ts, t.NF) →
@@ -502,7 +498,7 @@ theorem inferSteps_sound (rules : Rules) (hr : rules.localLetMono = true) (htab 
   | .letS x rhs :: rest, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hs1, hsrest⟩ := hsurf
     have inferR : InferSoundAt rules rhs :=
-      fun hs hnf he hen hsf h => infer_sound rules hr htab rhs _ _ _ hs hnf he hen hsf h
+      fun hsf => fun hs hnf he hen h => infer_sound rules hr htab rhs _ _ _ hs hnf he hen hsf h
     have stepsK : ∀ {env : Env} {Q : Env × Eff → CState → Prop} {s : CState} (hs : s.WF)
         (hnf : s.NF) (he : Env.WF s.sz env) (hen : Env.NF env) (hsrest : Step.SurfList rest)
         (h : ∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →
@@ -522,7 +518,7 @@ theorem inferSteps_sound (rules : Rules) (hr : rules.localLetMono = true) (htab 
   | .exprS e :: rest, Q, s, hs, hnf, he, hen, hsurf, h => by
     obtain ⟨hse, hsrest⟩ := hsurf
     have inferE : InferSoundAt rules e :=
-      fun hs hnf he hen hsf h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsf h
+      fun hsf => fun hs hnf he hen h => infer_sound rules hr htab e _ _ _ hs hnf he hen hsf h
     have stepsK : ∀ {Q : Env × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
         (he : Env.WF s.sz env) (hen : Env.NF env) (hsrest : Step.SurfList rest)
         (h : ∀ env' eff s', Ext s s' → s'.WF → Env.WF s'.sz env' → Env.NF env' →

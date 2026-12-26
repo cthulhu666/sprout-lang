@@ -2012,10 +2012,11 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   checker change. `formal/SproutCore/CheckFuel.lean` proves `checkProgram_fuel_mono`: a run that
   does not end in `CErr.fuel` at budget `n` gives the same result at every `m ≥ n`, so a
   verdict never depends on the budget once the run fits in it. `formal/SproutCore/CheckWF.lean`
-  defines the invariants the soundness proof runs under (`CState.WF`: bindings in range and
-  acyclic; `Env.WF`; `Expr.Src`) and proves that every state-touching function keeps them, which
-  makes the checker's remaining `!` accessors (`instTy`, `bindMeta`'s `set!`) in-range; the plan
-  code reads its arrays with total accessors, and `zonk`'s arrows are proved canonical there.
+  defines the state invariants (`CState.WF`: bindings in range and acyclic; `Env.WF`; and
+  `Expr.Src`, the ADT-free premise of `infer_wp`, which T2 does not use) and proves that every
+  state-touching function keeps them, which makes the checker's remaining `!` accessors (`instTy`,
+  `bindMeta`'s `set!`) in-range; the plan code reads its arrays with total accessors, and `zonk`'s
+  arrows are proved canonical there.
   `formal/SproutCore/InferSound.lean` proves `infer_sound_run`, T2 for expressions: every grounding
   that solves the final state turns a run of `infer` into a `HasType` derivation; its corollary
   `infer_sound_exists` adds `exists_solves` (`SolvesExists.lean`), so an accepted expression has
