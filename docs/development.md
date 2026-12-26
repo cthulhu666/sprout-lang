@@ -269,8 +269,8 @@ an error. A program with no struct extern gets the same IR with or without eithe
 front-end phases ignore both. `sprout` and `just test-file` pass the target of
 `clang -print-target-triple`.
 `--phase` accepts `bind-census`, `bundle`, `check`, `cse-census`, `cse-keys`,
-`dump-qualify`, `effects`, `ir-typed`, `lower`, `recheck`, `scan-info`, `spec-census`
-and `spec-keys`;
+`dump-qualify`, `effects`, `fn-census`, `fn-keys`, `ir-typed`, `lower`, `recheck`,
+`scan-info`, `spec-census` and `spec-keys`;
 [debugging.md](./debugging.md) explains what each is for. An unknown phase exits 1
 before any file is read.
 `just build-debug` passes `--emit-ir --debug` and then links with `clang -g -O0`. The `--debug` flag itself is currently a **no-op** — both `--emit-ir` arms dispatch identically, and the DWARF comes from `clang -g`; see [debugging.md §Debugging compiled programs](./debugging.md#debugging-compiled-programs-dwarf--lldb).

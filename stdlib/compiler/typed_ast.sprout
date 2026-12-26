@@ -624,6 +624,9 @@ export fn node_count(prog: TypedProgram) -> Int =
 fn count_decls(decls: List TypedDecl) -> Int =
   list_fold(\ (acc, d) -> acc + decl_node_count(d), 0, decls)
 
+# One expression's share of `node_count`.
+export fn expr_node_count(e: TypedExpr) -> Int = count_expr(e)
+
 # One declaration's share of `node_count`.
 export fn decl_node_count(d: TypedDecl) -> Int =
   match d with

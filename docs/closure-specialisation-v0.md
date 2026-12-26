@@ -1,6 +1,6 @@
 # Specialising functions at a known function argument — v0
 
-Status: **approved 2026-12-19; no stage landed.** Extends `docs/specialisation-v0.md`, which copies a function per
+Status: **approved 2026-12-19; S0 and S1 landed.** Extends `docs/specialisation-v0.md`, which copies a function per
 known dictionary and leaves function arguments to its own design (its §2, "Function values").
 
 ## 1. Problem
@@ -145,13 +145,17 @@ chainable call; any other tail is built and repacked, as in a named function.
   `h` it reaches meets §4.2, and the chain fits the depth limit and the budget. If any link fails,
   the call is declined at its root. A copy never holds a pass-through to an uncopied function,
   because it has no closure to pass.
-- **Depth.** At most `D` links. Proposal: 3. `list_filter_map` is 2 deep and `mutvec_sort_with` →
-  `sort_blocks` → `sort_insertion` is 3. S1's census measures the chains.
+- **Depth.** At most `D` = 3 functions in a chain. `list_filter_map` is 2 deep and
+  `mutvec_sort_with` → `sort_blocks` → `sort_insertion` is 3. §10: 3 admits 98% of the sites
+  the other rules admit.
 - **Budget.** The node count of everything copied (`spec_keys.Callee.nodes` counts a body). It is
-  capped per callee at `B_g` and per program at `B_p`, a share of the program's nodes. Calls are
-  admitted in a fixed order, the program's declarations in bundle order and the calls in each in
-  source order, so the copies are deterministic. Over budget, a call is declined and counted.
-  S1 sets `B_g` and `B_p`.
+  capped per chain at `B_g` = 200 nodes, which no chain in §10 exceeds, and per program at
+  `B_p`. Copying every admitted call grows the compiler by 15% of its nodes (§10), against the
+  2% binary growth §6 accepts, so `B_p` binds. S2 sets it from the binary growth measured in
+  bytes, since nodes are a proxy whose ratio to bytes is unmeasured. Calls are admitted in a
+  fixed order: sites in a self-tail-recursive function first, then by chain size, smallest
+  first, ties by bundle order and source order. The copies are deterministic, and a cap keeps
+  the loops. Over budget, a call is declined and counted.
 - **Switch.** A new `opt_config` pass, `fnspec`, off by default in S2 and S3, on from S4;
   `SPROUT_OPT_OFF=fnspec` turns it off. S2 re-adds the default-off set and `SPROUT_OPT_ON`,
   which specialisation-v0 M1 had and M2 removed, with M1's guard that `just refresh-seed`
@@ -194,13 +198,8 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
 
   Record numbers on master. The collections-surface re-measure (BACKLOG,
   `bench/generic_vs_concrete/`) is a different bench and stays open.
-- **S1 census.** Add the function-value census `docs/specialisation-v0.md` §7 describes and
-  `spec_census` lacks, over the compiler, the stdlib and the examples:
-  - call sites by kind of argument (lambda, named function, parameter, other);
-  - how many meet §4.2, and which rule declines each of the rest;
-  - chain depths, and copied nodes per callee.
-
-  It sets `D`, `B_g` and `B_p` from data.
+- ~~**S1 census.**~~ Landed: `--phase fn-census` and `--phase fn-keys`, with the §4.2 rules in
+  `fn_admit`, which S2 calls. Results and the `D` and `B_g` it set: §10.
 - **S2 named functions and captureless lambdas, default off.** Tests first:
   - an IR test that `list_filter_map(\n -> …, ns)` emits a copy calling `@…$lam0_worker` and no
     `Just` allocation;
@@ -214,6 +213,10 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
     `test-spec-corpus-rule` updated;
   - `spec-gate` fixtures check output on/off equality for `fnspec`;
   - the `docs/gates.md` entry.
+
+  It measures the compiler binary's growth in bytes with the pass on and no program cap, and
+  sets `B_p` (§4.4) from it. It lowers `fn_admit.max_depth` from 4, which the census measured
+  past, to `D` = 3.
 - **S3 captures, default off.** Tests:
   - captures of each rooting kind;
   - a capture named like a parameter of `g`, and like a pattern variable of `g`;
@@ -255,4 +258,42 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
 
 Automatic, as for dictionary copies (`docs/specialisation-v0.md` §9): the program is whole and the
 pass needs no syntax. Lean uses an attribute because its library is large and copies are made per
-module. The budget is what keeps growth bounded here; S1 shows whether it is enough.
+module. The budget is what keeps growth bounded here; §10 shows it binds.
+
+## 10. Census (S1)
+
+`--phase fn-keys` at `add4e4825` over 585 files: `examples/`, `bench/`, `tests/stdlib/` and
+`stdlib/compiler/compile_driver.sprout`. Each run counts the whole program, prelude included, so
+the rows are deduplicated by holder, position and argument. A site counts when any run reaches
+it from `main`: 4,042 of 4,191 function-typed arguments.
+
+| Argument | Callee | Verdict | Arguments |
+|---|---|---|---:|
+| lambda | top-level | ok | 1,375 |
+| named | top-level | ok | 639 |
+| lambda | top-level | escapes | 706 |
+| named | top-level | escapes | 529 |
+| parameter | top-level, other | — | 418 |
+| other | any | — | 90 |
+| any | class method | — | 147 |
+| lambda, named | other callee | — | 64 |
+| lambda | top-level | capture | 50 |
+| lambda, named | top-level | depth (> 4) | 16 |
+| lambda | top-level | evidence | 5 |
+| lambda | top-level | effects | 3 |
+
+- **Depth** of the 2,045 ok-or-too-deep chains: 1 for 406, 2 for 1,571, 3 for 31, 4 for 6,
+  5 or more for 16. `D` = 3 admits 2,008.
+- **Chain size**, copied nodes plus the lambda: 67 at most 10, 555 at 11–25, 1,183 at 26–50,
+  147 at 51–100, 62 at 101–200, none above. `B_g` = 200.
+- **Reach.** `list_map` (486), `list_fold` (428), `list_filter` (116), `list_filter_map` (82),
+  `list_flat_map` (80) and `range_fold` (78) take most ok sites. 82 ok sites are in a
+  self-tail-recursive function, both of `bench/fn_args/`'s among them.
+- **Escapes** come from the generic surface after dictionary copies: `find_map`, `any`, `find`,
+  `all`, `fold` and `count` at `List`, `map` and `and_then` at `Maybe` capture their function
+  parameter in an inner lambda (§8). `task_spawn`, `task_fork` and `unsafe_with_ptr` store theirs,
+  correctly.
+- **Growth.** On the compiler, the 1,877 keys copy 25,124 nodes against 167,586 live ones (15%).
+  The lifted lambdas' 4,225 nodes move rather than grow. Most keys are a wrapper and its helper,
+  `list_map` + `list_map_go` (325) and `list_fold` + `list_fold_go` (281), at about 23 nodes a
+  pair.

@@ -1,0 +1,240 @@
+module stdlib.compiler.fn_census
+import stdlib.compiler.dce as dce
+import stdlib.compiler.fn_admit as fn_admit
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.specialise as specialise
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.string as string
+import stdlib.sort (sort_by)
+
+# What copying a function per function argument would reach (docs/closure-specialisation-v0.md
+# §4.2, §6 S1). Counts and rewrites nothing. The verdicts and keys are `fn_admit`'s, the ones
+# the pass will act on, so the counts are the pass's.
+#
+# A site is a call with at least one function-typed argument. Per such argument:
+#   lambda | named | param | other — what the argument is.
+#   callee_method | callee_closure — sites whose callee is a class method, or is no top-level
+#     function (a closure, an extern, a constructor); the rest are top-level callees.
+# Only a lambda or named argument to a top-level callee gets a verdict, the first rule of §4.2
+# that fails: arity, escapes, evidence, capture, effects, depth (a chain longer than
+# `fn_admit.max_depth`), else ok.
+#   keys         — distinct copies the ok arguments would make, with the copies they call.
+#   closed_nodes — what those copies add: each copied function once, and each lifted lambda once.
+#   program_nodes — the size they add to.
+#   hot_ok       — ok arguments at a site inside a self-tail-recursive function.
+
+export type Census (..) = (
+  sites: Int,
+  lambda: Int,
+  named: Int,
+  param: Int,
+  other: Int,
+  callee_method: Int,
+  callee_closure: Int,
+  ok: Int,
+  arity: Int,
+  escapes: Int,
+  evidence: Int,
+  capture: Int,
+  effects: Int,
+  depth: Int,
+  keys: Int,
+  closed_nodes: Int,
+  program_nodes: Int,
+  hot_ok: Int
+)
+
+# The census, a line per function-typed argument and a line per key, each sorted.
+export type Analysis (..) = (census: Census, rows: List String, keys: List String)
+
+# One function-typed argument of one site, with its verdict when it has one and its chain.
+type Row = (site: fn_admit.Site, arg: fn_admit.Arg, verdict: Maybe fn_admit.Verdict, chain: Maybe fn_admit.Chain,
+            live: Bool)
+
+# `prog` is the resolved program. It is specialised first, as the pass will see it (§4.1), so a
+# lambda in a dictionary copy carries concrete evidence. A function is live when it survives
+# dead-declaration elimination of the lowered program, which is what is emitted; with no entry
+# point everything is live. The counts cover live sites only, and `program_nodes` the live
+# program as lowered. The lines keep dead sites, marked `live=0`.
+export fn analyse(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Analysis =
+  match specialise.run(prog, env).program with
+  | typed_ast.TypedProgram decls -> analyse_decls(decls, env)
+
+fn analyse_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Analysis =
+  let t = fn_admit.build(decls, env)
+      kept = dce.elim_unreachable(lowering.lower_program(typed_ast.TypedProgram(decls), env))
+      live = live_names(kept)
+      sites = fn_admit.sites(t, decls)
+      live_sites = list_filter(\s -> set_member(s.holder, live), sites)
+      all_rows = list_flat_map(site_rows(t, live, _), sites)
+      rows = list_filter(\r -> r.live, all_rows)
+      by_site = list_map(site_rows(t, live, _), live_sites)
+      (keys, lams) = list_fold(\ (acc, sr) -> add_site_keys(t, sr, acc), (dict_empty(), dict_empty()), by_site)
+  in Analysis(
+       census = Census(
+         sites = list_length(live_sites),
+         lambda = count_kind(fn_admit.ArgLambda, rows),
+         named = count_kind(fn_admit.ArgNamed, rows),
+         param = count_kind(fn_admit.ArgParam, rows),
+         other = count_kind(fn_admit.ArgOther, rows),
+         callee_method = list_length(list_filter(\s -> is_method(s), live_sites)),
+         callee_closure = list_length(list_filter(\s -> is_closure(s), live_sites)),
+         ok = count_verdict(fn_admit.VOk, rows),
+         arity = count_verdict(fn_admit.VArity, rows),
+         escapes = count_verdict(fn_admit.VEscapes, rows),
+         evidence = count_verdict(fn_admit.VEvidence, rows),
+         capture = count_verdict(fn_admit.VCapture, rows),
+         effects = count_verdict(fn_admit.VEffects, rows),
+         depth = count_verdict(fn_admit.VDepth, rows),
+         keys = dict_size(keys),
+         closed_nodes = key_nodes(t, vec_to_list(dict_values(keys))) + list_fold(\ (n, m) -> n + m, 0, vec_to_list(dict_values(lams))),
+         program_nodes = typed_ast.node_count(kept),
+         hot_ok = list_length(list_filter(\r -> r.site.hot && is_verdict(fn_admit.VOk, r), rows))),
+       rows = list_map(row_line(t, _), sort_by(row_order, all_rows)),
+       keys = list_map(key_line(t, _), sort_by(\k -> k.text, vec_to_list(dict_values(keys)))))
+
+fn live_names(kept: typed_ast.TypedProgram) -> Set String =
+  match kept with
+  | typed_ast.TypedProgram decls -> set_from_list(list_filter_map(typed_ast.decl_name, decls))
+
+fn is_method(s: fn_admit.Site) -> Bool =
+  match s.callee_kind with
+  | fn_admit.CalleeMethod -> true
+  | fn_admit.CalleeTop -> false
+  | fn_admit.CalleeClosure -> false
+
+fn is_closure(s: fn_admit.Site) -> Bool =
+  match s.callee_kind with
+  | fn_admit.CalleeClosure -> true
+  | fn_admit.CalleeTop -> false
+  | fn_admit.CalleeMethod -> false
+
+fn is_top(s: fn_admit.Site) -> Bool =
+  match s.callee_kind with
+  | fn_admit.CalleeTop -> true
+  | fn_admit.CalleeMethod -> false
+  | fn_admit.CalleeClosure -> false
+
+fn same_kind(a: fn_admit.ArgKind, b: fn_admit.ArgKind) -> Bool =
+  match (a, b) with
+  | (fn_admit.ArgLambda, fn_admit.ArgLambda) -> true
+  | (fn_admit.ArgNamed, fn_admit.ArgNamed) -> true
+  | (fn_admit.ArgParam, fn_admit.ArgParam) -> true
+  | (fn_admit.ArgOther, fn_admit.ArgOther) -> true
+  | _ -> false
+
+fn same_verdict(a: fn_admit.Verdict, b: fn_admit.Verdict) -> Bool =
+  fn_admit.verdict_name(a) == fn_admit.verdict_name(b)
+
+fn count_kind(k: fn_admit.ArgKind, rows: List Row) -> Int = list_length(list_filter(\r -> same_kind(r.arg.kind, k), rows))
+
+fn is_verdict(v: fn_admit.Verdict, r: Row) -> Bool =
+  match r.verdict with
+  | Just w -> same_verdict(v, w)
+  | Nothing -> false
+
+fn count_verdict(v: fn_admit.Verdict, rows: List Row) -> Int = list_length(list_filter(\r -> is_verdict(v, r), rows))
+
+# ---------------------------------------------------------------------------
+# Rows
+# ---------------------------------------------------------------------------
+
+fn site_rows(t: fn_admit.Table, live: Set String, site: fn_admit.Site) -> List Row =
+  list_map(arg_row(t, set_member(site.holder, live), site, _), site.args)
+
+fn arg_row(t: fn_admit.Table, live: Bool, site: fn_admit.Site, arg: fn_admit.Arg) -> Row =
+  match arg.known with
+  | Just k ->
+      if is_top(site) then
+        let ch = fn_admit.chain(t, site.callee_name, arg.pos)
+        in Row(site = site, arg = arg, verdict = Just(fn_admit.verdict_with(t, site.callee_name, arg.pos, k, ch)),
+               chain = Just(ch), live = live)
+      else Row(site = site, arg = arg, verdict = Nothing, chain = Nothing, live = live)
+  | Nothing -> Row(site = site, arg = arg, verdict = Nothing, chain = Nothing, live = live)
+
+fn row_order(r: Row) -> (String, Int, Int, Int) = (r.site.holder, r.site.at.line, r.site.at.column, r.arg.pos)
+
+# ---------------------------------------------------------------------------
+# Keys
+# ---------------------------------------------------------------------------
+
+# The key of a site's ok arguments, with the copies it calls, and the lambdas it lifts.
+fn add_site_keys(t: fn_admit.Table, site_args: List Row,
+                 acc: (Dict String fn_admit.Key, Dict String Int)) -> (Dict String fn_admit.Key, Dict String Int) =
+  match list_filter(is_verdict(fn_admit.VOk, _), site_args) with
+  | Nil -> acc
+  | oks ->
+      let (keys, lams) = acc
+          root = fn_admit.make_key(first_callee(oks), list_map(\r -> (r.arg.pos, r.arg.label), oks))
+          keys2 = list_fold(\ (d, k) -> dict_set(k.text, k, d), keys, fn_admit.key_closure(t, root))
+          lams2 = list_fold(\ (d, r) -> add_lambda(r.arg, d), lams, oks)
+      in (keys2, lams2)
+
+fn first_callee(rows: List Row) -> String =
+  match rows with
+  | [r | _] -> r.site.callee_name
+  | [] -> ""
+
+fn add_lambda(a: fn_admit.Arg, lams: Dict String Int) -> Dict String Int =
+  match a.kind with
+  | fn_admit.ArgLambda -> dict_set(a.label, a.body_nodes, lams)
+  | fn_admit.ArgNamed -> lams
+  | fn_admit.ArgParam -> lams
+  | fn_admit.ArgOther -> lams
+
+# A key copies its function once.
+fn key_nodes(t: fn_admit.Table, keys: List fn_admit.Key) -> Int = list_fold(\ (n, k) -> n + fn_nodes(t, k.fn_name), 0, keys)
+
+fn fn_nodes(t: fn_admit.Table, name: String) -> Int =
+  match dict_get(name, t.fns) with
+  | Just f -> f.nodes
+  | Nothing -> 0
+
+# ---------------------------------------------------------------------------
+# Lines
+# ---------------------------------------------------------------------------
+
+fn kind_name(k: fn_admit.ArgKind) -> String =
+  match k with
+  | fn_admit.ArgLambda -> "lambda"
+  | fn_admit.ArgNamed -> "named"
+  | fn_admit.ArgParam -> "param"
+  | fn_admit.ArgOther -> "other"
+
+fn callee_kind_name(k: fn_admit.CalleeKind) -> String =
+  match k with
+  | fn_admit.CalleeTop -> "top"
+  | fn_admit.CalleeMethod -> "method"
+  | fn_admit.CalleeClosure -> "closure"
+
+# `<holder> <line>:<col> <callee> arg<i>=<kind> callee=<kind> <verdict> depth=<d> nodes=<n> hot=<0|1> live=<0|1>`.
+# A holder's names are unique across modules, a position is not, so a script that dedupes
+# the prelude's sites across runs keys on the holder and the position.
+fn row_line(t: fn_admit.Table, r: Row) -> String =
+  "  " ++ r.site.holder ++ " " ++ int_to_string(r.site.at.line) ++ ":" ++ int_to_string(r.site.at.column) ++ " "
+    ++ r.site.callee_name ++ " arg" ++ int_to_string(r.arg.pos) ++ "=" ++ kind_name(r.arg.kind) ++ " callee="
+    ++ callee_kind_name(r.site.callee_kind) ++ " " ++ verdict_text(r) ++ " " ++ shape_text(t, r) ++ " hot="
+    ++ (if r.site.hot then "1" else "0") ++ " live=" ++ (if r.live then "1" else "0")
+
+fn verdict_text(r: Row) -> String =
+  match r.verdict with
+  | Just v -> fn_admit.verdict_name(v)
+  | Nothing -> "n/a"
+
+# The chain's depth and the nodes a copy of it holds, for a site that is ok or only too deep.
+fn shape_text(t: fn_admit.Table, r: Row) -> String =
+  match (r.verdict, r.chain) with
+  | (Just v, Just ch) ->
+      if is_verdict(fn_admit.VOk, r) || is_verdict(fn_admit.VDepth, r) then
+        "depth=" ++ int_to_string(ch.length) ++ " nodes=" ++ int_to_string(chain_nodes(t, ch) + r.arg.body_nodes)
+      else "depth=- nodes=-"
+  | _ -> "depth=- nodes=-"
+
+fn chain_nodes(t: fn_admit.Table, ch: fn_admit.Chain) -> Int = list_fold(\ (n, f) -> n + fn_nodes(t, f), 0, ch.fn_names)
+
+# `key <g>[<pos>=<function>,..] chain=<function>><function>.. nodes=<n>`: the copies this key
+# calls, and the size of its own copy.
+fn key_line(t: fn_admit.Table, k: fn_admit.Key) -> String =
+  "  key " ++ k.text ++ " chain=" ++ string.join(">", list_map(\c -> c.fn_name, fn_admit.key_closure(t, k)))
+    ++ " nodes=" ++ int_to_string(fn_nodes(t, k.fn_name))

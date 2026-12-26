@@ -1,0 +1,11 @@
+=== tests/fn_census/pinned.spr ===
+fn-census sites=5 lambda=2 named=1 param=1 other=1 callee_method=0 callee_closure=0 ok=2 arity=0 escapes=1 evidence=0 capture=0 effects=0 depth=0 keys=3 closed_nodes=13 program_nodes=43 hot_ok=0
+  $entry.main 23:18 keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.main 24:18 via arg0=named callee=top ok depth=2 nodes=7 hot=0 live=1
+  $entry.main 25:12 apply1 arg0=other callee=top n/a depth=- nodes=- hot=0 live=1
+  dead_site 20:37 apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=0
+  helper_live 19:39 apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=1
+  via 16:46 apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  key apply1[0=helper_live$lam0] chain=apply1 nodes=3
+  key apply1[0=inc] chain=apply1 nodes=3
+  key via[0=inc] chain=via>apply1 nodes=4

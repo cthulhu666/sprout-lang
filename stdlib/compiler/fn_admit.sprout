@@ -1,0 +1,700 @@
+module stdlib.compiler.fn_admit
+import stdlib.compiler.ast as ast
+import stdlib.compiler.linear_check as linear_check
+import stdlib.compiler.source as source
+import stdlib.compiler.spec_keys as spec_keys
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.string as string
+import stdlib.sort (sort_by)
+
+# Which calls a copy per function argument may take (docs/closure-specialisation-v0.md §4.2,
+# §4.4), decided on the resolved program. `fn_census` counts the verdicts and the pass will
+# act on them, so the count and the pass cannot disagree. Rewrites nothing.
+#
+# A SITE is a call with a function-typed argument. Its callee `g` is admitted at position `i`
+# when `p_i` is only called, or passed on to a top-level function whose parameter meets the
+# same rule (`escapes`, a greatest fixed point: a cycle admits), at one argument count (`arity`),
+# and the argument is known: a lambda with no forwarded evidence, no restricted or linear
+# capture and a closed effect row, or a top-level function.
+
+# ---------------------------------------------------------------------------
+# Scopes
+# ---------------------------------------------------------------------------
+
+# A bound name. `idx` is the position of a function's own parameter, -1 for any other binder.
+# `restricted`: a `local`, `once` or `borrowing` parameter, or a binder over one. `bound_at`: the
+# number of lambdas (and handler bodies) around the binding.
+export type Local (..) = (param: Bool, idx: Int, restricted: Bool, bound_at: Int)
+
+# `nrestricted` counts the restricted bindings ever made in the scope: zero skips the scans.
+export type Scope (..) = (vars: Dict String Local, depth: Int, nrestricted: Int)
+
+export fn scope_empty() -> Scope = Scope(vars = dict_empty(), depth = 0, nrestricted = 0)
+
+fn mode_restricted(m: ast.ParamMode) -> Bool =
+  match m with
+  | ast.ModeDefault -> false
+  | ast.ModeConsuming -> false
+  | ast.ModeBorrowing -> true
+  | ast.ModeOnce -> true
+  | ast.ModeLocal -> true
+  | ast.ModeOnceLocal -> true
+
+fn bind_local(name: String, l: Local, s: Scope) -> Scope =
+  s with (vars = dict_set(name, l, s.vars), nrestricted = s.nrestricted + (if l.restricted then 1 else 0))
+
+fn bind_param_at(idx: Int, p: ast.Param, s: Scope) -> Scope =
+  bind_local(ast.param_name(p),
+             Local(param = true, idx = idx, restricted = mode_restricted(ast.param_mode_of(p)), bound_at = s.depth), s)
+
+# A function's own parameters, numbered from 0.
+export fn bind_fn_params(params: List ast.Param, s: Scope) -> Scope = bind_fn_params_from(0, params, s)
+
+fn bind_fn_params_from(i: Int, params: List ast.Param, s: Scope) -> Scope =
+  match params with
+  | Nil -> s
+  | Cons p rest -> bind_fn_params_from(i + 1, rest, bind_param_at(i, p, s))
+
+fn enter_lambda(params: List ast.Param, s: Scope) -> Scope =
+  list_fold(\ (acc, p) -> bind_param_at(-1, p, acc), s with (depth = s.depth + 1), params)
+
+fn bind_binders(names: List String, restricted: Bool, s: Scope) -> Scope =
+  list_fold(\ (acc, n) -> bind_local(n, Local(param = false, idx = -1, restricted = restricted, bound_at = acc.depth), acc),
+            s, names)
+
+# ---------------------------------------------------------------------------
+# The walk
+# ---------------------------------------------------------------------------
+
+# `visit` runs on every node before its children, with the names bound at that node; it
+# returns the accumulator and whether to go on into the children. A binder over a restricted
+# value is restricted.
+export fn walk(e: typed_ast.TypedExpr, s: Scope, visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool), acc: a) -> a =
+  let (acc1, down) = visit(e, s, acc)
+  in if down then walk_children(e, s, visit, acc1) else acc1
+
+fn walk_all(es: List typed_ast.TypedExpr, s: Scope, visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool), acc: a) -> a =
+  list_fold(\ (a, e) -> walk(e, s, visit, a), acc, es)
+
+# Every variant is listed, so a new binding form cannot fall through unbound.
+fn walk_children(e: typed_ast.TypedExpr, s: Scope, visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool), acc: a) -> a =
+  match e with
+  | typed_ast.TLambda params body _ _ -> walk(body, enter_lambda(params, s), visit, acc)
+  | typed_ast.TMatch scrut branches _ _ ->
+      let r = restricted_in(scrut, s)
+      in list_fold(\ (a, b) -> walk_branch(b, s, r, visit, a), walk(scrut, s, visit, acc), branches)
+  | typed_ast.TDo steps _ _ -> walk_steps(steps, s, visit, acc)
+  | typed_ast.THandle operand _ branches _ _ ->
+      list_fold(\ (a, b) -> walk_handle_branch(b, s, visit, a), walk(operand, s, visit, acc), branches)
+  | typed_ast.TVar _ _ _ -> acc
+  | typed_ast.TInt _ _ _ -> acc
+  | typed_ast.TFloat _ _ _ -> acc
+  | typed_ast.TBool _ _ _ -> acc
+  | typed_ast.TString _ _ _ -> acc
+  | typed_ast.TChar _ _ _ -> acc
+  | typed_ast.TUnit _ _ -> acc
+  | typed_ast.TDict _ _ _ _ -> acc
+  | typed_ast.TMethodRef _ _ _ _ _ -> acc
+  | typed_ast.TTuple _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TIf _ _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TCall _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TBinary _ _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TUnary _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TRange _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TRecord _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TGetField _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+  | typed_ast.TRecordUpdate _ _ _ _ -> walk_all(typed_ast.children(e), s, visit, acc)
+
+fn walk_branch(b: typed_ast.TypedMatchBranch, s: Scope, restricted: Bool,
+               visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool), acc: a) -> a =
+  match b with
+  | typed_ast.TypedMatchBranch pat body -> walk(body, bind_binders(ast.pattern_names(pat), restricted, s), visit, acc)
+
+# A handler body may run after the call returns, so it is one lambda deeper.
+fn walk_handle_branch(b: typed_ast.THandleBranch, s: Scope, visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool),
+                      acc: a) -> a =
+  walk(typed_ast.handle_branch_body(b),
+       bind_binders(typed_ast.handle_branch_param_names(b), false, s with (depth = s.depth + 1)), visit, acc)
+
+# A step binds for the steps below it, not for its own value.
+fn walk_steps(steps: List typed_ast.TypedDoStep, s: Scope, visit: typed_ast.TypedExpr -> Scope -> a -> (a, Bool),
+              acc: a) -> a =
+  match steps with
+  | Nil -> acc
+  | Cons st rest -> walk_steps(rest, step_scope(st, s), visit, walk(typed_ast.step_value(st), s, visit, acc))
+
+fn step_scope(st: typed_ast.TypedDoStep, s: Scope) -> Scope =
+  match st with
+  | typed_ast.TDoBindStep pat value _ -> bind_binders(ast.pattern_names(pat), restricted_in(value, s), s)
+  | typed_ast.TDoLetStep name value -> bind_binders([name], restricted_in(value, s), s)
+  | typed_ast.TDoExprStep _ -> s
+
+fn restricted_in(e: typed_ast.TypedExpr, s: Scope) -> Bool =
+  if s.nrestricted == 0 then false else walk(e, s, mentions_restricted, false)
+
+fn mentions_restricted(e: typed_ast.TypedExpr, s: Scope, found: Bool) -> (Bool, Bool) =
+  if found then (true, false)
+  else
+    match e with
+    | typed_ast.TVar name _ _ ->
+        match dict_get(name, s.vars) with
+        | Just l -> (l.restricted, false)
+        | Nothing -> (false, false)
+    | _ -> (false, true)
+
+fn is_dict(e: typed_ast.TypedExpr) -> Bool =
+  match e with
+  | typed_ast.TDict _ _ _ _ -> true
+  | _ -> false
+
+# The arguments a call passes, evidence left out: the positions of the callee's parameters.
+fn value_args(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr = list_filter(\a -> !is_dict(a), args)
+
+# ---------------------------------------------------------------------------
+# The program
+# ---------------------------------------------------------------------------
+
+export type FnInfo (..) = (name: String, params: List ast.Param, effects: Maybe (List String),
+                           body: typed_ast.TypedExpr, nodes: Int)
+
+# How a function uses one parameter: the argument counts it is called with, the (function,
+# parameter) pairs it is passed to, and whether it is used any other way.
+export type Pass (..) = (to_fn: String, to_pos: Int)
+export type Use (..) = (calls: List Int, passes: List Pass, escapes: Bool)
+
+# One call that passes some of a function's own parameters on: (callee position, own position).
+export type PassCall (..) = (to_fn: String, args: List (Int, Int))
+
+export type Facts (..) = (uses: List Use, pass_calls: List PassCall)
+
+# `ok` holds `fn#position` for every parameter that is only called or passed on.
+export type Table (..) = (fns: Dict String FnInfo, methods: Dict String Bool, facts: Dict String Facts,
+                          ok: Set String, lin: linear_check.LinEnv)
+
+fn fn_info(d: typed_ast.TypedDecl) -> Maybe FnInfo =
+  match d with
+  | typed_ast.TFnDecl name params _ effects _ body ->
+      Just(FnInfo(name = name, params = params, effects = effects, body = body, nodes = typed_ast.decl_node_count(d)))
+  | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
+  | typed_ast.TLetDecl _ _ -> Nothing
+  | typed_ast.TInstanceDecl _ _ _ -> Nothing
+  | typed_ast.TPassThrough _ -> Nothing
+
+fn pos_key(name: String, i: Int) -> String = name ++ "#" ++ int_to_string(i)
+
+export fn build(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Table =
+  let infos = list_filter_map(fn_info, decls)
+      fns = list_fold(\ (d, f) -> dict_set(f.name, f, d), dict_empty(), infos)
+      facts = list_fold(\ (d, f) -> dict_set(f.name, fn_facts(fns, f), d), dict_empty(), infos)
+  in Table(fns = fns, methods = spec_keys.method_table(decls), facts = facts, ok = ok_set(facts),
+           lin = linear_check.make_lin_env(env, linear_check.build_lin_tables(env)))
+
+# ---------------------------------------------------------------------------
+# How each parameter is used
+# ---------------------------------------------------------------------------
+
+type UAcc = (called: List (Int, Int), passed: List (Int, String, Int), escaped: List Int, forwards: List PassCall)
+
+fn fn_facts(fns: Dict String FnInfo, f: FnInfo) -> Facts =
+  let n = list_length(f.params)
+  in
+    if n == 0 then Facts(uses = Nil, pass_calls = Nil)
+    else
+      let acc = walk(f.body, bind_fn_params(f.params, scope_empty()), \ (e, s, a) -> uses_visit(fns, e, s, a),
+                     UAcc(called = Nil, passed = Nil, escaped = Nil, forwards = Nil))
+      in Facts(uses = uses_from(0, n, acc), pass_calls = acc.forwards)
+
+fn uses_from(i: Int, n: Int, acc: UAcc) -> List Use =
+  if i >= n then Nil else Cons(use_of(i, acc), uses_from(i + 1, n, acc))
+
+fn use_of(i: Int, acc: UAcc) -> Use =
+  Use(calls = list_filter_map(call_count(i, _), acc.called), passes = list_filter_map(pass_of(i, _), acc.passed),
+      escapes = list_member(i, acc.escaped))
+
+fn call_count(i: Int, c: (Int, Int)) -> Maybe Int =
+  let (p, n) = c
+  in if p == i then Just(n) else Nothing
+
+fn pass_of(i: Int, p: (Int, String, Int)) -> Maybe Pass =
+  let (own, callee, pos) = p
+  in if own == i then Just(Pass(to_fn = callee, to_pos = pos)) else Nothing
+
+# The function's own parameter `name` names here, whether or not a lambda lies between.
+fn own_param(name: String, s: Scope) -> Maybe Local =
+  let Just l = dict_get(name, s.vars) else Nothing
+  in if l.idx >= 0 then Just(l) else Nothing
+
+fn own_param_here(name: String, s: Scope) -> Maybe Int =
+  let Just l = own_param(name, s) else Nothing
+  in if l.bound_at == s.depth then Just(l.idx) else Nothing
+
+# A parameter named anywhere but as the callee of a call, or as an argument of a call to a
+# top-level function of the right arity, escapes. That includes any use inside a lambda.
+fn uses_visit(fns: Dict String FnInfo, e: typed_ast.TypedExpr, s: Scope, acc: UAcc) -> (UAcc, Bool) =
+  match e with
+  | typed_ast.TVar name _ _ ->
+      match own_param(name, s) with
+      | Just l -> (acc with (escaped = Cons(l.idx, acc.escaped)), false)
+      | Nothing -> (acc, false)
+  | typed_ast.TCall callee args _ _ -> call_uses(fns, callee, args, s, acc)
+  | _ -> (acc, true)
+
+fn call_uses(fns: Dict String FnInfo, callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, s: Scope,
+             acc: UAcc) -> (UAcc, Bool) =
+  match callee with
+  | typed_ast.TVar name _ _ ->
+      match own_param_here(name, s) with
+      | Just i ->
+          (walk_args(fns, args, s, acc with (called = Cons((i, list_length(value_args(args))), acc.called))), false)
+      | Nothing -> top_call_uses(fns, name, args, s, acc)
+  | _ -> (acc, true)
+
+fn top_call_uses(fns: Dict String FnInfo, name: String, args: List typed_ast.TypedExpr, s: Scope,
+                 acc: UAcc) -> (UAcc, Bool) =
+  match dict_get(name, s.vars) with
+  | Just _ -> (acc, true)
+  | Nothing ->
+      match dict_get(name, fns) with
+      | Nothing -> (acc, true)
+      | Just h ->
+          let vals = value_args(args)
+          in
+            if list_length(vals) != list_length(h.params) then (acc, true)
+            else
+              let passed = passed_params(vals, 0, s)
+                  rest = list_filter(\a -> !is_own_param(a, s), args)
+                  noted = list_fold(\ (a, jp) -> add_pass(name, jp, a), acc, passed)
+              in (walk_args(fns, rest, s, note_pass_call(name, passed, noted)), false)
+
+fn note_pass_call(callee: String, passed: List (Int, Int), acc: UAcc) -> UAcc =
+  match passed with
+  | Nil -> acc
+  | _ -> acc with (forwards = Cons(PassCall(to_fn = callee, args = passed), acc.forwards))
+
+fn walk_args(fns: Dict String FnInfo, args: List typed_ast.TypedExpr, s: Scope, acc: UAcc) -> UAcc =
+  list_fold(\ (a, x) -> walk(x, s, \ (e, s2, a2) -> uses_visit(fns, e, s2, a2), a), acc, args)
+
+fn is_own_param(a: typed_ast.TypedExpr, s: Scope) -> Bool =
+  match a with
+  | typed_ast.TVar name _ _ ->
+      match own_param_here(name, s) with
+      | Just _ -> true
+      | Nothing -> false
+  | _ -> false
+
+# (callee position, own position) for each argument that is one of the function's parameters.
+fn passed_params(vals: List typed_ast.TypedExpr, j: Int, s: Scope) -> List (Int, Int) =
+  match vals with
+  | Nil -> Nil
+  | Cons a rest ->
+      let tail = passed_params(rest, j + 1, s)
+      in
+        match a with
+        | typed_ast.TVar name _ _ ->
+            match own_param_here(name, s) with
+            | Just i -> Cons((j, i), tail)
+            | Nothing -> tail
+        | _ -> tail
+
+fn add_pass(callee: String, jp: (Int, Int), acc: UAcc) -> UAcc =
+  let (j, i) = jp
+  in acc with (passed = Cons((i, callee, j), acc.passed))
+
+# ---------------------------------------------------------------------------
+# Which parameters meet the rule
+# ---------------------------------------------------------------------------
+
+# A greatest fixed point: every parameter that does not escape directly is assumed to meet the
+# rule, and one is struck while a parameter it is passed to has been. A self or mutual
+# recursion therefore stays.
+fn ok_set(facts: Dict String Facts) -> Set String =
+  let cands = list_flat_map(fn_candidates, vec_to_list(dict_entries(facts)))
+  in settle(cands, set_from_list(list_map(candidate_key, cands)))
+
+fn fn_candidates(entry: (String, Facts)) -> List (String, List Pass) =
+  let (g, f) = entry
+  in candidates_from(g, 0, f.uses)
+
+fn candidates_from(g: String, i: Int, uses: List Use) -> List (String, List Pass) =
+  match uses with
+  | Nil -> Nil
+  | Cons u rest ->
+      if u.escapes then candidates_from(g, i + 1, rest)
+      else Cons((pos_key(g, i), u.passes), candidates_from(g, i + 1, rest))
+
+fn candidate_key(c: (String, List Pass)) -> String =
+  let (k, _) = c
+  in k
+
+fn settle(cands: List (String, List Pass), ok: Set String) -> Set String =
+  let kept = list_filter(passes_in(_, ok), cands)
+  in if list_length(kept) == list_length(cands) then ok else settle(kept, set_from_list(list_map(candidate_key, kept)))
+
+fn passes_in(c: (String, List Pass), ok: Set String) -> Bool =
+  let (_, passes) = c
+  in all(\p -> set_member(pos_key(p.to_fn, p.to_pos), ok), passes)
+
+export fn param_ok(t: Table, g: String, i: Int) -> Bool = set_member(pos_key(g, i), t.ok)
+
+fn use_at(t: Table, g: String, i: Int) -> Use =
+  match dict_get(g, t.facts) with
+  | Just f -> nth_use(f.uses, i)
+  | Nothing -> unknown_use()
+
+fn nth_use(uses: List Use, i: Int) -> Use =
+  match uses with
+  | Nil -> unknown_use()
+  | Cons u rest -> if i == 0 then u else nth_use(rest, i - 1)
+
+fn unknown_use() -> Use = Use(calls = Nil, passes = Nil, escapes = true)
+
+# ---------------------------------------------------------------------------
+# Chains
+# ---------------------------------------------------------------------------
+
+# Everything `g`'s parameter `i` reaches by being passed on: its (function, position) nodes,
+# the functions among them, the argument counts it is called with along the way, and the
+# length in functions of the longest acyclic path.
+export type Chain (..) = (reached: List (String, Int), fn_names: List String, arities: List Int, length: Int)
+
+# The longest path counted. A longer chain reports this number; the rule limit is below it.
+let depth_cap: Int = 8
+
+# The most functions a copied chain may hold.
+export let max_depth: Int = 4
+
+export fn chain(t: Table, g: String, i: Int) -> Chain =
+  let reached = reach(t, Cons((g, i), Nil), set_insert(pos_key(g, i), set_empty()), Cons((g, i), Nil))
+  in Chain(reached = reached, fn_names = distinct_names(reached), arities = list_flat_map(node_calls(t, _), reached),
+           length = depth_from(t, (g, i), Nil))
+
+fn node_calls(t: Table, node: (String, Int)) -> List Int =
+  let (h, j) = node
+  in use_at(t, h, j).calls
+
+fn distinct_names(nodes: List (String, Int)) -> List String =
+  list_reverse(list_fold(\ (acc, n) -> add_name(node_fn(n), acc), Nil, nodes))
+
+fn node_fn(n: (String, Int)) -> String =
+  let (h, _) = n
+  in h
+
+fn add_name(name: String, acc: List String) -> List String =
+  if list_member(name, acc) then acc else Cons(name, acc)
+
+fn reach(t: Table, work: List (String, Int), seen: Set String, acc: List (String, Int)) -> List (String, Int) =
+  match work with
+  | Nil -> list_reverse(acc)
+  | Cons node rest ->
+      let (h, j) = node
+          (work2, seen2, acc2) = list_fold(visit_pass, (rest, seen, acc), use_at(t, h, j).passes)
+      in reach(t, work2, seen2, acc2)
+
+fn visit_pass(state: (List (String, Int), Set String, List (String, Int)), p: Pass)
+    -> (List (String, Int), Set String, List (String, Int)) =
+  let (work, seen, acc) = state
+      key = pos_key(p.to_fn, p.to_pos)
+  in
+    if set_member(key, seen) then state
+    else (Cons((p.to_fn, p.to_pos), work), set_insert(key, seen), Cons((p.to_fn, p.to_pos), acc))
+
+fn depth_from(t: Table, node: (String, Int), path: List String) -> Int =
+  let (h, j) = node
+      onpath = Cons(h, path)
+  in
+    if list_length(onpath) >= depth_cap then 1
+    else 1 + list_fold(\ (best, p) -> deeper(t, onpath, best, p), 0, use_at(t, h, j).passes)
+
+fn deeper(t: Table, onpath: List String, best: Int, p: Pass) -> Int =
+  if list_member(p.to_fn, onpath) then best else max(best, depth_from(t, (p.to_fn, p.to_pos), onpath))
+
+# ---------------------------------------------------------------------------
+# Verdicts
+# ---------------------------------------------------------------------------
+
+# What a known argument brings: its argument count, a forwarded dictionary in its body, a
+# capture that is restricted or linear, an open effect row.
+export type Known (..) = (arity: Int, evidence: Bool, capture: Bool, open_row: Bool)
+
+# The first rule that fails, in §4.2's order.
+export type Verdict (..) =
+  | VOk
+  | VArity
+  | VEscapes
+  | VEvidence
+  | VCapture
+  | VEffects
+  | VDepth
+
+export fn verdict_name(v: Verdict) -> String =
+  match v with
+  | VOk -> "ok"
+  | VArity -> "arity"
+  | VEscapes -> "escapes"
+  | VEvidence -> "evidence"
+  | VCapture -> "capture"
+  | VEffects -> "effects"
+  | VDepth -> "depth"
+
+export fn verdict(t: Table, g: String, i: Int, k: Known) -> Verdict = verdict_with(t, g, i, k, chain(t, g, i))
+
+# As `verdict`, for a caller that already holds the chain.
+export fn verdict_with(t: Table, g: String, i: Int, k: Known, ch: Chain) -> Verdict =
+  if any(\n -> n != k.arity, ch.arities) then VArity
+    else if !param_ok(t, g, i) then VEscapes
+    else if k.evidence then VEvidence
+    else if k.capture then VCapture
+    else if k.open_row then VEffects
+    else if ch.length > max_depth then VDepth
+    else VOk
+
+# ---------------------------------------------------------------------------
+# Keys
+# ---------------------------------------------------------------------------
+
+# A copy: `g` with the known function at each listed position, in position order.
+export type Key (..) = (fn_name: String, binds: List (Int, String), text: String)
+
+fn bind_pos(b: (Int, String)) -> Int =
+  let (j, _) = b
+  in j
+
+fn bind_text(b: (Int, String)) -> String =
+  let (j, f) = b
+  in int_to_string(j) ++ "=" ++ f
+
+export fn make_key(g: String, binds: List (Int, String)) -> Key =
+  let sorted = sort_by(bind_pos, binds)
+  in Key(fn_name = g, binds = sorted, text = g ++ "[" ++ string.join(",", list_map(bind_text, sorted)) ++ "]")
+
+# `root` and every copy its body would call, to a fixed point: a pass-through of a bound
+# parameter becomes a call to the copy for the callee at that position.
+export fn key_closure(t: Table, root: Key) -> List Key =
+  close_keys(t, Cons(root, Nil), set_insert(root.text, set_empty()), Cons(root, Nil))
+
+fn close_keys(t: Table, work: List Key, seen: Set String, acc: List Key) -> List Key =
+  match work with
+  | Nil -> list_reverse(acc)
+  | Cons k rest ->
+      let (work2, seen2, acc2) = list_fold(\ (st, ik) -> add_key(ik, st), (rest, seen, acc), inner_keys(t, k))
+      in close_keys(t, work2, seen2, acc2)
+
+fn add_key(k: Key, state: (List Key, Set String, List Key)) -> (List Key, Set String, List Key) =
+  let (work, seen, acc) = state
+  in if set_member(k.text, seen) then state else (Cons(k, work), set_insert(k.text, seen), Cons(k, acc))
+
+fn inner_keys(t: Table, k: Key) -> List Key =
+  match dict_get(k.fn_name, t.facts) with
+  | Just f -> list_filter_map(inner_key(k, _), f.pass_calls)
+  | Nothing -> Nil
+
+fn inner_key(k: Key, pc: PassCall) -> Maybe Key =
+  match list_filter_map(forwarded(k.binds, _), pc.args) with
+  | Nil -> Nothing
+  | subs -> Just(make_key(pc.to_fn, subs))
+
+fn forwarded(binds: List (Int, String), a: (Int, Int)) -> Maybe (Int, String) =
+  let (j, i) = a
+  in
+    match find(\b -> bind_pos(b) == i, binds) with
+    | Just b ->
+        let (_, f) = b
+        in Just((j, f))
+    | Nothing -> Nothing
+
+# ---------------------------------------------------------------------------
+# Sites
+# ---------------------------------------------------------------------------
+
+export type CalleeKind (..) =
+  | CalleeTop
+  | CalleeMethod
+  | CalleeClosure
+
+export type ArgKind (..) =
+  | ArgLambda
+  | ArgNamed
+  | ArgParam
+  | ArgOther
+
+# `pos` is the argument's position among the value arguments. `label` names the known
+# function: a named function, or `<holder>$lam<k>` for the lambda; `body_nodes` is the
+# lambda's size.
+export type Arg (..) = (pos: Int, kind: ArgKind, known: Maybe Known, label: String, body_nodes: Int)
+
+export type Site (..) = (holder: String, at: source.SourcePos, callee_name: String, callee_kind: CalleeKind,
+                         args: List Arg, hot: Bool)
+
+type SAcc = (found: List Site, lams: Int)
+
+# The sites of every top-level function, in declaration order and then source order.
+export fn sites(t: Table, decls: List typed_ast.TypedDecl) -> List Site =
+  list_reverse(list_fold(\ (acc, d) -> decl_sites(t, d, acc), Nil, decls))
+
+fn decl_sites(t: Table, d: typed_ast.TypedDecl, acc: List Site) -> List Site =
+  match d with
+  | typed_ast.TFnDecl name params _ _ _ body ->
+      let hot = tail_self(name, body)
+          r = walk(body, bind_fn_params(params, scope_empty()), \ (e, s, a) -> site_visit(t, name, hot, e, s, a),
+                   SAcc(found = acc, lams = 0))
+      in r.found
+  | typed_ast.TExternFnDecl _ _ _ _ -> acc
+  | typed_ast.TLetDecl _ _ -> acc
+  | typed_ast.TInstanceDecl _ _ _ -> acc
+  | typed_ast.TPassThrough _ -> acc
+
+fn site_visit(t: Table, holder: String, hot: Bool, e: typed_ast.TypedExpr, s: Scope, acc: SAcc) -> (SAcc, Bool) =
+  match e with
+  | typed_ast.TLambda _ _ _ _ -> (acc with (lams = acc.lams + 1), true)
+  | typed_ast.TCall callee args _ pos -> (note_site(t, holder, hot, callee, args, pos, s, acc), true)
+  | _ -> (acc, true)
+
+fn note_site(t: Table, holder: String, hot: Bool, callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
+             pos: source.SourcePos, s: Scope, acc: SAcc) -> SAcc =
+  match classify_args(t, holder, s, args, 0, acc.lams + count_lambdas(callee)) with
+  | Nil -> acc
+  | found ->
+      let (name, kind) = callee_info(t, s, callee)
+      in acc with (found = Cons(Site(holder = holder, at = pos, callee_name = name, callee_kind = kind, args = found,
+                                     hot = hot), acc.found))
+
+fn count_lambdas(e: typed_ast.TypedExpr) -> Int =
+  list_fold(\ (n, c) -> n + count_lambdas(c), lambda_here(e), typed_ast.children(e))
+
+fn lambda_here(e: typed_ast.TypedExpr) -> Int =
+  match e with
+  | typed_ast.TLambda _ _ _ _ -> 1
+  | _ -> 0
+
+# The function-typed value arguments. `lam` is the number of lambdas before this argument in
+# the holder, in source order.
+fn classify_args(t: Table, holder: String, s: Scope, args: List typed_ast.TypedExpr, j: Int, lam: Int) -> List Arg =
+  match args with
+  | Nil -> Nil
+  | Cons a rest ->
+      let next = lam + count_lambdas(a)
+      in
+        if is_dict(a) then classify_args(t, holder, s, rest, j, next)
+        else if is_function_type(typed_ast.typed_expr_type(a)) then
+          Cons(classify_arg(t, holder, s, j, a, lam), classify_args(t, holder, s, rest, j + 1, next))
+        else classify_args(t, holder, s, rest, j + 1, next)
+
+fn is_function_type(t: types.Type) -> Bool =
+  match t with
+  | types.TFunc _ _ _ _ -> true
+  | types.TVar _ -> false
+  | types.TConst _ -> false
+  | types.TApp _ _ -> false
+  | types.TThunk _ _ -> false
+  | types.TTuple _ -> false
+
+fn classify_arg(t: Table, holder: String, s: Scope, j: Int, a: typed_ast.TypedExpr, lam: Int) -> Arg =
+  match a with
+  | typed_ast.TLambda params body ty _ ->
+      Arg(pos = j, kind = ArgLambda, known = Just(lambda_known(t, params, body, ty, s)),
+          label = holder ++ "$lam" ++ int_to_string(lam), body_nodes = typed_ast.expr_node_count(body))
+  | typed_ast.TVar name _ _ ->
+      match dict_get(name, s.vars) with
+      | Just l -> other_arg(j, if l.param then ArgParam else ArgOther)
+      | Nothing ->
+          match dict_get(name, t.fns) with
+          | Just f ->
+              Arg(pos = j, kind = ArgNamed,
+                  known = Just(Known(arity = list_length(f.params), evidence = false, capture = false,
+                                     open_row = declared_open(f.effects))),
+                  label = name, body_nodes = 0)
+          | Nothing -> other_arg(j, ArgOther)
+  | _ -> other_arg(j, ArgOther)
+
+fn other_arg(j: Int, kind: ArgKind) -> Arg = Arg(pos = j, kind = kind, known = Nothing, label = "", body_nodes = 0)
+
+fn lambda_known(t: Table, params: List ast.Param, body: typed_ast.TypedExpr, ty: types.Type, s: Scope) -> Known =
+  Known(arity = list_length(params), evidence = forwards_evidence(body), capture = captures_restricted(t, params, body, s),
+        open_row = row_open(final_row(ty, list_length(params))))
+
+# A declared row names a variable when a label is not a known effect.
+fn declared_open(effects: Maybe (List String)) -> Bool =
+  match effects with
+  | Just labels -> any(\l -> !types.effect_label_is_known(l), labels)
+  | Nothing -> false
+
+# The row of the last arrow of an `n`-parameter function type.
+fn final_row(t: types.Type, n: Int) -> types.Effect =
+  match t with
+  | types.TFunc _ ret eff _ -> if n <= 1 then eff else final_row(ret, n - 1)
+  | types.TThunk _ eff -> eff
+  | types.TVar _ -> types.effect_pure
+  | types.TConst _ -> types.effect_pure
+  | types.TApp _ _ -> types.effect_pure
+  | types.TTuple _ -> types.effect_pure
+
+fn row_open(eff: types.Effect) -> Bool =
+  match types.effect_shape(eff) with
+  | types.ShapePure -> false
+  | types.ShapeClosed _ -> false
+  | types.ShapeVar _ -> true
+  | types.ShapeRow _ _ -> true
+
+# A dictionary the lambda would take from the enclosing function's own.
+fn forwards_evidence(body: typed_ast.TypedExpr) -> Bool =
+  walk(body, scope_empty(), evidence_visit, false)
+
+fn evidence_visit(e: typed_ast.TypedExpr, _s: Scope, found: Bool) -> (Bool, Bool) =
+  match e with
+  | typed_ast.TDict _ _ _ ev -> (found || spec_keys.ev_has_forward(ev), true)
+  | typed_ast.TMethodRef _ _ _ _ ev -> (found || spec_keys.ev_has_forward(ev), true)
+  | _ -> (found, true)
+
+# A free local of the lambda, bound outside it, that is restricted or whose type holds a linear value.
+fn captures_restricted(t: Table, params: List ast.Param, body: typed_ast.TypedExpr, s: Scope) -> Bool =
+  walk(body, enter_lambda(params, s), \ (e, s2, a) -> capture_visit(t.lin, s.depth, e, s2, a), false)
+
+fn capture_visit(lin: linear_check.LinEnv, outer: Int, e: typed_ast.TypedExpr, s: Scope, bad: Bool) -> (Bool, Bool) =
+  match e with
+  | typed_ast.TVar name ty _ ->
+      match dict_get(name, s.vars) with
+      | Just l -> (bad || (l.bound_at <= outer && (l.restricted || linear_check.holds_linear(ty, lin))), false)
+      | Nothing -> (bad, false)
+  | _ -> (bad, true)
+
+fn callee_info(t: Table, s: Scope, callee: typed_ast.TypedExpr) -> (String, CalleeKind) =
+  match callee with
+  | typed_ast.TVar name _ _ ->
+      match dict_get(name, s.vars) with
+      | Just _ -> (name, CalleeClosure)
+      | Nothing ->
+          if dict_member(name, t.fns) then (name, CalleeTop)
+          else if dict_member(name, t.methods) then (name, CalleeMethod)
+          else (name, CalleeClosure)
+  | typed_ast.TMethodRef _ method _ _ _ -> (method, CalleeMethod)
+  | _ -> ("-", CalleeClosure)
+
+# The function calls itself in tail position, the loop shape bounds-check elimination versions.
+fn tail_self(name: String, e: typed_ast.TypedExpr) -> Bool =
+  match e with
+  | typed_ast.TCall callee _ _ _ -> typed_ast.is_var(name, callee)
+  | typed_ast.TIf _ a b _ _ -> tail_self(name, a) || tail_self(name, b)
+  | typed_ast.TMatch _ branches _ _ -> any(\b -> tail_self(name, typed_ast.branch_body(b)), branches)
+  | typed_ast.TDo steps _ _ ->
+      match list_reverse(steps) with
+      | [st | _] -> tail_self(name, typed_ast.step_value(st))
+      | [] -> false
+  | typed_ast.TVar _ _ _ -> false
+  | typed_ast.TInt _ _ _ -> false
+  | typed_ast.TFloat _ _ _ -> false
+  | typed_ast.TBool _ _ _ -> false
+  | typed_ast.TString _ _ _ -> false
+  | typed_ast.TChar _ _ _ -> false
+  | typed_ast.TUnit _ _ -> false
+  | typed_ast.TTuple _ _ _ -> false
+  | typed_ast.TDict _ _ _ _ -> false
+  | typed_ast.TMethodRef _ _ _ _ _ -> false
+  | typed_ast.TLambda _ _ _ _ -> false
+  | typed_ast.TBinary _ _ _ _ _ -> false
+  | typed_ast.TUnary _ _ _ _ -> false
+  | typed_ast.TRange _ _ _ _ -> false
+  | typed_ast.TRecord _ _ _ _ -> false
+  | typed_ast.TGetField _ _ _ _ -> false
+  | typed_ast.TRecordUpdate _ _ _ _ -> false
+  | typed_ast.THandle _ _ _ _ _ -> false
