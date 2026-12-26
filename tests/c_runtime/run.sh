@@ -130,6 +130,29 @@ compile pump_roots_reset.c "$TMP_DIR/pump_roots_reset" -O0 -g
 "$TMP_DIR/pump_roots_reset" > "$TMP_DIR/pump_roots_reset.out"
 test "$(cat "$TMP_DIR/pump_roots_reset.out")" = "pump-roots-reset"
 
+echo "==> c runtime: C value handles (docs/c-handles-v0.md): round trip, keys, stale, GC roots"
+# value_handles.c includes sprout_runtime.c (like gen_check.c), so only the other TUs link. The
+# second run turns GENCHECK on: a minor that would free a value reachable only from a handle aborts.
+VH="$TMP_DIR/value_handles"
+clang "$ROOT/tests/c_runtime/value_handles.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$VH"
+for mode in plain gencheck; do
+  ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$VH" "$mode" > "$TMP_DIR/value_handles.out" 2> "$TMP_DIR/value_handles.err" || {
+    echo "  value_handles ($mode) failed:" >&2
+    cat "$TMP_DIR/value_handles.out" "$TMP_DIR/value_handles.err" >&2
+    exit 1
+  }
+  test "$(cat "$TMP_DIR/value_handles.out")" = "value-handles"
+done
+
+echo "==> c runtime: a value slot at generation UINT32_MAX is retired, not reused"
+# value_handles_retired.c includes sprout_scheduler.c to reach the static handle table, so the
+# runtime and the poller link around it.
+clang "$ROOT/tests/c_runtime/value_handles_retired.c" "$ROOT/runtime/sprout_runtime.c" "$ROOT/runtime/sprout_poll.c" \
+  "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$TMP_DIR/value_handles_retired"
+"$TMP_DIR/value_handles_retired" > "$TMP_DIR/value_handles_retired.out"
+test "$(cat "$TMP_DIR/value_handles_retired.out")" = "value-handles-retired"
+
 echo "==> c runtime: sprout_fail is declared noreturn (analyzer-signal guard)"
 # Both sites must carry it: the definition, and the declaration in
 # sprout_scheduler.h that the poll and scheduler TUs compile against.
