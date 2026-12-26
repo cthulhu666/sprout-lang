@@ -5,7 +5,8 @@ clang 23.1.8, `arm64-apple-darwin24.6.0`; 50,000,000 calls per run in a self-tai
 functions in their own translation unit adding into a volatile global, linked at `-O2`; nine runs per
 path, order rotated per round. The machine was shared (load average 13 to 25), so read the ratios.
 Before: the compiler before the change; after: with it. Same program and C file. The IR check in
-`bench.sh` fails the run for the new paths on the "before" compiler (it was run with that check off).
+`bench.sh` fails the run for the new paths on the "before" compiler, so the before column was taken with
+`BENCH_SKIP_IR_CHECK=1`.
 
 Paths (the first three as in [results-2026-12-24-struct-call.md](results-2026-12-24-struct-call.md)):
 - `scalar`, `struct` (a literal in the call), `struct_reuse` (one record built before the loop).

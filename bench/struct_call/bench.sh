@@ -14,6 +14,8 @@
 # env:   SPROUT_STAGE1  compiler binary (default build/compile_driver_bin_stage1)
 #        CALLS          calls per run (default 50000000)
 #        BENCH_OUT      output directory (default: a temporary one, removed on exit)
+#        BENCH_SKIP_IR_CHECK=1  skip the IR check, to time a compiler that does not take every path
+#                       (the "before" column of results-2026-12-26-struct-sinks.md); default off
 # Every SPROUT_* variable is cleared for the timed runs.
 set -euo pipefail
 
@@ -55,6 +57,7 @@ FAIL=0
 # expect <function regex> <pattern> <exact count> <what the path claims>
 expect() {
   local got
+  [[ "${BENCH_SKIP_IR_CHECK:-0}" == 1 ]] && return 0
   if [[ -z "$(body "$1")" ]]; then
     printf '  FAIL  %-34s no function matches @%s\n' "$4" "$1"; FAIL=1; return
   fi
@@ -63,6 +66,7 @@ expect() {
   else printf '  FAIL  %-34s %-40s = %s, want %s\n' "$4" "$2" "$got" "$3"; FAIL=1; fi
 }
 echo "==> IR check" >&2
+if [[ "${BENCH_SKIP_IR_CHECK:-0}" == 1 ]]; then echo "  skipped (BENCH_SKIP_IR_CHECK=1)" >&2; fi
 expect 'main\.loop_scalar' 'call .*@main\.loop_scalar\(' 0 "scalar: a loop"
 expect 'main\.loop_scalar' 'call .*@set_label2\(' 1 "scalar: calls C directly"
 expect 'main\.loop_struct' 'call .*@main\.loop_struct\(' 0 "struct: a loop"

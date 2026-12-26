@@ -385,7 +385,8 @@ As built (`ast_to_ir.sprout`; stage 3B):
     passed (`let sv = R(..) in f(sv)`, or the same as a `do` step), and a builder call (`f(mkv(n))`),
     do take it: `rec_inline` splits the let or inlines the builder and the call gets a literal
     ([record-sra-v0.md](record-sra-v0.md) §10). Not split: a builder written as a field of a literal at
-    the position, a branch written at the position, a struct extern used as a value or partially applied.
+    the position, a branch written at the position (both split when another position of the call holds a
+    builder call: every non-trivial argument is then let-bound), a struct extern used as a value.
 
 ### 4.6 Lowering
 

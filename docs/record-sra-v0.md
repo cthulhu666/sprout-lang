@@ -504,10 +504,14 @@ A record with any other bare use (stored, returned, passed at a parameter that i
 captured whole); a builder refused by eligibility or the budget; a builder written as a field of a
 literal at a struct position (`f(Outer(a = .., i = inner_of(..)))`: hoisting it would run it before the
 fields declared before it); a branch written directly at a struct position (the same value let-bound
-does split); a struct extern used as a value or partially applied; `x <- e` bind steps; the record a
-struct extern returns. No width cap: a split record a lambda captures becomes one capture per field
-(LLVM's `argpromotion` refuses more than three operands, to protect call ABI width; no call's ABI
-changes here).
+does split). Those two stay built only when no other struct position of the call holds a builder call;
+when one does, `bind_sink_args` let-binds every non-trivial argument, left to right, and the bound
+branch or literal splits too (`tests/stdlib/compiler/test_rec_inline_pass.spr`, `bl_branch_bound`,
+`bl_nested_bound`). Also built: a struct extern used as a value (eta: the record shim); `x <- e` bind
+steps; the record a struct extern returns. A record captured under a `_` partial application
+(`probe_mix(v, 2, _)`) is a struct position of a full call in the lambda it desugars to, so it splits.
+No width cap: a split record a lambda captures becomes one capture per field (LLVM's `argpromotion`
+refuses more than three operands, to protect call ABI width; no call's ABI changes here).
 
 ### 10.4 Premises of the struct sink
 
@@ -527,11 +531,12 @@ A linear record is never split (`record_entry`), as before.
 `tests/stdlib/compiler/test_rec_inline_pass.spr` (typed ASTs): do-let splits (literal, builder, later
 `let` and `<-` rebinding, after a `Maybe` bind, in a lambda, nested), and its negatives (whole capture,
 non-field-only argument); struct sinks (`let..in`, do-let, two positions and a lambda, read and passed,
-through an alias, a branching let, nested extern types, a Sprout `fn` named like the extern, value and
-partial use, the `third` wrapper, builders with an effectful argument beside them, a budget-refused
-builder, a builder nested in a literal, a branch at the position), and a local named like the extern
-(unbundled). `tests/extern_abi/struct_sinks.spr`: evaluation order and GC stress, also run with
-`SPROUT_OPT_OFF=rec_inline` for the same output. `tests/stdlib/test_rec_inline.spr`: do-let values.
+through an alias, a branching let, nested extern types, a Sprout `fn` named like the extern, value use, a
+`_` partial, the `third` wrapper, builders with an effectful argument beside them, a budget-refused
+builder, a builder nested in a literal or a branch at the position, alone and beside a builder), and a
+local named like the extern (unbundled). `tests/extern_abi/struct_sinks.spr`: evaluation order and GC
+stress; `just extern-abi-e2e` also builds it with `SPROUT_OPT_OFF=rec_inline` (at -O0) and expects the
+same output. `tests/stdlib/test_rec_inline.spr`: do-let values.
 
 ### 10.6 Measurement
 
@@ -548,3 +553,31 @@ The general do-step split changes no IR in this tree: the compiler's self-compil
 emit byte-identical IR (and the 80 golden IR files have 0 differences), so there is no do-step record
 read only by field to split there; the self-compile time is unchanged (noise) and both cost gates report
 the same object and arena-byte counts. The cases are the fixtures of §10.5.
+
+### 10.7 Compile cost of the split on a long block
+
+`walk_let` (and `walk_steps`, which calls it per `let` step) asks `split_expected` over the whole rest
+of the block for each record let, then `subst` copies the rest. A block of N record lets, each read only
+by field costs more than linear. Stage 1 `--emit-ir`, user seconds (median of 3) and allocation
+counts from `SPROUT_DEBUG_ALLOC=1` (`sprout_obj`, `arena_bytes`: exact repeats), one program per row:
+A is a `do` block of N `let v_i = P(x = i, y = i + 1)` steps, each followed by `print` of its fields;
+B is N nested `let v_i = P(..) in`, read by field at the end; C is A with `SPROUT_OPT_OFF=rec_inline`.
+
+| shape | N | user s | sprout_obj | arena_bytes |
+|---|---:|---:|---:|---:|
+| A do-block | 250 | 0.99 | 37.3 M | 1.27 G |
+| A | 500 | 6.72 | 267.6 M | 8.82 G |
+| A | 1000 | 48.11 | 2065 M | 67.0 G |
+| B `let..in` | 250 | 1.03 | 31.4 M | 1.08 G |
+| B | 500 | 6.11 | 181.1 M | 6.01 G |
+| B | 1000 | 33.28 | 1217 M | 39.7 G |
+| C pass off | 250 / 500 / 1000 | 0.18 / 0.24 / 0.51 | 2.7 M / 3.5 M / 5.6 M | 0.11 / 0.15 / 0.24 G |
+
+Cost per element, as the cost gates read it (`docs/gates.md` §Compiling one long block), ratio of the
+per-element figure at 2N to that at N (`sprout_obj`): A 3.59 (250 to 500), 3.86 (500 to 1000); B 2.88,
+3.36. A linear pass reads 1.0; these double or more with N, so the cost is cubic in N. The pass off is
+flat (0.65, 0.79). A and B are the same shape at the same order: the do-step form reuses the `let..in`
+split's `walk_let`, so the rescan is that split's, not one the do-step form adds (A, with twice the steps
+of B per record, is 1.4x B's seconds at 1000). Not changed here; the rescan is on the backlog (`rec_inline`
+split rescans the rest of the block). Real code is far from this: the 98 examples and the compiler show
+no change in compile time (§10.6).
