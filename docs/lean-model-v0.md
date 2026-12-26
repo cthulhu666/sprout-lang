@@ -156,8 +156,10 @@ everywhere (spec §3). `print` is out: it needs `ToString`.
 
 Each theorem is stated over the model's typing judgment and a small-step semantics.
 
-- **T1 Type safety.** A well-typed closed program either steps, is a value, or is stuck on a
-  non-exhaustive match (the `sprout_abort_match` v0 codegen emits). Progress and preservation.
+- **T1 Type safety.** A well-typed closed program either steps, is a value, is stuck on a
+  non-exhaustive match (the `sprout_abort_match` v0 codegen emits), or is stuck on a call of a
+  function value with a count other than its arity (spec §5.3: types do not carry arity, so
+  the compiler checks it at run time). Progress and preservation.
 - **T2 Inference soundness.** If the model's algorithm returns a type, the declarative judgment
   derives it. The judgment encodes rules 15 and 16, which the spec states as an algorithm ("first
   use commits"); writing them declaratively is part of the work and may show gaps in the text.
@@ -544,12 +546,19 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        type's parameter count as its one premise. It needed
        two facts `TableBridge.lean` lacked: the final marks are a fixed point of one pass
        (`MarkTab.final_fixed`), and no declared parameter is left unmarked (`MarkTab.final_set`).
-     - **2d-2: semantics.** The renaming, values, run-time arity, a call-by-value small-step
-       relation in spec §6's order with `print_str`'s output as its label, and a fuelled
-       interpreter with tests. T1 (§5) and spec §6 rule 1 and §5.3 are restated: the spec says
-       too many arguments to a function value is a type error, and also that a mismatch in
-       either direction aborts; the compiler accepts `f(1, 2)` on `\x -> \y -> …` and aborts.
-       A §6 snapshot joins `formal/spec-snapshot/`.
+     - ~~**2d-2: semantics.**~~ Landed (`Eval.lean`, tests in `TestsEval.lean`). `Expr.resolve`
+       renames; `Expr.isVal` and `Expr.arity?` read the run-time environment (`RtEnv`: the
+       table, the `fn`s, the computed `let`s). The step is a function, `Expr.step`, since the
+       semantics is deterministic: call by value in spec §6's order, a `print_str` step labelled
+       with its output, and `stuckMatch` and `stuckArity` as results beside `wrong`. A `fn` call
+       substitutes all parameters at once, a repeated `_` last-wins as `bindParams` binds.
+       `runProgram` runs the `let`s in the checker's group order, then `main`. Each test program
+       is accepted by the checker and runs as expected; none ends `wrong`. T1 (§5) and spec §6
+       rule 1 and §5.3 are restated: the spec said too many arguments to a function value is a
+       type error, and also that a mismatch in either direction aborts. The compiler accepts
+       `f(1, 2)` on `\x -> \y -> …` and aborts, and rejects more arguments than the type's
+       arrows take. A §6 snapshot joins `formal/spec-snapshot/`. That no binder is named `@…` is
+       left to 2d-4, which needs it.
      - **2d-3: program premises.** `Program.Typed` allows duplicate names, any number of
        `main`s and any group order. A lemma beside T2 gives what the checker checks: unique
        top-level names, none of them `print_str`, one `main`, and a concrete group order.
