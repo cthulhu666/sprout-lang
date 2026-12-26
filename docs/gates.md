@@ -1406,6 +1406,37 @@ it or the rows it leaves make grow.
 `ci-fast-gates` runs it in one `just` call with `rooting-cost-gate`: both depend on `build-stage2`,
 which always relinks, and two parallel entries would write the same binary at once.
 
+## Splitting record lets — `just rec-inline-cost-gate`
+
+Prices `rec_inline` per record let in one block (`scripts/rec_inline_cost_gate.sh`,
+`scripts/gen_rec_inline_cost.py`, `tests/cost/rec_inline_pass.sprout`). It exists because the pass
+split a record let by scanning and copying the rest of the block, so N record lets cost N^2 and, with
+a per-binder list copy, N^3: 1000 record lets in a `do` block took 48 s and 67 GB of arena, and
+nothing that reads the output noticed ([record-sra-v0.md §10.7](record-sra-v0.md)).
+
+**Method.** The probe is a compiled Sprout program that checks the file named by its first argument,
+then runs `rec_inline.expand_program` on it, or, for `baseline`, does not. The budget is on the
+difference of the two `SPROUT_DEBUG_ALLOC` reports, as in the Json gate, and for a stronger reason: the
+front end and the passes after `rec_inline` are not linear in a long block (BACKLOG, "Chained `let`"),
+so a gate on the whole compile would bound them, not this pass. It builds with stage-1: the pass is
+in the probe's source, so the seed's age does not matter.
+
+**Two families**, each N = 100, 200 and 400 record lets of `P(x, y)` read only by field: a `do` block
+with a read after each let, and a `let..in` chain read all at once at the bottom (every variable is read
+beyond all the lets after it, the worst case for a rescan). Per record let, between sizes: ceilings of
+660 objects and 28,000 arena bytes (`do`), 600 and 26,000 (`let`); floors about a quarter of the
+ceilings; growth at 2x length at most 110/100. The probe prints the nodes it ended with, and the gate fails
+if the pass left no fewer than the baseline had, so it cannot price a pass that split nothing.
+
+**Evidence** (2026-12-26). Chain walk: 316 objects and 13,667 bytes per `do` let, growth 104/100 on
+both counters; 287 and 12,339 per `let..in` let, growth 104/100 and 105/100 (the sets and dicts it reads
+are trees). The one-let walk, on the same fixtures: 156,311 objects and 5.3 MB per `do` let at the
+first size, growth 380/100 and 372/100; 83,320 objects, growth 369/100 and 358/100 for `let..in`. Both
+fail the ceilings and the growth arm.
+
+`ci-fast-gates` runs it as its own entry: it builds its own probe and shares nothing with the
+stage-2 entry.
+
 ## Root verifier — `just verify-roots`
 
 `ir_verify.verify_rooting` checks one rooted `IRFunction`; `SPROUT_VERIFY_ROOTS=1` makes

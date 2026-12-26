@@ -6,6 +6,7 @@ import stdlib.compiler.checker as checker
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.compiler as compiler
 import stdlib.compiler.rec_inline as rec_inline
+import stdlib.compiler.c_layout as c_layout
 import stdlib.compiler.source as source
 import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
@@ -168,6 +169,12 @@ let big_decl: String =
   "fn big(a: Double) -> Pair =\n" ++
   "  Pair(x = a * a + a * a + a * a + a * a + a * a,\n" ++
   "       y = a" ++ string.repeat(big_pad - 1, " + a") ++ ")\n"
+
+# `bigv`: `big` over the extern type `V2` (the same node count), for the struct extern cases.
+let bigv_decl: String =
+  "fn bigv(a: Int) -> V2 =\n" ++
+  "  V2(x = a * a + a * a + a * a + a * a + a * a,\n" ++
+  "     y = a" ++ string.repeat(big_pad - 1, " + a") ++ ")\n"
 
 # A declaration's budget covers four copies of `big` and the fifth call stays. `h` reads only
 # fields, and could inline on `x` only if `x` split.
@@ -346,6 +353,263 @@ let reserve_src =
   "  in r.x\n" ++
   "fn main() -> Unit !{IO} = ()\n"
 
+# The pass with the program's struct externs, as `ir_pipeline` hands them over.
+fn expand(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  match prog with
+  | typed_ast.TypedProgram decls -> rec_inline.expand_program(prog, c_layout.struct_externs(decls))
+
+# The record literals in `e` that are built: a literal that is an argument of a call to one of the
+# struct externs `ext` (or a nested one of its own fields) is not, the flat shim reads its fields.
+fn count_built(ext: List String, e: typed_ast.TypedExpr) -> Int =
+  match e with
+  | typed_ast.TCall (typed_ast.TVar f _ _) args _ _ ->
+      if list_member(f, ext) then sum_by(count_built_arg(ext, _), args) else sum_by(count_built(ext, _), typed_ast.children(e))
+  | typed_ast.TRecord _ _ _ _ -> 1 + sum_by(count_built(ext, _), typed_ast.children(e))
+  | _ -> sum_by(count_built(ext, _), typed_ast.children(e))
+
+fn count_built_arg(ext: List String, a: typed_ast.TypedExpr) -> Int =
+  match a with
+  | typed_ast.TRecord _ fields _ _ -> sum_by(count_built_arg(ext, _), list_map(typed_ast.field_value, fields))
+  | _ -> count_built(ext, a)
+
+# The records built in the body of `caller`; -1 when it is not declared.
+fn built_in(prog: typed_ast.TypedProgram, ext: List String, caller: String) -> Int =
+  match body_of(prog, caller) with
+  | Just body -> count_built(ext, body)
+  | Nothing -> -1
+
+# What the argument at position `k` of each call of `callee` in `e` is: `lit` (a record literal),
+# `var`, `call` or `other`, in source order.
+fn arg_kinds_in(callee: String, k: Int, e: typed_ast.TypedExpr) -> List String =
+  let here = match e with
+             | typed_ast.TCall (typed_ast.TVar f _ _) args _ _ ->
+                 if f == callee then [arg_kind(nth(k, args))] else []
+             | _ -> []
+  in list_fold(\ (acc, x) -> acc ++ arg_kinds_in(callee, k, x), here, typed_ast.children(e))
+
+fn nth(k: Int, xs: List a) -> Maybe a =
+  match xs with
+  | [] -> Nothing
+  | [x | rest] -> if k == 0 then Just(x) else nth(k - 1, rest)
+
+fn arg_kind(a: Maybe typed_ast.TypedExpr) -> String =
+  match a with
+  | Just (typed_ast.TRecord _ _ _ _) -> "lit"
+  | Just (typed_ast.TVar _ _ _) -> "var"
+  | Just (typed_ast.TCall _ _ _ _) -> "call"
+  | Just _ -> "other"
+  | Nothing -> "none"
+
+fn arg_kinds(prog: typed_ast.TypedProgram, caller: String, callee: String, k: Int) -> List String =
+  match body_of(prog, caller) with
+  | Just body -> arg_kinds_in(callee, k, body)
+  | Nothing -> ["no such function"]
+
+# The record literals bound by a let or a do step in `e`: what a split removes.
+fn count_record_binds(e: typed_ast.TypedExpr) -> Int =
+  let here = match e with
+             | typed_ast.TMatch (typed_ast.TRecord _ _ _ _) [typed_ast.TypedMatchBranch(ast.VarPattern _ _) _] _ _ -> 1
+             | typed_ast.TDo steps _ _ -> list_length(list_filter(is_record_step, steps))
+             | _ -> 0
+  in list_fold(\ (acc, x) -> acc + count_record_binds(x), here, typed_ast.children(e))
+
+fn is_record_step(s: typed_ast.TypedDoStep) -> Bool =
+  match s with
+  | typed_ast.TDoLetStep _ (typed_ast.TRecord _ _ _ _) -> true
+  | _ -> false
+
+fn binds_in(prog: typed_ast.TypedProgram, caller: String) -> Int =
+  match body_of(prog, caller) with
+  | Just body -> count_record_binds(body)
+  | Nothing -> -1
+
+# Do-step lets and struct extern arguments (docs/record-sra-v0.md §10). `Pair`, `Pair3` are Sprout
+# records; `V2`, `Inn`, `Out` extern types (C layout), `W2` an alias of `V2`. `probe*` are struct
+# externs, `mk_*` builders, `third` a wrapper that only passes its parameter at a struct position.
+let sra_src =
+  "type Pair = (x: Int, y: Int)\n" ++
+  "type Pair3 = (a: Int, i: Pair)\n" ++
+  "type Holder = Holder Pair\n" ++
+  "extern type V2 = (x: Int, y: Int)\n" ++
+  "extern type Inn = (c: Int, d: Int)\n" ++
+  "extern type Out = (a: Int, i: Inn)\n" ++
+  "type alias W2 = V2\n" ++
+  "extern fn probe(v: V2) -> Int\n" ++
+  "extern fn probe_w(v: W2) -> Int\n" ++
+  "extern fn probe_mix(a: V2, k: Int, b: V2) -> Int\n" ++
+  "extern fn probe_ks(k: Int, v: V2) -> Int\n" ++
+  "extern fn probe_out(o: Out) -> Int\n" ++
+  "extern fn probe_ov(o: Out, b: V2) -> Int\n" ++
+  "extern fn probe_dup(v: V2) -> Int\n" ++
+  "extern fn probe_b(v: V2) -> Int\n" ++
+  "extern fn tick(n: Int) -> Int !{IO}\n" ++
+  "fn mk_pair(a: Int) -> Pair = Pair(x = a, y = a + 1)\n" ++
+  "fn mk_v2(a: Int, b: Int) -> V2 = V2(x = a, y = b)\n" ++
+  "fn mk_inn(a: Int) -> Inn = Inn(c = a, d = a + 1)\n" ++
+  "fn keep(p: Pair) -> Holder = Holder(p)\n" ++
+  "fn third(v: V2) -> Int = probe(v)\n" ++
+  bigv_decl ++
+  # do-step lets
+  "fn dl_lit(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = n + 1)\n" ++
+  "    p.x + p.y\n" ++
+  "fn dl_builder(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = mk_pair(n)\n" ++
+  "    p.x + p.y\n" ++
+  "fn dl_rebind_let(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = 1)\n" ++
+  "    let a = p.x + p.y\n" ++
+  "    let p = 5\n" ++
+  "    a + p\n" ++
+  "fn dl_rebind_bind(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = 1)\n" ++
+  "    a <- tick(p.x)\n" ++
+  "    p <- tick(a)\n" ++
+  "    p + a\n" ++
+  "fn dl_maybe(m: Maybe Int, n: Int) -> Maybe Int =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = n + 1)\n" ++
+  "    a <- m\n" ++
+  "    Just(p.x + p.y + a)\n" ++
+  "fn dl_lambda(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = 2)\n" ++
+  "    let f = \\k -> k + p.x\n" ++
+  "    f(3)\n" ++
+  "fn dl_whole_capture(n: Int) -> Holder !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = 2)\n" ++
+  "    let f = \\k -> keep(p)\n" ++
+  "    f(3)\n" ++
+  "fn dl_whole_arg(n: Int) -> Holder !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = Pair(x = n, y = 2)\n" ++
+  "    keep(p)\n" ++
+  "fn dl_nested(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let o = Pair3(a = n, i = Pair(x = n, y = 1))\n" ++
+  "    o.a + o.i.x + o.i.y\n" ++
+  # chains of record lets, walked in one pass (docs/record-sra-v0.md §10.7)
+  "fn ch_let(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = a.x, y = a.y + 1) in\n" ++
+  "  let c = mk_pair(b.x + b.y) in\n" ++
+  "  let d = Pair(x = c.y, y = a.x) in\n" ++
+  "  a.x + b.y + c.x + d.y\n" ++
+  "fn ch_do(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    a1 <- tick(a.x)\n" ++
+  "    let b = Pair(x = a1, y = a.y)\n" ++
+  "    let c = mk_pair(b.x)\n" ++
+  "    tick(a.x + b.y + c.y)\n" ++
+  "fn ch_shadow(n: Int) -> Int =\n" ++
+  "  let p = Pair(x = n, y = 1) in\n" ++
+  "  let a = p.x in\n" ++
+  "  let p = Pair(x = a, y = a + 1) in\n" ++
+  "  a + p.x + p.y\n" ++
+  "fn ch_bare_middle(n: Int) -> Holder =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = a.x, y = 2) in\n" ++
+  "  let c = Pair(x = b.x, y = a.y) in\n" ++
+  "  let d = keep(b) in\n" ++
+  "  let e = Pair(x = c.x, y = c.y) in\n" ++
+  "  keep(e)\n" ++
+  "fn ch_callee_name(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let third = Pair(x = a.x, y = a.y) in\n" ++
+  "  a.x + third.y\n" ++
+  # struct sinks
+  "fn sk_let(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe(v)\n" ++
+  "fn sk_do_let(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let v = V2(x = n, y = 1)\n" ++
+  "    probe(v)\n" ++
+  "fn sk_two_uses(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe_mix(v, probe(v), v) + (let f = \\k -> k + probe(v) in f(n))\n" ++
+  "fn sk_field_and_pass(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe(v) + v.x\n" ++
+  "fn sk_alias(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe_w(v)\n" ++
+  "fn sk_branch_let(c: Bool, n: Int) -> Int =\n" ++
+  "  let v = if c then V2(x = n, y = 1) else V2(x = 2, y = n)\n" ++
+  "  in probe(v)\n" ++
+  "fn sk_nested(n: Int) -> Int =\n" ++
+  "  let o = Out(a = n, i = Inn(c = n, d = 1))\n" ++
+  "  in probe_out(o)\n" ++
+  "fn sk_dup(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe_dup(v)\n" ++
+  "fn sk_value(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "      f = probe\n" ++
+  "  in f(v)\n" ++
+  "fn sk_partial(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "      g = probe_mix(v, 2, _)\n" ++
+  "  in g(V2(x = 3, y = n))\n" ++
+  "fn sk_third(n: Int) -> Int = third(V2(x = n, y = 1))\n" ++
+  "fn sk_third_let(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in third(v) + third(v)\n" ++
+  "fn bl_call(n: Int) -> Int = probe(mk_v2(n, 1))\n" ++
+  "fn bl_do(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = tick(n)\n" ++
+  "    probe(mk_v2(a, n))\n" ++
+  "fn bl_order(n: Int) -> Int !{IO} = probe_ks(tick(n), mk_v2(n, 1))\n" ++
+  "fn bl_two(n: Int) -> Int !{IO} = probe_mix(mk_v2(n, 1), tick(n), mk_v2(n, 2))\n" ++
+  "fn bl_refused(a: Int) -> Int =\n" ++
+  "  probe_b(bigv(a)) + probe_b(bigv(a + 1)) + probe_b(bigv(a + 2)) + probe_b(bigv(a + 3)) + probe_b(bigv(a + 4))\n" ++
+  "fn bl_nested(n: Int) -> Int = probe_out(Out(a = n, i = mk_inn(n)))\n" ++
+  "fn bl_branch(c: Bool, n: Int) -> Int = probe(if c then V2(x = n, y = 1) else V2(x = 2, y = n))\n" ++
+  "fn bl_nested_bound(n: Int) -> Int = probe_ov(Out(a = n, i = mk_inn(n)), mk_v2(n, 1))\n" ++
+  "fn bl_branch_bound(c: Bool, n: Int) -> Int =\n" ++
+  "  probe_mix(if c then V2(x = n, y = 1) else V2(x = 2, y = n), n, mk_v2(n, 1))\n" ++
+  "fn main() -> Unit !{IO} = ()\n"
+
+# Not bundled, so no local is renamed: a local named like the struct extern is no struct position.
+let local_sink_src =
+  "extern type V2 = (x: Int, y: Int)\n" ++
+  "extern fn probe(v: V2) -> Int\n" ++
+  "fn ls_plain(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe(v)\n" ++
+  "fn ls_param(probe: V2 -> Int, n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in probe(v)\n" ++
+  "fn ls_let(n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in let probe = \\w -> w.x\n" ++
+  "     in probe(v)\n" ++
+  "type Fun = Fun (V2 -> Int)\n" ++
+  "fn ls_arm(u: Fun, n: Int) -> Int =\n" ++
+  "  let v = V2(x = n, y = 1)\n" ++
+  "  in match u with\n" ++
+  "     | Fun probe -> probe(v)\n" ++
+  "fn main() -> Unit !{IO} = ()\n"
+
+let sra_externs: List String = ["probe", "probe_w", "probe_mix", "probe_ks", "probe_out", "probe_ov", "probe_b"]
+
+# A Sprout `fn` of a struct extern's name (c-structs premise 7): a call reaches it, not the extern.
+# The source declares `probe_dup` as an extern so the typed program holds both; this adds the
+# function, with an effect row so it is no callee.
+fn with_dup_fn(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  match prog with
+  | typed_ast.TypedProgram decls ->
+      typed_ast.TypedProgram(decls ++ [typed_ast.TFnDecl("probe_dup", [ast.Param("v", Just(ast.TypeName("$entry.V2")), ast.ModeDefault)],
+                                                    Just(ast.TypeName("Int")), Just(["IO"]), Nil,
+                                                    typed_ast.TInt(0, types.TConst(types.type_id("Int")), source.SourcePos(index = 0, line = 0, column = 0)))])
+
 # The nodes of `e`, as `rec_inline.body_size` counts a body with no call in it.
 fn node_count(e: typed_ast.TypedExpr) -> Int =
   1 + sum_by(node_count, typed_ast.children(e))
@@ -386,7 +650,7 @@ fn main() -> Unit !{IO} =
     | Failed -> assert_true(state, "the unbundled source compiles", false)
     | Typed prog0 ->
         do
-          let prog = rec_inline.expand_program(prog0)
+          let prog = expand(prog0)
           assert_eq(state, "before the pass: by_let calls f", calls_in(prog0, "by_let", "f"), 1)
           assert_eq(state, "a local `let` shadows the top-level: f stays", calls_in(prog, "by_let", "f"), 1)
           assert_eq(state, "a parameter shadows: f stays", calls_in(prog, "by_param", "f"), 1)
@@ -411,7 +675,7 @@ fn main() -> Unit !{IO} =
     | Typed prog0 ->
         do
           assert_eq(state, "invariant: the real node count of `big` is big_size", size_of(prog0, "big"), Just(big_size))
-          let prog = rec_inline.expand_program(prog0)
+          let prog = expand(prog0)
           assert_eq(state, "before the pass: hold_split calls pick", calls_in(prog0, "hold_split", "pick"), 1)
           assert_eq(state, "pick inlines: its split fits the budget", calls_in(prog, "hold_split", "pick"), 0)
           assert_eq(state, "the inline inside the copy does not spend the split's share: scaled stays a call",
@@ -444,7 +708,7 @@ fn main() -> Unit !{IO} =
     | Failed -> assert_true(state, "the bundled source compiles", false)
     | Typed prog0 ->
         do
-          let prog = rec_inline.expand_program(prog0)
+          let prog = expand(prog0)
           let big_calls = calls_in(prog, "$entry.burn", "$entry.big")
           assert_eq(state, "bundled: four builder calls inline and the fifth stays", big_calls, 1)
           assert_eq(state, "bundled: h stays a call while its argument stays boxed",
@@ -458,7 +722,7 @@ fn main() -> Unit !{IO} =
         do
           assert_eq(state, "invariant: the real node count of pick8 is pick8_size",
                     size_of(prog0, "$entry.pick8"), Just(pick8_size))
-          let prog = rec_inline.expand_program(prog0)
+          let prog = expand(prog0)
           assert_eq(state, "before the pass: blend calls unit_of", calls_in(prog0, "$entry.blend", "$entry.unit_of"), 1)
           assert_eq(state, "an `if` in a callee: blend inlines unit_of", calls_in(prog, "$entry.blend", "$entry.unit_of"), 0)
           assert_eq(state, "blend inlines sum_turns", calls_in(prog, "$entry.blend", "$entry.sum_turns"), 0)
@@ -509,4 +773,101 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "and no copy of it is left behind", records_in(prog, "$entry.use8"), 0)
           assert_eq(state, "an arm variable in a copy is renamed: arm_k inlines", calls_in(prog, "$entry.arm_capture", "$entry.arm_k"), 0)
           assert_true(state, "no arm of arm_capture binds the caller's `q`", !binds_name("q", body_or_unit(prog, "$entry.arm_capture")))
+
+    # A local named like a struct extern is not a struct position. Not bundled.
+    locals_ <- typed_unbundled(local_sink_src)
+    match locals_ with
+    | Failed -> assert_true(state, "the local-named-like-the-extern source compiles", false)
+    | Typed prog0 ->
+        do
+          let prog = expand(prog0)
+          assert_eq(state, "control: a let-bound record at a struct position is not built", built_in(prog, ["probe"], "ls_plain"), 0)
+          assert_eq(state, "a parameter named like the extern: its call is no struct position, built",
+                    built_in(prog, ["probe"], "ls_param"), 1)
+          assert_eq(state, "the call keeps the variable", arg_kinds(prog, "ls_param", "probe", 0), ["var"])
+          assert_eq(state, "a `let` named like the extern: built", built_in(prog, ["probe"], "ls_let"), 1)
+          assert_eq(state, "the call keeps the variable", arg_kinds(prog, "ls_let", "probe", 0), ["var"])
+          assert_eq(state, "a match arm named like the extern: built", built_in(prog, ["probe"], "ls_arm"), 1)
+          assert_eq(state, "the call keeps the variable", arg_kinds(prog, "ls_arm", "probe", 0), ["var"])
+
+    # Do-step lets and struct extern arguments (docs/record-sra-v0.md §10), bundled.
+    sra <- typed_bundled(sra_src, stdlib_root)
+    match sra with
+    | Failed -> assert_true(state, "the do-let and struct sink source compiles", false)
+    | Typed prog0 ->
+        do
+          let prog = expand(prog0)
+          let ext = sra_externs
+          let e = \n -> "$entry." ++ n
+          assert_eq(state, "invariant: the real node count of bigv is big_size", size_of(prog0, e("bigv")), Just(big_size))
+          assert_eq(state, "before the pass: dl_lit binds a record", binds_in(prog0, e("dl_lit")), 1)
+          assert_eq(state, "a do-step let of a literal read by field splits", records_in(prog, e("dl_lit")), 0)
+          assert_eq(state, "a do-step let of a builder call: mk_pair inlines", calls_in(prog, e("dl_builder"), e("mk_pair")), 0)
+          assert_eq(state, "and builds no record", records_in(prog, e("dl_builder")), 0)
+          assert_eq(state, "a later `let` that rebinds the name hides it: still splits", records_in(prog, e("dl_rebind_let")), 0)
+          assert_eq(state, "a later `<-` pattern that rebinds the name hides it: still splits", records_in(prog, e("dl_rebind_bind")), 0)
+          assert_eq(state, "a use after a Maybe bind splits", records_in(prog, e("dl_maybe")), 0)
+          assert_eq(state, "a field read inside a lambda splits", records_in(prog, e("dl_lambda")), 0)
+          assert_eq(state, "the whole record captured by a lambda is a bare use: built", records_in(prog, e("dl_whole_capture")), 1)
+          assert_eq(state, "the whole record at a parameter that is not field-only: built", records_in(prog, e("dl_whole_arg")), 1)
+          assert_eq(state, "a nested record field splits again in a do-step let", records_in(prog, e("dl_nested")), 0)
+          assert_eq(state, "before the pass: ch_let binds three record literals", binds_in(prog0, e("ch_let")), 3)
+          assert_eq(state, "a chain of record lets, read by field: all split", records_in(prog, e("ch_let")), 0)
+          assert_eq(state, "and the builder in the chain inlines", calls_in(prog, e("ch_let"), e("mk_pair")), 0)
+          assert_eq(state, "a do chain of record lets with a bind between: all split", records_in(prog, e("ch_do")), 0)
+          assert_eq(state, "and its builder inlines", calls_in(prog, e("ch_do"), e("mk_pair")), 0)
+          assert_eq(state, "a chain that rebinds a name: both lets split", records_in(prog, e("ch_shadow")), 0)
+          assert_eq(state, "a bare use in the middle of a chain stays built, the others split", records_in(prog, e("ch_bare_middle")), 2)
+          assert_eq(state, "a chain binder named like a callee is walked one let at a time: still splits", records_in(prog, e("ch_callee_name")), 0)
+          assert_eq(state, "before the pass: sk_let builds its V2", built_in(prog0, ext, e("sk_let")), 1)
+          assert_eq(state, "a let-bound record at a struct position is not built", built_in(prog, ext, e("sk_let")), 0)
+          assert_eq(state, "the call gets the fields as a literal", arg_kinds(prog, e("sk_let"), "probe", 0), ["lit"])
+          assert_eq(state, "a do-step let at a struct position is not built", built_in(prog, ext, e("sk_do_let")), 0)
+          assert_eq(state, "and the call gets a literal", arg_kinds(prog, e("sk_do_let"), "probe", 0), ["lit"])
+          assert_eq(state, "two struct positions and a lambda: not built", built_in(prog, ext, e("sk_two_uses")), 0)
+          assert_eq(state, "each use is a literal: probe_mix first", arg_kinds(prog, e("sk_two_uses"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "probe_mix second struct position", arg_kinds(prog, e("sk_two_uses"), "probe_mix", 2), ["lit"])
+          assert_eq(state, "probe, in an argument and under a lambda", arg_kinds(prog, e("sk_two_uses"), "probe", 0), ["lit", "lit"])
+          assert_eq(state, "read by field and passed: not built", built_in(prog, ext, e("sk_field_and_pass")), 0)
+          assert_eq(state, "a parameter typed through an alias of the extern type", built_in(prog, ext, e("sk_alias")), 0)
+          assert_eq(state, "a branching let at a struct position splits", built_in(prog, ext, e("sk_branch_let")), 0)
+          assert_eq(state, "and the call gets a literal", arg_kinds(prog, e("sk_branch_let"), "probe", 0), ["lit"])
+          assert_eq(state, "a nested extern type: neither level is built", built_in(prog, ext, e("sk_nested")), 0)
+          assert_eq(state, "and the call gets the outer literal", arg_kinds(prog, e("sk_nested"), "probe_out", 0), ["lit"])
+          let dup = expand(with_dup_fn(prog0))
+          assert_eq(state, "a Sprout fn of the extern's name: not a sink, built", built_in(dup, ext, e("sk_dup")), 1)
+          assert_eq(state, "and the call keeps the variable", arg_kinds(dup, e("sk_dup"), "probe_dup", 0), ["var"])
+          assert_eq(state, "a struct extern used as a value: record route, built", built_in(prog, ext, e("sk_value")), 1)
+          assert_eq(state, "a record captured under a `_` partial is at a struct position of a full call: split", arg_kinds(prog, e("sk_partial"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "so only the literal passed to the partial is built", built_in(prog, ext, e("sk_partial")), 1)
+          assert_eq(state, "a wrapper that passes its parameter at a struct position is field-only: third inlines",
+                    calls_in(prog, e("sk_third"), e("third")), 0)
+          assert_eq(state, "and the V2 is not built", built_in(prog, ext, e("sk_third")), 0)
+          assert_eq(state, "the record reaches the extern as a literal", arg_kinds(prog, e("sk_third"), "probe", 0), ["lit"])
+          assert_eq(state, "a let-bound record at two wrapper calls: not built", built_in(prog, ext, e("sk_third_let")), 0)
+          assert_eq(state, "both wrapper calls inline", calls_in(prog, e("sk_third_let"), e("third")), 0)
+          assert_eq(state, "a builder call at a struct position inlines", calls_in(prog, e("bl_call"), e("mk_v2")), 0)
+          assert_eq(state, "and the call gets a literal", arg_kinds(prog, e("bl_call"), "probe", 0), ["lit"])
+          assert_eq(state, "and builds no record", built_in(prog, ext, e("bl_call")), 0)
+          assert_eq(state, "a builder call at a struct position in a do block inlines", calls_in(prog, e("bl_do"), e("mk_v2")), 0)
+          assert_eq(state, "and builds no record", built_in(prog, ext, e("bl_do")), 0)
+          assert_eq(state, "an effectful earlier argument is bound first: order kept", arg_kinds(prog, e("bl_order"), "probe_ks", 0), ["var"])
+          assert_eq(state, "the builder inlines", calls_in(prog, e("bl_order"), e("mk_v2")), 0)
+          assert_eq(state, "and its record is a literal", arg_kinds(prog, e("bl_order"), "probe_ks", 1), ["lit"])
+          assert_eq(state, "two builders around an effectful argument: first literal", arg_kinds(prog, e("bl_two"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "the effectful argument is bound", arg_kinds(prog, e("bl_two"), "probe_mix", 1), ["var"])
+          assert_eq(state, "second literal", arg_kinds(prog, e("bl_two"), "probe_mix", 2), ["lit"])
+          assert_eq(state, "both builders inline", calls_in(prog, e("bl_two"), e("mk_v2")), 0)
+          assert_eq(state, "a builder the budget refuses stays a call: one of five", calls_in(prog, e("bl_refused"), e("bigv")), 1)
+          assert_eq(state, "and the others built nothing", built_in(prog, ext, e("bl_refused")), 0)
+          assert_eq(state, "a builder in a field of a literal is not hoisted: mk_inn stays", calls_in(prog, e("bl_nested"), e("mk_inn")), 1)
+          assert_eq(state, "the literal stays at the position", arg_kinds(prog, e("bl_nested"), "probe_out", 0), ["lit"])
+          assert_eq(state, "a branch written at a struct position is left as it is", arg_kinds(prog, e("bl_branch"), "probe", 0), ["other"])
+          assert_eq(state, "and its two literals are built", built_in(prog, ext, e("bl_branch")), 2)
+          assert_eq(state, "a builder in a literal, beside a builder at another position: the literal is bound and splits", built_in(prog, ext, e("bl_nested_bound")), 0)
+          assert_eq(state, "and both builders inline", calls_in(prog, e("bl_nested_bound"), e("mk_inn")) + calls_in(prog, e("bl_nested_bound"), e("mk_v2")), 0)
+          assert_eq(state, "a builder at another position let-binds the branch too, and it splits: a literal", arg_kinds(prog, e("bl_branch_bound"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "the branch literals are not built", built_in(prog, ext, e("bl_branch_bound")), 0)
+          assert_eq(state, "and the builder inlines", calls_in(prog, e("bl_branch_bound"), e("mk_v2")), 0)
+          assert_eq(state, "and its record is a literal", arg_kinds(prog, e("bl_branch_bound"), "probe_mix", 2), ["lit"])
     summary(state)

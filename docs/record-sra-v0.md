@@ -1,7 +1,8 @@
 # Record scalar replacement: inline record builders, split record lets (v0)
 
 Status: stages 1 to 3 landed (stages 1 and 2 in PR #915; stage 3, §9: `if`/`match` in callees,
-branch builders, the re-split of a record field, in PR #962); the rest in §8.
+branch builders, the re-split of a record field, in PR #962); §10 (do-step lets, struct extern
+arguments) landed after; the rest in §8.
 Issue #913. A compiler optimisation: no syntax, semantics, typing or diagnostic change, so
 nothing here is normative and `docs/spec-v0.md` is untouched.
 
@@ -42,7 +43,7 @@ Goals:
 
 Non-goals (follow-ups, each with a negative test):
 - A general inliner.
-- `do`-block `let` (`TDoLetStep`). v0 handles `let..in` / `where` only.
+- ~~`do`-block `let` (`TDoLetStep`). v0 handles `let..in` / `where` only.~~ (§10)
 - ~~Splitting through `if` or `match`~~ (§9: a branch builder read by field splits through its
   branches; a result that escapes does not).
 - Records that cross a call that does not inline, or are stored in a structure.
@@ -111,7 +112,8 @@ A *builder* is an eligible callee whose tail, past its leading lets, is one `TRe
 builder* one whose tail branches into literals, variables and constants (§9.1).
 
 A parameter is *field-only* when each occurrence in the body is the base of a `TGetField`, or an
-argument at a field-only parameter of an eligible callee. Computed callee-first, so
+argument at a field-only parameter of an eligible callee, or (§10) the whole argument at a struct
+position of a struct extern. Computed callee-first, so
 `length(v) = sqrt(length_squared(v))` and `length_squared(v) = dot(v, v)` both have `v`
 field-only.
 
@@ -170,6 +172,10 @@ The split emits `let x$f$N$ri = e_f` for each field **in declaration order** (th
 rewrites each `TGetField x f` to `TVar x$f$N$ri` at the field's type. A lambda that read `x.f` now
 captures the scalar; closure conversion handles it like any local. User lets split too
 (`q_rot`'s `t`).
+
+A chain of lets (or the steps of a `do`) is walked in one pass, not one let at a time: one scan for
+every record let's variable, the walk of the values, then the decisions innermost first and one
+substitution (§10.7). The decisions are the ones above.
 
 ### 4.5 Order and budget
 
@@ -259,7 +265,7 @@ Behaviour, results identical with `SPROUT_OPT_OFF=rec_inline`:
 
 Negatives (still a call): recursive, unannotated generic, constrained (dict param), effectful,
 over `K`, a branch builder whose result escapes (`neg_if_tail`), linear record, partial
-application, `do`-let. Stage 3's tests are in §9.6. `specialise` runs
+application. (`do`-let was a negative until §10.) Stage 3's tests are in §9.6. `specialise` runs
 before this pass, so a constrained function called at a concrete type is a closed copy with no
 dictionary and does inline; the constrained negative needs a polymorphic caller.
 
@@ -420,7 +426,7 @@ field let to split does not walk again.
   split (`esc`, `esc_list`).
 - A branch with a call a copy cannot repeat (effectful, a constructor) is not split.
 - `r with (f = e)` is untouched: an update is not a callee-body form and not a record source.
-- `do`-block `let` is untouched.
+- ~~`do`-block `let` is untouched.~~ It splits (§10).
 
 ### 9.6 Tests
 
@@ -455,3 +461,156 @@ A cap is a cliff: a callee just over K gains nothing, so 160 gains almost nothin
 gains most of what unlimited inlining gives. The budget moves little past 512. The 63 `examples/`
 compile to the same IR line counts at every setting, the compiler's self-compile time does not move
 (4.2 to 4.4 s), and the consumer's `clang -O2` time goes from 0.25 to 0.30 s.
+
+## 10. Do-step lets and struct extern arguments
+
+Closes BACKLOG **A struct extern argument that is not a literal is still built**, and the do-let part
+of **`rec_inline` gaps**. A compiler optimisation: no syntax, typing, semantics or diagnostic change.
+
+### 10.1 Problem
+
+- A `do` step `let x = R(..)` (or a builder call) was never split, though `let..in` is: the shape
+  every effectful function has stayed boxed.
+- A struct extern (c-structs §4.5) takes the allocation-free flat shim only for a record literal
+  written in the call. A record bound by a `let` and passed, or a builder call at the position, was
+  built and read back by the record shim. The literal-in-call figure was 7.78 against 0.92 ns per call
+  (c-structs §6.1); the let, do-let and builder paths cost as much as the record route (§10.6).
+
+### 10.2 Design
+
+- **Do-step lets.** `walk_steps` treats `let x = e` followed by steps as `let x = e in <the steps>`
+  (`walk_let_step`): the walk, the split and its order and budget rules are `walk_let`'s, and the lets
+  it makes come back as steps (the floated ones first, then one per field in declaration order). `x`
+  is expected to split under `split_expected`, with the later steps as the body, scoped as
+  `subst_steps` scopes them (a later `let`, `<-` pattern or arm pattern that rebinds `x` hides it from
+  what follows). A use inside a lambda is a capture: a field read splits, the whole record is a bare use.
+- **Struct sinks.** A call of a struct extern is a field-only consumer at each struct position: `x` as
+  the whole argument counts like an argument at a field-only parameter (§4.1), so a parameter of a
+  Sprout function that is only passed at struct positions is field-only too (`third(v) = probe_len(v)`
+  inlines where it gets a flat argument). The position is known from the program's struct externs
+  (`c_layout.struct_externs`, the set `ast_to_ir` marshals, passed to `expand_program`) and holds when
+  every parameter is passed and no local has the extern's name. A literal of the position's type is read
+  leaf by leaf, so `x` as a field of it, at a nested extern type's position, counts too.
+- **The rewrite.** When `x` splits, `subst` rewrites each occurrence of `x` at a struct position to the
+  literal `R(f_1 = x$f_1.., ..)` of its fields' variables, in declaration order, at the occurrence's
+  position, with each field's type taken from the split value. It holds variables only, so it evaluates
+  nothing; `ast_to_ir` takes the flat shim for a literal and builds no record. `subst` tracks binders
+  as `splittable` does, so it rewrites exactly where `splittable` counted.
+- **Builders at a position.** A struct extern call with a builder call at a struct position is
+  rewritten `f(a, mk(b))` to `let p1 = a in let p2 = mk(b) in f(p1, p2)`: each argument that is not a
+  variable, literal or field read is bound in argument order, as an inlined call's are, so arguments
+  still evaluate once, left to right, before the call. The let of the builder then splits. A builder
+  the budget refuses leaves a variable at the position: the record route, as before.
+
+### 10.3 What stays built
+
+A record with any other bare use (stored, returned, passed at a parameter that is not field-only,
+captured whole); a builder refused by eligibility or the budget; a builder written as a field of a
+literal at a struct position (`f(Outer(a = .., i = inner_of(..)))`: hoisting it would run it before the
+fields declared before it); a branch written directly at a struct position (the same value let-bound
+does split). Those two stay built only when no other struct position of the call holds a builder call;
+when one does, `bind_sink_args` let-binds every non-trivial argument, left to right, and the bound
+branch or literal splits too (`tests/stdlib/compiler/test_rec_inline_pass.spr`, `bl_branch_bound`,
+`bl_nested_bound`). Also built: a struct extern used as a value (eta: the record shim); `x <- e` bind
+steps; the record a struct extern returns. A record captured under a `_` partial application
+(`probe_mix(v, 2, _)`) is a struct position of a full call in the lambda it desugars to, so it splits.
+No width cap: a split record a lambda captures becomes one capture per field (LLVM's `argpromotion`
+refuses more than three operands, to protect call ABI width; no call's ABI changes here).
+
+### 10.4 Premises of the struct sink
+
+- P1. A direct saturated call of a struct extern reaches `translate_struct_extern_call` and takes the
+  flat route when a struct position holds a `TRecord` named as the position's type.
+- P2. The set `rec_inline` reads is the set `ast_to_ir` marshals: both from `c_layout.struct_externs`.
+- P3. No pass between `rec_inline` and `ast_to_ir` (BCE, Phase B) rewrites a `TRecord`.
+- P4. A literal's name and the position's type are the same canonical record name.
+
+If P1 or P2 failed, each use site would build its own record: N allocations where there was one, with no
+error. `tests/target_flags/struct_sinks.spr` (`just test-target-flags`) reads the IR for it: a split
+record used at two call sites and under a lambda emits no record and calls only the flat shim.
+A linear record is never split (`record_entry`), as before.
+
+### 10.5 Tests
+
+`tests/stdlib/compiler/test_rec_inline_pass.spr` (typed ASTs): do-let splits (literal, builder, later
+`let` and `<-` rebinding, after a `Maybe` bind, in a lambda, nested), and its negatives (whole capture,
+non-field-only argument); struct sinks (`let..in`, do-let, two positions and a lambda, read and passed,
+through an alias, a branching let, nested extern types, a Sprout `fn` named like the extern, value use, a
+`_` partial, the `third` wrapper, builders with an effectful argument beside them, a budget-refused
+builder, a builder nested in a literal or a branch at the position, alone and beside a builder), and a
+local named like the extern (unbundled). `tests/extern_abi/struct_sinks.spr`: evaluation order and GC
+stress; `just extern-abi-e2e` also builds it with `SPROUT_OPT_OFF=rec_inline` (at -O0) and expects the
+same output. `tests/stdlib/test_rec_inline.spr`: do-let values.
+
+### 10.6 Measurement
+
+`bench/struct_call/bench.sh 9` on `StringView` (c-structs §6.1), median ns per call, before and after
+(load average 13 to 25, read the ratios; `bench/results-2026-12-26-struct-sinks.md`):
+
+| path | before | after | after / scalar |
+|---|---:|---:|---:|
+| `struct_let`: `let..in` record, passed | 8.62 | 0.83 | 0.99x |
+| `struct_do_let`: do-step record, passed | 8.93 | 0.90 | 1.08x |
+| `struct_builder`: `view(data, length)` at the call | 8.48 | 0.85 | 1.01x |
+
+The general do-step split changes no IR in this tree: the compiler's self-compile and all 98 `examples/`
+emit byte-identical IR (and the 80 golden IR files have 0 differences), so there is no do-step record
+read only by field to split there; the self-compile time is unchanged (noise) and both cost gates report
+the same object and arena-byte counts. The cases are the fixtures of §10.5.
+
+### 10.7 Compile cost of the split on a long block
+
+`walk_let` asked `split_expected` over the whole rest of the block for each record let, then `subst`
+copied the rest: a block of N record lets, each read only by field, cost N^2 scans and copies. Each
+binder also filtered `Ctx.flat`, a list, so the scans paid that per binder too: cubic. Profile (stage 1,
+`sample`): 82% of a block of A's shape in `flat_without`, 7% in `cx_bind_names`, which the scans call at
+every binder. Stage 1 `--emit-ir`, user seconds (median of 3) and allocation counts from
+`SPROUT_DEBUG_ALLOC=1` (`sprout_obj`: exact repeats), one program per row: A is a `do` block of N
+`let v_i = P(x = i, y = i + 1)` steps, each followed by `print` of its fields; B is N nested `let v_i =
+P(..) in` read by field in a tail sum; C is A with `SPROUT_OPT_OFF=rec_inline`.
+
+| shape | N | before s | before sprout_obj | after s | after sprout_obj |
+|---|---:|---:|---:|---:|---:|
+| A do-block | 250 | 0.99 | 37.3 M | 0.30 | 2.75 M |
+| A | 500 | 6.72 | 267.6 M | 0.44 | 3.61 M |
+| A | 1000 | 48.11 | 2065 M | 0.88 | 5.75 M |
+| B `let..in` | 250 | 1.03 | 31.4 M | 0.88 | 13.1 M |
+| B | 500 | 6.11 | 181.1 M | 2.37 | 44.7 M |
+| B | 1000 | 33.28 | 1217 M | 11.45 | 169.6 M |
+| C pass off (A) | 250 / 500 / 1000 | 0.18 / 0.24 / 0.51 | 2.7 M / 3.5 M / 5.6 M | same | same |
+| B with the pass off | 250 / 500 / 1000 | 0.56 / 1.7 / 6.3 | 8.4 M / 26.0 M / 95.1 M | same | same |
+
+On A the pass now costs what it costs off: 2.75 M against 2.71 M objects at 250, 5.75 M against 5.56 M at
+1000. B is still above linear, and that is not this pass: with `rec_inline` off B allocates 8.4 / 26.0 /
+95.1 M, quadratic from the passes after it (the BACKLOG entry for chained `let`s), and the split only
+adds the scalar lets they then walk. The pass's own share of B is what `just rec-inline-cost-gate`
+measures, with the later passes left out.
+
+**The chain walk** (`walk_chain_let` for a `let..in` chain, `walk_do` for the steps of a `do`, both over
+`walk_spine`) takes the same decisions, in the same order, as the one-let walk, and rewrites once:
+
+1. One scan of the chain (`occ`, rule `Expect`) says, for every record let's variable at once, whether
+   `split_expected` would say yes. `occ` carries an environment of the candidate variables in scope and
+   shadows a name where it is rebound, as `splittable` did for one.
+2. Forward, each link's value is walked with the same `Gen`, `flat` and held budget as `walk_let`
+   gives it.
+3. Backward, innermost first, each link is decided as `split_let` decides it. A literal splits when
+   nothing after it holds a use of its variable that `subst` would refuse (`occ`, rule `Walked`; the
+   refusals accumulate as the walk passes each link). A split is not rewritten then: it leaves its field
+   lets and the variable they replace, and one scan of the finished chain (`sub_all`, which replaces
+   every split variable at once) applies all the rewrites.
+4. A link that splits through branches, or whose fields are record sources in turn, is done the old way
+   (`back_barrier`): the part after it is rebuilt, the let is split by `split_let` and `rewalk_split`
+   walks the result.
+
+A chain whose binders include a name the scans read `locals` for (a callee, a free name of one, a struct
+extern: `Ctx.special`) is walked one let at a time, because a batched scan cannot tell what such a binder
+changes. `Ctx.flat` is a `Set`, so a binder removes its name in log time. The output is the one-let walk's:
+all of `tests/stdlib/compiler/test_rec_inline_pass.spr` and `tests/stdlib/test_rec_*.spr` pass unchanged,
+and the compiler's self-compile, all `examples/` and the corpus of §10.5 emit byte-identical IR.
+
+**Guard.** `just rec-inline-cost-gate` ([gates.md](gates.md) §Splitting record lets): the pass alone,
+over a `do` block and a `let..in` chain of N record lets at N = 100, 200, 400. Per record let: 316 / 287
+objects and 13.7 / 12.3 KB of arena (`do` / `let`), growth 104/100 at 2N. The same gate on the code before
+this change reads 156 K objects per let at the first size and 380/100 growth. Real code is far from
+this: the 98 examples and the compiler show no change in compile time (§10.6).

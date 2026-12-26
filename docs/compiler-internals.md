@@ -434,7 +434,11 @@ let that reads its result by field is split through the branches, one let per fi
 scrutinee bound once and every arm variable and arm let renamed per copy (`split_branch`; what a
 copy repeats holds no call, `branch_size`; the first trap is the call's,
 [record-sra-v0.md §9.3](record-sra-v0.md)).
-The lets a split makes are walked again, so a record field built by a call splits in turn. The walk keeps every name a binder above it binds (`Ctx.locals`) and checks it
+The lets a split makes are walked again, so a record field built by a call splits in turn. A `do` step
+`let x = e` splits the same way (`walk_let_step`: the steps after it are the let's body), and a struct
+extern's argument position reads its record by field: a bound record or a builder call passed there is
+split and the call gets a literal of the fields' variables, which takes the flat shim
+([record-sra-v0.md §10](record-sra-v0.md)). The walk keeps every name a binder above it binds (`Ctx.locals`) and checks it
 in one lookup, `callee_at`: a call stays when its target is itself a local name, or when the
 callee's free names (the top-levels its prepared body reads, call targets included) include a
 local name at the call site. So the pass needs no bundler rename and runs on any program. Leading

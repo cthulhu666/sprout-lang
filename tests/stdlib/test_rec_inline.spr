@@ -132,6 +132,22 @@ fn waste(a: Vec3, b: Vec3) -> Double !{IO} =
        _ <- print(to_string(t))
        n
 
+# Do-step lets bound to builder calls and read by field (docs/record-sra-v0.md §10): `t` and `u` split,
+# `u` is also passed at a field-only parameter. (1, 2, 3) + (3, 2, 1) = (4, 4, 4); `u` = (8, 8, 8).
+fn do_let_twice(a: Vec3, b: Vec3) -> Double !{IO} =
+  do
+    let t = vec3.add(a, b)
+    let u = vec3.scale(2.0, t)
+    t.x + u.y + vec3.dot(u, t)
+
+# A do step that rebinds the name of a split record hides it from the steps after it.
+fn do_let_rebind(a: Vec3, b: Vec3) -> Double !{IO} =
+  do
+    let t = vec3.sub(a, b)
+    let n = t.x * t.x + t.y * t.y + t.z * t.z
+    let t = n + 1.0
+    t + n
+
 # A `!{}` builder is pure.
 fn pure_b(x: Double) -> Vec3 !{} = Vec3(x = x, y = x, z = x)
 
@@ -274,6 +290,8 @@ fn sqrt_pick(c: Bool, a: Double, b: Double) -> Double =
 fn main() -> Unit !{IO} =
   do
     w <- waste(vec3.new(1.0, 2.0, 3.0), vec3.new(1.0, 2.0, 3.0))
+    dl_twice <- do_let_twice(vec3.new(1.0, 2.0, 3.0), vec3.new(3.0, 2.0, 1.0))
+    dl_rebind <- do_let_rebind(vec3.new(1.0, 2.0, 3.0), vec3.new(3.0, 2.0, 1.0))
     let a = Quat(w = 1.0, v = vec3.new(2.0, 3.0, 4.0))
     let b = Quat(w = 0.5, v = vec3.new(1.0, 0.0, -1.0))
     let c = Quat(w = -0.25, v = vec3.new(0.5, -2.0, 3.0))
@@ -330,5 +348,7 @@ fn main() -> Unit !{IO} =
       check_eq("arm let with an in-place call, then", grow_sum(true), 2),
       check_eq("arm let with an in-place call, else", grow_sum(false), 0),
       check_eq("builder call with a call argument in a branch, then", sqrt_pick(true, 16.0, 7.0), 5.0),
-      check_eq("builder call with a call argument in a branch, else", sqrt_pick(false, 16.0, 7.0), 9.0)
+      check_eq("builder call with a call argument in a branch, else", sqrt_pick(false, 16.0, 7.0), 9.0),
+      check_eq("do-step lets of builder calls", dl_twice, 108.0),
+      check_eq("do-step let rebound by a later step", dl_rebind, 17.0)
     ])

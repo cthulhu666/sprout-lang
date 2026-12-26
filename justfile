@@ -2028,13 +2028,26 @@ extern-abi-e2e: bootstrap-from-seed
       echo "expected ($base.out):" >&2; cat "$base.out" >&2; exit 1
     fi
   done
+  # The struct sinks fixture again with `rec_inline` off (docs/record-sra-v0.md §10.5): the flat route
+  # and the record route print the same. Only this fixture, at -O0.
+  off=struct_sinks
+  SPROUT_OPT_OFF=rec_inline "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --target "$TARGET" "{{stdlib_root}}" "tests/extern_abi/$off.spr" > "$TMPD/$off-off.ll" 2>"$TMPD/err" \
+    || { echo "extern-abi-e2e: emit-IR with rec_inline off failed for $off" >&2; cat "$TMPD/err" >&2; exit 1; }
+  clang "$TMPD/$off-off.ll" "tests/extern_abi/$off.c" {{runtime_src}} -O0 {{clang_extra}} -lm -o "$TMPD/$off-off" 2>"$TMPD/err" \
+    || { echo "extern-abi-e2e: clang failed for $off with rec_inline off" >&2; cat "$TMPD/err" >&2; exit 1; }
+  rc=0
+  out=$(limited "$TEST_TO" "$TMPD/$off-off" 2>&1) || rc=$?
+  if [[ $rc -ne 0 || "$out" != "$(cat "tests/extern_abi/$off.out")" ]]; then
+    echo "extern-abi-e2e: $off with SPROUT_OPT_OFF=rec_inline exited $rc and printed:" >&2; echo "$out" >&2
+    echo "expected (tests/extern_abi/$off.out):" >&2; cat "tests/extern_abi/$off.out" >&2; exit 1
+  fi
   if (( checked == 0 )); then
     echo "extern-abi-e2e: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
   fi
   if (( sroa_checked != $(wc -w <<<"$sroa_fixtures") )); then
     echo "extern-abi-e2e: the SROA check ran on $sroa_checked of: $sroa_fixtures — a name is stale" >&2; exit 1
   fi
-  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2)"
+  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2; $off also with rec_inline off)"
 
 # What a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a): a parking runtime
 # operation traps on entry (all 18 entries), `try_accept` and a zero wait do not, a panic or a match no
@@ -5447,6 +5460,8 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     # One invocation for all three: each rebuilds stage-2, and two parallel entries would
     # write the same binary at once. `just` runs a shared dependency once per call.
     "compile-cost|rooting-cost-gate scc-cost-gate verify-roots"
+    # Builds its own probe binary, so it shares nothing with the stage-2 entry above.
+    "rec-inline-cost|rec-inline-cost-gate"
     # `just test` runs front-end-agreement, package-resolution and renaming-termination, but CI
     # runs ci-fast-gates, not `test`, so each needs its own entry here (21s, 4s, 3s).
     "front-end-agreement|test-front-end-agreement"
@@ -5782,6 +5797,19 @@ scc-cost-gate: bootstrap-from-seed build-stage2
   SPROUT_SCC_COST_BIN="{{build_dir}}/compile_driver_bin_stage2" \
   SPROUT_SCC_COST_STDLIB="{{stdlib_root}}" bash scripts/scc_cost_gate.sh
 
+# Prices `rec_inline` per record let: a `do` block and a `let..in` chain of N record lets at three
+# doubling sizes. The probe (tests/cost/rec_inline_pass.sprout) is a compiled program that runs the
+# pass or not, so, as in json-cost-gate, the budget is on the difference; the working tree's pass is
+# in the probe's own source, so stage-1 is enough (docs/gates.md §Splitting record lets).
+rec-inline-cost-gate: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  SRC="tests/cost/rec_inline_pass.sprout"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$SRC" > "{{build_dir}}/rec_inline_cost.ll"
+  clang "{{build_dir}}/rec_inline_cost.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/rec_inline_cost"
+  SPROUT_REC_INLINE_COST_BIN="{{build_dir}}/rec_inline_cost" \
+  SPROUT_REC_INLINE_COST_STDLIB="{{stdlib_root}}" bash scripts/rec_inline_cost_gate.sh
+
 # Post-rooting root verifier (stdlib/compiler/ir_verify.sprout): with
 # SPROUT_VERIFY_ROOTS=1 the compiler checks every rooted function and fails on a
 # violation. Runs over the smoke shapes, the examples and the compiler itself.
@@ -5832,7 +5860,7 @@ gate-quick: fmt-check test compile-examples-stage1 smoke-shapes bundle-smoke
 # See docs/gates.md §Definition of Done.
 # The Definition of Done's gates (AGENTS.md), each once, one at a time.
 [group('gate')]
-dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e c-callback-traps extern-abi-struct-check gc-gen-check
+dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec-inline-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e c-callback-traps extern-abi-struct-check gc-gen-check
 
 # Full CI-parity battery.  Dependencies are ordered cheap->expensive so a failure
 # surfaces fast; `just` runs them sequentially and deduplicates the shared
@@ -5840,7 +5868,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate run
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate spec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

@@ -1,0 +1,32 @@
+module main
+
+import stdlib.argv as argv
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.rec_inline as rec_inline
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.source as source
+import stdlib.compiler.typed_ast as typed_ast
+
+# `scripts/rec_inline_cost_gate.sh` prices `rec_inline.expand_program` with this: it checks the
+# program named by argument 0 (against the stdlib at argument 1), then runs the pass over it or, for
+# argument 2 `baseline`, does not. Either way it counts the nodes of what it has, which makes the pass
+# run. The runtime prints its allocation counters at exit, so the difference between the two runs is
+# the pass and nothing else; the front end's own cost, which is not linear in a long block, cancels.
+
+fn expand(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  match prog with
+  | typed_ast.TypedProgram decls -> rec_inline.expand_program(prog, c_layout.struct_externs(decls))
+
+fn run(path: String, stdlib_root: String, baseline: Bool) -> Unit !{IO} =
+  do
+    r <- compiler.compile_phase_lower_with_roots(source.FilePath(path), source.StdlibRoot(stdlib_root), Nil)
+    match r with
+    | typed_ast.TypedErr _ _ -> print("cost-probe error")
+    | typed_ast.TypedOk prog _ ->
+        let out = if baseline then prog else expand(prog)
+        in print(`cost-probe nodes=${int_to_string(typed_ast.node_count(out))}`)
+
+fn main() -> Unit !{IO} =
+  match (argv.get(0), argv.get(1), argv.get(2)) with
+  | (Ok (Just path), Ok (Just root), Ok mode) -> run(path, root, mode == Just("baseline"))
+  | _ -> print("usage: rec_inline_pass <file> <stdlib root> [baseline]")
