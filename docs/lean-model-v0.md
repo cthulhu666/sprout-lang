@@ -535,8 +535,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      types do not carry that arity: `mkArr` flattens, so `\x -> \y -> e` and a two-parameter
      `fn` have one type, and `Peel` types both `f(a, b)` and `f(a)`. T1 allows this abort too.
      The semantics runs on `Expr`. A pass renames each free top-level name `g` to `@g`, which no
-     binder can take, so the values substitution inserts are closed and nothing is captured
-     (a local may shadow a top-level `fn`). The runtime typing drops `ArityOk` (substituting a
+     binder may take (`Program.NoAt`), so the values substitution inserts are closed and
+     nothing is captured (a local may shadow a top-level `fn`). The runtime typing drops `ArityOk` (substituting a
      named `fn` into a callee position must stay typed), `covers` and `unreachableAt` (T1 allows
      a stuck match), and adds one subsumption rule. One PR per step:
      - ~~**2d-1: variance soundness.**~~ Landed. A flow between two instances of a declared type
@@ -557,14 +557,17 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        rule 1 and §5.3 are restated: the spec said too many arguments to a function value is a
        type error, and also that a mismatch in either direction aborts. The compiler accepts
        `f(1, 2)` on `\x -> \y -> …` and aborts, and rejects more arguments than the type's
-       arrows take. A §6 snapshot joins `formal/spec-snapshot/`. That no binder is named `@…` is
-       left to 2d-4, which needs it.
+       arrows take. A §6 snapshot joins `formal/spec-snapshot/`. Sprout source cannot name
+       anything `@…`, but `Expr` can, and a binder `@g` would capture a renamed `g`:
+       `Program.NoAt` rules that out, a premise of T1.
      - **2d-3: program premises.** `Program.Typed` allows duplicate names, any number of
        `main`s and any group order. A lemma beside T2 gives what the checker checks: unique
-       top-level names, none of them `print_str`, one `main`, and a concrete group order.
+       top-level names, one `main`, and a concrete group order. The checker accepts a user
+       `print_str`, which shadows the prelude's; the semantics follows (`RtEnv.isPrint`).
      - **2d-4: runtime typing.** `HasType` into the runtime judgment; `Flows` transitivity (by
        the middle type's size: a parameter and a contravariant argument reverse direction);
-       every type in a derivation `Solved`; value and skolem substitution.
+       every type in a derivation `Solved`; value and skolem substitution, under
+       `Program.NoAt` (a value inserted under a binder `@g` is captured without it).
      - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a

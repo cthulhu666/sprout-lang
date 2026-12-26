@@ -459,9 +459,9 @@ Lambda expressions are anonymous functions.
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
   parameter count and returns that function. A call to a function **value** — a
   `let`-bound lambda, say — is not checked against its arity: a count other than the
-  value's arity, more or fewer, compiles and stops at run time (`runtime error: this
-  function value expects N arguments, got M`). More arguments than the value's type
-  takes, counting every arrow, is a type error.
+  value's arity, fewer or more (up to what its type takes, counting every arrow),
+  compiles and stops at run time (`runtime error: this function value expects N
+  arguments, got M`). More arguments than the value's type takes is a type error.
 - A **data constructor is a function value when named without parentheses**, and
   under-applying one is the same compile error as under-applying a function. A
   constructor `C` of arity N>0 mentioned in value position denotes exactly
