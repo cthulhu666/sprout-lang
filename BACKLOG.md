@@ -2136,7 +2136,8 @@ deferral happened, not for current behaviour. Still open:
   function with both is copied twice (`mutvec_sort_by$spec_Double$Double`) under two naming
   schemes. They were kept apart while `specialise` was off by default; it is on now. One key of
   evidence plus scalars would make one copy and one walker. `SPROUT_OPT_OFF=spec` must still leave
-  vectors flagged. `docs/pointer-free-vectors-v0.md` §4.3.
+  vectors flagged. `fnspec` keys by bound functions, a third scheme (`g$fn_<i>_<f>`).
+  `docs/pointer-free-vectors-v0.md` §4.3.
 - [ ] `P2` **Pure forwarders pay GC rooting: collapse them before `ir_rooting`.** After
   specialisation `fold$spec_List` is only `fold_values(step, init, xs)` and the `List` instance only
   `list_fold(…)`; each pushes 3 roots around a tail call whose operands are dead after it (`init`

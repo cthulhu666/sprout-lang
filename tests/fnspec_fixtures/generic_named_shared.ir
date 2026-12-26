@@ -1,0 +1,6 @@
+stress
+agree
+on count 1 define i64 @main.twice$fn_0_main_ident(
+on count 2 call i64 @main.twice$fn_0_main_ident(
+on body main.twice$fn_0_main_ident has call i64 @main.ident(
+off lacks $fn_

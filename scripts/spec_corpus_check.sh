@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# Specialisation corpus check (docs/specialisation-v0.md §7 M2).
+# Pass corpus check (docs/specialisation-v0.md §7 M2; docs/closure-specialisation-v0.md §6).
 #
 # Compiles every golden-IR corpus file (examples/*.sprout, tests/smoke_shapes/*.spr) with the
-# pass off (SPROUT_OPT_OFF=spec) and with the default (pass on),
-# using the invocation the golden scripts use. Checks:
+# pass off and on, using the invocation the golden scripts use. The pass is `spec` (off is
+# SPROUT_OPT_OFF=spec, on is the default) or, with `--pass fnspec`, `fnspec` (off is the default,
+# on is SPROUT_OPT_ON=fnspec). The sentinel is some `$spec_` define, or some `$fn_` define for
+# fnspec, so a pass that copies nothing fails. `just gate` runs both modes. Checks:
 #   A (--off-golden-ref <ref> only): the pass-off output equals the golden at <ref>, byte for byte.
-#   B: every define the pass adds is a `$spec_` clone of a pass-off define, a lifted
-#      `__sprout_ir_*` function, or a CPR worker `X_worker` (X defined off and on) called from
-#      a `$spec_` define or from another such worker; every define it removes has no reference left in the
-#      pass-on IR. The rule is in spec_corpus_lib.sh, tested by `just test-spec-corpus-rule`.
+#   B: every define the pass adds is a `$spec_` clone, a `$fn_` copy or a `$lam<k>` lambda of a
+#      pass-off define, a lifted `__sprout_ir_*` function, or a CPR worker `X_worker` (X defined
+#      off and on) called from a copy or from another such worker; every define it removes has no
+#      reference left in the pass-on IR. The rule is in spec_corpus_lib.sh, tested by
+#      `just test-spec-corpus-rule`.
 #   C: each program in tests/spec_corpus_run.txt prints the same text and exit status on and off.
 # Each compile is bounded at 60 s, each run at 30 s.
 #
-# Run: mise exec -- just spec-corpus-check [--off-golden-ref <git-ref>]
+# Run: mise exec -- just spec-corpus-check [--pass spec|fnspec] [--off-golden-ref <git-ref>]
 set -uo pipefail
 
 C="${SPROUT_STAGE1:-build/compile_driver_bin_stage1}"
@@ -24,11 +27,22 @@ COMPILE_LIMIT=60
 RUN_LIMIT=30
 fail=0
 ref=""
-case "${1:-}" in
-  "") ;;
-  --off-golden-ref) ref="${2:?--off-golden-ref needs a git ref}"; [ $# -eq 2 ] || { echo "usage: $0 [--off-golden-ref <ref>]" >&2; exit 2; } ;;
-  *) echo "usage: $0 [--off-golden-ref <ref>]" >&2; exit 2 ;;
+PASS=spec
+USAGE="usage: $0 [--pass spec|fnspec] [--off-golden-ref <ref>]"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --off-golden-ref) [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 2; }; ref="$2"; shift 2 ;;
+    --pass) [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 2; }; PASS="$2"; shift 2 ;;
+    *) echo "$USAGE" >&2; exit 2 ;;
+  esac
+done
+case "$PASS" in
+  spec)   SENTINEL='$spec_' ;;
+  fnspec) SENTINEL='$fn_' ;;
+  *) echo "$USAGE" >&2; exit 2 ;;
 esac
+# The switches must not leak in from the caller.
+unset SPROUT_OPT_ON SPROUT_OPT_OFF
 
 if [[ "$(uname)" == "Darwin" ]]; then
   CLANG_EXTRA=(-framework Security -framework CoreFoundation)
@@ -48,11 +62,16 @@ gold_show() { # <src>
   if [ -n "$ref" ]; then git show "$ref:$GOLD/$(flatten_name "$1")"; else cat "$GOLD/$(flatten_name "$1")"; fi
 }
 
-# <on|off> -> sets ENVS to the env argv for the compiler: `env` plus SPROUT_OPT_OFF=spec when off.
+# <on|off> -> sets ENVS to the env argv for the compiler: `env` plus the pass's switch
+# (SPROUT_OPT_OFF=spec when off, SPROUT_OPT_ON=fnspec when on).
 # Starts with `env` so the array is never empty (macOS bash 3.2 errors on "${empty[@]}" under -u).
 set_envs() {
   ENVS=(env)
-  [ "$1" = off ] && ENVS+=(SPROUT_OPT_OFF=spec)
+  if [ "$PASS" = fnspec ]; then
+    [ "$1" = on ] && ENVS+=(SPROUT_OPT_ON=fnspec)
+  else
+    [ "$1" = off ] && ENVS+=(SPROUT_OPT_OFF=spec)
+  fi
   return 0
 }
 
@@ -82,7 +101,7 @@ run_one() { # <binary> -> combined output plus an exit line
 
 nfiles=0
 nruns=0
-ncopies=0  # files whose pass-on IR has a copy; 0 means the pass never ran
+ncopies=0  # files whose pass-on IR has a sentinel define; 0 means the pass never ran
 for src in examples/*.sprout tests/smoke_shapes/*.spr; do
   [ -f "$src" ] || continue
   gold_exists "$src" || continue
@@ -118,7 +137,7 @@ for src in examples/*.sprout tests/smoke_shapes/*.spr; do
 
   defs "$TMP/$name.off.ll" > "$TMP/off.defs"
   defs "$TMP/$name.on.ll" > "$TMP/on.defs"
-  grep -qF '$spec_' "$TMP/on.defs" && ncopies=$((ncopies + 1))
+  grep -qF -- "$SENTINEL" "$TMP/on.defs" && ncopies=$((ncopies + 1))
   bad=0
   while IFS= read -r n; do
     [ -n "$n" ] || continue
@@ -157,7 +176,7 @@ while IFS= read -r p || [ -n "$p" ]; do
   fi
 done < "$RUNLIST"
 
-if [ "$ncopies" -eq 0 ]; then echo "FAIL: no file has a \$spec_ copy: the pass did not run"; fail=1; fi
-echo "spec-corpus-check: $nfiles files checked ($ncopies with copies), $nruns runs"
-if [ "$fail" -eq 0 ]; then echo "spec-corpus-check: PASS"; else echo "spec-corpus-check: FAIL"; fi
+if [ "$ncopies" -eq 0 ]; then echo "FAIL: no file has a $SENTINEL define: the $PASS pass made no copy"; fail=1; fi
+echo "spec-corpus-check ($PASS): $nfiles files checked ($ncopies with copies), $nruns runs"
+if [ "$fail" -eq 0 ]; then echo "spec-corpus-check ($PASS): PASS"; else echo "spec-corpus-check ($PASS): FAIL"; fi
 exit "$fail"

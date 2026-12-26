@@ -11,13 +11,19 @@ import stdlib.string as string
 # variable is set".
 
 fn parsed(off: Maybe String) -> opt_config.OptConfig =
-  opt_config.parse(off, Nothing)
+  opt_config.parse(off, Nothing, Nothing)
+
+fn parsed_on(on: Maybe String, off: Maybe String) -> opt_config.OptConfig =
+  opt_config.parse(off, on, Nothing)
 
 fn unrecognised_of(raw: String) -> String =
   string.join(",", parsed(Just(raw)).unrecognised)
 
+fn no_op_names(on: Maybe String) -> String =
+  string.join(",", list_map(opt_config.pass_name, opt_config.no_op_on(parsed_on(on, Nothing))))
+
 fn stats_of(raw: Maybe String) -> Bool =
-  opt_config.parse(Nothing, raw).stats
+  opt_config.parse(Nothing, Nothing, raw).stats
 
 fn main() -> Unit !{IO} =
   run_suite("opt_config", [
@@ -77,6 +83,33 @@ fn main() -> Unit !{IO} =
     check_true("pass_from_name scalar", opt_config.pass_from_name("scalar") == Just(opt_config.Scalar)),
     check_true("scalar is implemented", opt_config.implemented(opt_config.Scalar)),
     check_eq("scalar is a known name", unrecognised_of("scalar"), ""),
+    # `FnSpec` is default-off: it runs only when SPROUT_OPT_ON names it, and OFF wins.
+    check_false("fnspec off with no variables", opt_config.enabled(parsed(Nothing), opt_config.FnSpec)),
+    check_true("fnspec on with ON=fnspec", opt_config.enabled(parsed_on(Just("fnspec"), Nothing), opt_config.FnSpec)),
+    check_false("OFF=fnspec beats ON=fnspec",
+                opt_config.enabled(parsed_on(Just("fnspec"), Just("fnspec")), opt_config.FnSpec)),
+    check_false("ON=spec does not turn fnspec on", opt_config.enabled(parsed_on(Just("spec"), Nothing), opt_config.FnSpec)),
+    check_true("ON=fnspec leaves spec on", opt_config.enabled(parsed_on(Just("fnspec"), Nothing), opt_config.Spec)),
+    check_false("ON=spec: OFF=spec still turns it off",
+                opt_config.enabled(parsed_on(Just("spec"), Just("spec")), opt_config.Spec)),
+    check_true("ON names are trimmed and lower-cased",
+               opt_config.enabled(parsed_on(Just(" FnSpec "), Nothing), opt_config.FnSpec)),
+    check_eq("unknown name in ON is reported",
+             string.join(",", parsed_on(Just("fnspec,nope"), Nothing).unrecognised), "nope"),
+    check_eq("unknown names in ON and OFF are both reported",
+             string.join(",", parsed_on(Just("a"), Just("b")).unrecognised), "b,a"),
+    check_eq("fnspec is a known name", string.join(",", parsed_on(Just("fnspec"), Nothing).unrecognised), ""),
+    check_true("pass_from_name fnspec", opt_config.pass_from_name("fnspec") == Just(opt_config.FnSpec)),
+    check_eq("fnspec name round-trips", opt_config.pass_name(opt_config.FnSpec), "fnspec"),
+    check_true("fnspec is default-off", opt_config.default_off(opt_config.FnSpec)),
+    check_false("spec is not default-off", opt_config.default_off(opt_config.Spec)),
+    check_true("fnspec is implemented", opt_config.implemented(opt_config.FnSpec)),
+    # An ON name that is not default-off enables nothing; `no_op_on` lists it so `from_env` can say so.
+    check_eq("ON=spec is a no-op", no_op_names(Just("spec")), "spec"),
+    check_eq("ON=fnspec is not a no-op", no_op_names(Just("fnspec")), ""),
+    check_eq("ON no-ops keep only the on-by-default names", no_op_names(Just("spec, fnspec,wsi")), "spec,wsi"),
+    check_eq("unset ON has no no-ops", no_op_names(Nothing), ""),
+    check_eq("an unknown ON name is reported as unknown, not as a no-op", no_op_names(Just("nope")), ""),
     check_true("stats=1 on", stats_of(Just("1"))),
     check_true("stats=yes on", stats_of(Just("yes"))),
     check_false("stats=0 off", stats_of(Just("0"))),

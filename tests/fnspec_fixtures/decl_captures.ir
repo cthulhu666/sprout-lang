@@ -1,0 +1,9 @@
+stress
+agree
+on trace has : captures
+on lacks main.add_to$lam0
+on has define i64 @main.plain$lam0(
+on has main.apply1$fn_0_main_plain_lam0
+on lacks main.apply1$fn_0_main_add_to_lam0
+off lacks $fn_
+off lacks $lam

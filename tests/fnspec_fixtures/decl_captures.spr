@@ -1,0 +1,14 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda that captures a local
+# is left a closure; a captureless one is copied. Both print the same either way.
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn add_to(k: Int, x: Int) -> Int = apply1(\n -> n + k, x)
+
+fn plain(x: Int) -> Int = apply1(\n -> n * 2, x)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(add_to(10, 5))
+    print(plain(5))

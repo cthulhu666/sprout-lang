@@ -1,0 +1,26 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): the verdicts `fn_admit` gives
+# before the pass looks at a call. A parameter called with different argument counts
+# (`either`), a stored parameter (`keep`) and a lambda that uses its enclosing function's
+# dictionary (`apply_p` in the generic `s_evidence`) are not copied. At `Int` the dictionary
+# is concrete and the `$spec_` holder's lambda is copied.
+fn either(f: Int -> Int -> Int, b: Bool, x: Int) -> Int = if b then f(x, 1) else f(x)(1)
+
+fn keep(f: Int -> Int, x: Int) -> (Int -> Int, Int) = (f, x)
+
+fn apply_p(f: x -> Bool, v: x) -> Bool = f(v)
+
+fn s_arity() -> Int = either(\ (a, b) -> a + b, true, 4)
+
+fn s_escape() -> Int =
+  let (g, v) = keep(\n -> n * 3, 4)
+  in g(v)
+
+fn s_evidence(b: x) -> Bool where Eq x = apply_p(\p -> eq(p, p), b)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(s_arity())
+    _ <- print(s_escape())
+    print(s_evidence(3))

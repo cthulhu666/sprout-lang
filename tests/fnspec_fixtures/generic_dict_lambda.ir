@@ -1,0 +1,9 @@
+stress
+agree
+on has define i64 @main.describe_all$spec_Int$lam0(
+on has define i64 @main.describe_all$spec_String$lam0(
+on has main.describe_all$spec_Int$lam0
+on trace has copy list_map$fn_0_main_describe_all_spec_Int_lam0
+on trace has copy list_map$fn_0_main_describe_all_spec_String_lam0
+off lacks $fn_
+off lacks $lam

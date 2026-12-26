@@ -1,0 +1,27 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): the places a call can sit.
+# A top-level `let`, an instance method, a self-tail-recursive function (admitted first) and a
+# `() -> Int` argument, which is a function of no parameters.
+class Sz a
+  fn size(x: a) -> Int
+
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn apply0(f: () -> Int) -> Int = f()
+
+let table: Int = apply1(\n -> n + 1, 41)
+
+instance Sz Int
+  fn size(x: Int) -> Int = apply1(\k -> k * 2, x)
+
+fn hot(n: Int, acc: Int) -> Int = if n == 0 then acc else hot(n - 1, apply1(\x -> x + 3, acc))
+
+fn thunk() -> Int = apply0(\ () -> 7)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(table)
+    _ <- print(size(21))
+    _ <- print(hot(5, 0))
+    print(thunk())

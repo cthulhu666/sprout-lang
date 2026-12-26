@@ -1,31 +1,53 @@
 #!/usr/bin/env bash
-# Specialisation gate (docs/specialisation-v0.md §7 M1, §8).
+# Pass gate (docs/specialisation-v0.md §7 M1, §8; docs/closure-specialisation-v0.md §6).
 #
-# Each fixture tests/spec_fixtures/<name>.spr is compiled twice, with the pass on
-# (the default) and off (SPROUT_OPT_OFF=spec), and both builds are linked and run.
-# Three things must hold:
+# Usage: spec_gate.sh [spec|fnspec] [--snapshot]    (the pass defaults to spec)
+#
+#   pass     fixtures                 on                     off                  trace
+#   spec     tests/spec_fixtures      the default            SPROUT_OPT_OFF=spec  SPROUT_TRACE_SPEC
+#   fnspec   tests/fnspec_fixtures    SPROUT_OPT_ON=fnspec   the default          SPROUT_TRACE_FNSPEC
+#
+# Each fixture <dir>/<name>.spr is compiled twice, pass on and off, and both builds are linked
+# and run. Three things must hold:
 #   - on and off print the same text (stdout + stderr) and exit with the same status;
-#   - both equal the committed golden tests/spec_fixtures/expected/<name>.out;
-#   - the IR assertions in the sidecar tests/spec_fixtures/<name>.ir hold.
+#   - both equal the committed golden <dir>/expected/<name>.out;
+#   - the IR assertions in the sidecar <dir>/<name>.ir hold.
 # Each compile is bounded at 60 s, so a pass that never terminates fails instead of hanging.
 #
 # Sidecar format, one directive per line, fixed strings (grep -F), `#` starts a comment:
 #   on|off has <text>             some line of that IR contains <text>
 #   on|off lacks <text>           no line does
 #   on|off count <n> <text>       exactly <n> lines do
-#   on trace has <text>           some line of the pass-on compile's stderr (SPROUT_TRACE_SPEC=1)
-#                                 contains <text>
+#   on trace has <text>           some line of the pass-on compile's stderr (the pass's trace
+#                                 variable is set) contains <text>
 #   on|off body <fn> has <text>   inside the `define` of the IR function <fn> (name without
 #   on|off body <fn> lacks <text> the `@`), through its closing `}`. A missing define fails.
 #   stress                        run the fixture under SPROUT_GC_STRESS=1
+#   agree                         (fnspec) the census (`--phase fn-keys`) and the pass-on trace
+#                                 name the same sites: every live `ok` census site has a `site` or
+#                                 `declined` trace line, and with no declines the census key count
+#                                 equals the copy count
 #
-# Regenerate goldens (reads from the pass-OFF build): scripts/spec_gate.sh --snapshot
+# Regenerate goldens (reads from the pass-OFF build): scripts/spec_gate.sh <pass> --snapshot
 #
-# Run: mise exec -- just spec-gate   (needs build/compile_driver_bin_stage1)
+# Run: mise exec -- just spec-gate | fnspec-gate   (needs build/compile_driver_bin_stage1)
 set -uo pipefail
 
+PASS=spec
+case "${1:-}" in spec|fnspec) PASS="$1"; shift ;; esac
+# What is left is nothing or `--snapshot`; a misspelt pass or flag must not be ignored.
+if [ $# -gt 1 ] || { [ $# -eq 1 ] && [ "$1" != "--snapshot" ]; }; then
+  echo "usage: $0 [spec|fnspec] [--snapshot]" >&2
+  exit 2
+fi
+case "$PASS" in
+  spec)   FIX="tests/spec_fixtures" ;;
+  fnspec) FIX="tests/fnspec_fixtures" ;;
+esac
+# The pass-on and pass-off switches must not leak in from the caller.
+unset SPROUT_OPT_ON SPROUT_OPT_OFF
+
 STAGE1="${SPROUT_STAGE1:-build/compile_driver_bin_stage1}"
-FIX="tests/spec_fixtures"
 GOLD="$FIX/expected"
 TMP="$(mktemp -d /tmp/sprout_specgate_XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -47,7 +69,15 @@ source "$(dirname "${BASH_SOURCE[0]}")/ir_body_lib.sh"
 
 build() { # <fixture> <on|off> -> $TMP/<fixture>.<mode>{,.ll}; returns 1 on failure, 2 on timeout
   local fx="$1" mode="$2" ll="$TMP/$1.$2.ll" ec
-  if [ "$mode" = off ]; then
+  if [ "$PASS" = fnspec ]; then
+    if [ "$mode" = off ]; then
+      limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+        > "$ll" 2> "$TMP/$fx.$mode.err"
+    else
+      SPROUT_OPT_ON=fnspec SPROUT_TRACE_FNSPEC=1 limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+        > "$ll" 2> "$TMP/$fx.$mode.err"
+    fi
+  elif [ "$mode" = off ]; then
     SPROUT_OPT_OFF=spec limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
       > "$ll" 2> "$TMP/$fx.$mode.err"
   else
@@ -70,12 +100,40 @@ run_one() { # <stress 0|1> <binary> -> combined output plus an exit line
   printf '%s\nexit=%s\n' "$out" "$ec"
 }
 
+# <fixture> -> the census and the pass-on trace name the same sites (the `agree` directive).
+# A census row is `<holder> <L:C> <callee> arg<i>=.. callee=.. <verdict> .. live=<0|1>`; a trace
+# line is `[fnspec] site <g> at <L:C> in <holder>` or `[fnspec] declined <g> at <L:C> in <holder>: ..`.
+check_agree() {
+  local fx="$1" cen="$TMP/$fx.census" want got keys copies declines
+  if ! limited "$COMPILE_LIMIT" "$STAGE1" --phase fn-keys stdlib "$FIX/$fx.spr" > "$cen" 2>&1; then
+    echo "  FAIL: $fx: census run failed"; fail=1; return
+  fi
+  want="$(awk '$6 == "ok" && $NF == "live=1" { print $1, $2, $3 }' "$cen" | sort -u)"
+  got="$(awk '$1 == "[fnspec]" && $2 == "site" { print $7, $5, $3 }
+              $1 == "[fnspec]" && $2 == "declined" { h = $7; sub(/:$/, "", h); print h, $5, $3 }' \
+         "$TMP/$fx.on.err" | sort -u)"
+  if [ -z "$want" ]; then echo "  FAIL: $fx: agree: the census has no ok site"; fail=1; return; fi
+  if [ "$want" = "$got" ]; then echo "  ok: $fx: census and trace name the same $(printf '%s\n' "$want" | wc -l | tr -d ' ') sites"
+  else echo "  FAIL: $fx: census and trace name different sites"; diff <(printf '%s\n' "$want") <(printf '%s\n' "$got") | head -6; fail=1; fi
+  declines="$(grep -c '^\[fnspec\] declined ' "$TMP/$fx.on.err")"
+  if [ "$declines" -eq 0 ]; then
+    keys="$(sed -n 's/^fn-census .* keys=\([0-9]*\) .*/\1/p' "$cen")"
+    copies="$(grep -c '^\[fnspec\] copy ' "$TMP/$fx.on.err")"
+    if [ "$keys" = "$copies" ]; then echo "  ok: $fx: $copies copies, as many as census keys"
+    else echo "  FAIL: $fx: $copies copies, census keys=$keys"; fail=1; fi
+  fi
+}
+
 # <fixture> -> checks every directive of the sidecar against the IR
 check_ir() {
   local fx="$1" side="$FIX/$1.ir" ll verb rest n fnname what text count body
   [ -f "$side" ] || { echo "  FAIL: $fx: no sidecar $side"; fail=1; return; }
   while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in ''|'#'*) continue ;; stress) continue ;; esac
+    case "$line" in
+      ''|'#'*) continue ;;
+      stress) continue ;;
+      agree) check_agree "$fx"; continue ;;
+    esac
     read -r mode verb rest <<< "$line"
     if [ "$mode $verb" = "on trace" ]; then
       if grep -qF -- "${rest#has }" "$TMP/$fx.on.err"; then echo "  ok: $fx: on trace $rest"
@@ -148,6 +206,6 @@ for src in "$FIX"/*.spr; do
   check_ir "$fx"
 done
 
-if [ "$snapshot" -eq 1 ]; then echo "spec-gate: snapshot written"; exit 0; fi
-if [ "$fail" -eq 0 ]; then echo "spec-gate: PASS"; else echo "spec-gate: FAIL"; fi
+if [ "$snapshot" -eq 1 ]; then echo "$PASS-gate: snapshot written"; exit 0; fi
+if [ "$fail" -eq 0 ]; then echo "$PASS-gate: PASS"; else echo "$PASS-gate: FAIL"; fi
 exit "$fail"

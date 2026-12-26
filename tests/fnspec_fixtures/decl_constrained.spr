@@ -1,0 +1,18 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a top-level function that
+# carries a class constraint, passed by name. Inference wraps it in a lambda, so the argument
+# is a lambda whose dictionary is concrete at `Int` and the call is copied; `lin`, which has
+# only a linear bound, stays a named argument and is copied too.
+fn mx(a: x, b: x) -> x where Ord x = if compare(a, b) > 0 then a else b
+
+fn lin(a: b) -> b where linear b = a
+
+fn use_fn(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn use_mx(f: Int -> Int -> Int, x: Int) -> Int = f(x, 3)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(use_fn(lin, 2))
+    print(use_mx(mx, 4))

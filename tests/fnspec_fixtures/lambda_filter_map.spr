@@ -1,0 +1,9 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a captureless lambda passed to
+# the prelude's `list_filter_map`. The pass on and off must print the same.
+fn checked(n: Int) -> Maybe Int =
+  if n > 3 then Nothing else Just(n * 2)
+
+fn main() -> Unit !{IO} =
+  print(list_filter_map(\n -> checked(n), [1, 2, 3, 4, 5, 6, 7]))

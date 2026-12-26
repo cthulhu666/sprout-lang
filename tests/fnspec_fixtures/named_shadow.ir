@@ -1,0 +1,7 @@
+stress
+agree
+on has define i64 @main.apply_after$fn_0_negate(
+on has define i64 @main.apply_plain$fn_0_negate(
+on body main.apply_after$fn_0_negate has call i64 @negate(
+off lacks $fn_
+off lacks $lam

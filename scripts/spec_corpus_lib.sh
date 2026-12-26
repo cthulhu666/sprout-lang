@@ -27,15 +27,34 @@ call_pairs() {
     }' "$1"
 }
 
+# <base> <off.defs> <on.defs> -> 0 when <base>, the text before a `$fn_` or `$lam`, is an off define
+# (the entry point's `$entry.main` is emitted as `__sprout_user_main[_int]`), or a `$spec_` clone
+# that is an on define of an off define.
+copy_base_ok() {
+  local base="$1" off="$2" on="$3"
+  grep -qxF -- "$base" "$off" && return 0
+  case "$base" in
+    '$entry.main') grep -qxF -e __sprout_user_main -e __sprout_user_main_int "$off" ;;
+    *'$spec_'*) grep -qxF -- "$base" "$on" && grep -qxF -- "${base%%\$spec_*}" "$off" ;;
+    *) return 1 ;;
+  esac
+}
+
 # <off.defs> <on.defs> <on.ll> -> prints each added define the rules reject, one per line.
+#   - a name with `$fn_` (fnspec's copy of a function): allowed when its base (text before `$fn_`)
+#     passes `copy_base_ok`. Decided by this arm only, and before the `$spec_` arm: a `$spec_`
+#     base is judged here, not accepted because the generic function is an off define. A scalar
+#     copy of such a copy (`<g>$fn_<keys>$<scalars>`) is judged as `<g>$<scalars>`.
+#   - a name with `$lam<k>` (fnspec's lifted lambda): the same on the text before `$lam`. A
+#     `<x>$lam<k>_worker` is allowed when `<x>$lam<k>` is an on define the rule allows.
 #   - a name with `$spec_`: allowed when its base (text before `$spec_`) is a pass-off define.
-#     Decided by this arm only, so it runs first: a clone of a lifted function is checked too.
+#     Decided by this arm only, so it runs next: a clone of a lifted function is checked too.
 #   - `__sprout_ir_*` (lambdas, eta and op wrappers, handler branches, unresolved-dict thunks): allowed;
 #     ast_to_ir names all of them from one counter, so a wrapper the pass removes renumbers the rest.
 #     It runs before the worker arm: a branch for an operation named `…worker` ends in `_worker`.
 #   - `X_worker` (CPR follows tail calls, so a clone's worker gives the plain fn X one): allowed
-#     when X is in both the off and the on IR, and `X_worker` is called from a `$spec_` define
-#     or from an `_worker` already allowed (fixpoint, so chains work).
+#     when X is in both the off and the on IR, and `X_worker` is called from a `$spec_`, `$fn_` or
+#     `$lam<k>` define or from an `_worker` already allowed (fixpoint, so chains work).
 #   - `X_argw` (argument CPR sends a plain fn's call of a consumer to its argw when an argument
 #     arrives as a clone's worker's two words): allowed when X is in both the off and the on IR
 #     and some caller of `X_argw` is a copy (`$spec_`, `$fn_`, `$lam<k>`), an accepted worker or
@@ -43,7 +62,7 @@ call_pairs() {
 #     the worker arm decides it (X_argw must then be an off define); copy names and `__sprout_ir_*`
 #     are decided by their own arms and skipped here.
 spec_added_rejects() {
-  local off="$1" on="$2" ll="$3" w n c changed
+  local off="$1" on="$2" ll="$3" w n c changed rest
   w="$(mktemp -d "${TMPDIR:-/tmp}/sprout_speccorpus_rule_XXXXXX")"
   comm -13 "$off" "$on" > "$w/added"
   call_pairs "$ll" | LC_ALL=C sort -u > "$w/pairs"
@@ -53,7 +72,7 @@ spec_added_rejects() {
     changed=0
     while IFS= read -r n; do
       case "$n" in
-        *'$spec_'*) continue ;;
+        *'$spec_'*|*'$fn_'*|*'$lam'[0-9]*) continue ;;
         *_worker) ;;
         *) continue ;;
       esac
@@ -62,7 +81,7 @@ spec_added_rejects() {
       grep -qxF -- "${n%_worker}" "$on" || continue
       while IFS= read -r c; do
         case "$c" in
-          *'$spec_'*) : ;;
+          *'$spec_'*|*'$fn_'*|*'$lam'[0-9]*) : ;;
           *) grep -qxF -- "$c" "$w/ok" || continue ;;
         esac
         printf '%s\n' "$n" >> "$w/ok"; changed=1; break
@@ -93,6 +112,16 @@ spec_added_rejects() {
   while IFS= read -r n; do
     [ -n "$n" ] || continue
     case "$n" in
+      *'$fn_'*)
+        copy_base_ok "${n%%\$fn_*}" "$off" "$on" && continue
+        # A scalar copy of a copy, `<g>$fn_<keys>$<scalars>`, stands for the pass-off `<g>$<scalars>`.
+        rest="${n#*\$fn_}"
+        case "$rest" in
+          *'$'*) copy_base_ok "${n%%\$fn_*}\$${rest#*\$}" "$off" "$on" && continue ;;
+        esac ;;
+      *'$lam'[0-9]*_worker)
+        grep -qxF -- "${n%_worker}" "$on" && copy_base_ok "${n%%\$lam*}" "$off" "$on" && continue ;;
+      *'$lam'[0-9]*) copy_base_ok "${n%%\$lam*}" "$off" "$on" && continue ;;
       *'$spec_'*) grep -qxF -- "${n%%\$spec_*}" "$off" && continue ;;
       __sprout_ir_*) continue ;;
       *_worker) grep -qxF -- "$n" "$w/ok" && continue ;;

@@ -1,0 +1,13 @@
+# either and keep are never copied. The generic holder's lambda forwards its dictionary; the
+# Int copy's does not, so only that holder gets a lambda and a copy.
+stress
+agree
+on lacks main.either$fn_
+on lacks main.keep$fn_
+on lacks main.s_arity$lam
+on lacks main.s_escape$lam
+on lacks main.s_evidence$lam0
+on has define i64 @main.s_evidence$spec_Int$lam0(
+on has define i64 @main.apply_p$fn_0_main_s_evidence_spec_Int_lam0(
+off lacks $fn_
+off lacks $lam

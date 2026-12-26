@@ -1,0 +1,16 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): the prelude's `negate` is
+# passed by name, and `apply_after` binds a local called `negate`. The bundler renames that
+# local, so the direct call of `negate` in the copy reaches the function, not the local; both
+# functions are copied and on/off print the same.
+fn apply_after(f: Int -> Int, x: Int) -> Int =
+  let negate = x + 1
+  in f(negate)
+
+fn apply_plain(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(apply_after(negate, 5))
+    print(apply_plain(negate, 5))

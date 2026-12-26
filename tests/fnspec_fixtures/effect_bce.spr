@@ -1,0 +1,27 @@
+module main
+import stdlib.mutable (MutVec, mutvec_new, mutvec_at, mutvec_set)
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): an effectful lambda inside a
+# loop that bounds-check elimination versions. The lifted lambda declares `!{IO}`, so the loop
+# is not read as pure; on and off print the same lines in the same order.
+fn fill(v: MutVec Int, i: Int, n: Int) -> Unit !{IO} =
+  if i >= n then ()
+  else
+    do
+      _ <- mutvec_set(v, i, i * 3)
+      fill(v, i + 1, n)
+
+fn total(v: MutVec Int, i: Int, n: Int, acc: Int) -> Int !{IO} =
+  if i >= n then acc
+  else
+    do
+      x <- mutvec_at(v, i)
+      _ <- list_each(\y -> print(y), [i, x])
+      total(v, i + 1, n, acc + x)
+
+fn main() -> Unit !{IO} =
+  do
+    v <- mutvec_new(5, 0)
+    _ <- fill(v, 0, 5)
+    sum <- total(v, 0, 5, 0)
+    print(`total ${sum}`)

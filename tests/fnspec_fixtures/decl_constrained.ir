@@ -1,0 +1,7 @@
+stress
+agree
+on has define i64 @main.use_fn$fn_0_main_lin(
+on has define i64 @$entry.main$lam0(
+on has define i64 @main.use_mx$fn_0__entry_main_lam0(
+off lacks $fn_
+off lacks $lam

@@ -1,0 +1,24 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): each of `mid_a` and `mid_b` fits
+# one chain, but together they are over the program cap (one chain, for a program this small), so
+# the later call is declined. `small` is cheaper and is copied first.
+fn mid_a(f: Int -> Int, x: Int) -> Int =
+  f(x)
+    + x * 1 + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1
+    + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2
+    + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8
+
+fn mid_b(f: Int -> Int, x: Int) -> Int =
+  f(x)
+    + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2
+    + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3
+    + x * 4 + x * 5 + x * 6 + x * 7 + x * 8
+
+fn small(f: Int -> Int, x: Int) -> Int = f(x) + x
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(mid_a(\n -> n + 1, 2))
+    _ <- print(mid_b(\n -> n + 2, 2))
+    print(small(\n -> n + 3, 2))
