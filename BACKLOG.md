@@ -2206,9 +2206,9 @@ deferral happened, not for current behaviour. Still open:
   three stages; stage 1 follows typed template holes, stage 3 (runtime staging) is designed for,
   not built, and stage 2 waits on the interpreter.
 - [ ] `P3` **Patterns in lambda parameters (`\((a, b)) -> e`).** Today a pair is unpacked
-  in the body: `\p -> let (a, b) = p in e`. Design (parked, unapproved):
-  `docs/lambda-patterns-v0.md`, option A (patterns that always match) or B (Scala/Swift-style
-  untupling). Its §8 diagnostic is built separately and is not part of this entry. The most
+  in the body: `\p -> let (a, b) = p in e`. Design approved: `docs/lambda-patterns-v0.md`
+  §13, option A'' (a pattern slot desugared to `let`), after stage 0 (fixes to the built
+  tuple-slot diagnostic: two run-time aborts it misses, a `$ph_` name leak). The most
   frequent friction in AoC 2026: 8 lambdas over days 1, 5, 6, 7 and 12.
 - [ ] `P2` **Integer ranges: range patterns, half-open forms, diagnostics.** Spec §8.3 is the
   contract for `IntRange`, `a..b` and the `range*` helpers. Open: whether range patterns or
