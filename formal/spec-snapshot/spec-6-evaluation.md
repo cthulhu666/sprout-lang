@@ -4,10 +4,10 @@
    A call to a known function must supply exactly its parameters: supplying fewer is a
    compile error (`'f' expects N arguments, got M`, §5.3), and so is supplying more.
    A call to a function **value** (a `let`-bound lambda, for one) is counted at run
-   time, after its arguments are evaluated: a count other than the value's arity, more
-   or fewer, stops with `runtime error: this function value expects N arguments, got M`.
-   More arguments than the value's type takes, counting every arrow, is a type error.
-   To bind some arguments now, use a `_` placeholder (§5.3),
+   time, after its arguments are evaluated: a count other than the value's arity, fewer
+   or more (up to what its type takes, counting every arrow), stops with `runtime error:
+   this function value expects N arguments, got M`. More arguments than the value's type
+   takes is a type error. To bind some arguments now, use a `_` placeholder (§5.3),
    which builds a closure that captures the supplied ones.
 2. Lambda expression: evaluating a lambda produces a closure that captures the current lexical environment.
 3. Function-local `where` bindings evaluate in source order after function parameters are bound, with each binding extending the environment for later bindings and the final body.

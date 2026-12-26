@@ -1,5 +1,5 @@
 import SproutCore.Eval
-import SproutCore.TestsAdt
+import SproutCore.Tests
 
 /-!
 # Build-time checks: the run-time semantics (docs/lean-model-v0.md §9, 2d-2)
@@ -41,8 +41,11 @@ private def showProg : Program := ⟨[listD,
 
 #guard accepts showProg
 #guard runProgram showProg fuel == (.value .unit, ["a", "b"])
--- one step short of finishing: the run reports it, with the output so far
-#guard (runProgram showProg 3).1 == .fuel
+-- Fuel counts steps per phase: each top-level `let` and `main` get their own. `main` needs 13
+-- steps; with 6 it has passed the first `print_str` and not reached the second, so the run
+-- reports `fuel` with the output so far.
+#guard (runProgram showProg 6).1 == .fuel
+#guard (runProgram showProg 6).2 == ["a"]
 
 /-- `main = if !false then print_str("yes") else print_str("no")`. -/
 private def iteProg : Program := ⟨[
@@ -110,6 +113,37 @@ private def curried : Program := ⟨[apply1D,
 #guard accepts curried
 #guard runProgram curried fuel == (.value (.int 2), [])
 
+/-- `type P = | MkP Int Int`. -/
+private def pD : Decl := .typeD "P" [] [("MkP", [.int, .int])]
+
+private def pTy : Ty := .adt "P" []
+private def mkTy : Ty := .arr [.int, .int] pTy .pure
+
+/-- `fn apply2P(f: Int -> Int -> P) -> P = f(1, 2)`. -/
+private def apply2PD : Decl :=
+  .fn "apply2P" [("f", some mkTy)] (some (pTy, .pure)) (.app (.var "f") [.int 1, .int 2])
+
+/-- `fn apply1P(f: Int -> Int -> P) -> P = f(1)(2)`. -/
+private def apply1PD : Decl :=
+  .fn "apply1P" [("f", some mkTy)] (some (pTy, .pure))
+    (.app (.app (.var "f") [.int 1]) [.int 2])
+
+/-- `main = match e with | MkP(a, b) -> b`. -/
+private def sndP (e : Expr) : Decl :=
+  mainI (.matchE e [(.ctor "MkP" [.var "a", .var "b"], .var "b")])
+
+/-- A 2-field constructor is a function value of arity 2: `apply1P(MkP)` is a count mismatch. -/
+private def ctorFew : Program := ⟨[pD, apply1PD, sndP (.app (.var "apply1P") [.ctor "MkP"])]⟩
+
+#guard accepts ctorFew
+#guard runProgram ctorFew fuel == (.stuckArity, [])
+
+/-- `apply2P(MkP)` is `MkP(1, 2)`. -/
+private def ctorExact : Program := ⟨[pD, apply2PD, sndP (.app (.var "apply2P") [.ctor "MkP"])]⟩
+
+#guard accepts ctorExact
+#guard runProgram ctorExact fuel == (.value (.int 2), [])
+
 /-! ### A match the per-column check accepts and the full check rejects -/
 
 /-- `(true, true) | (false, false)` on `(Bool, Bool)`, run on `(true, false)`. -/
@@ -162,6 +196,15 @@ private def useLet : Program := ⟨[
 #guard accepts useLet
 #guard runProgram useLet fuel == (.value (.int 1), [])
 
+/-- A callee reached through a top-level `let` holding a lambda: `let inc = \x -> x`,
+`main = inc(5)`. `@inc` steps to the lambda, then the call runs. -/
+private def letLam : Program := ⟨[
+  .letD "inc" none (.lam "x" (some .int) (.var "x")),
+  mainI (.app (.var "inc") [.int 5])]⟩
+
+#guard accepts letLam
+#guard runProgram letLam fuel == (.value (.int 5), [])
+
 /-! ### `print_str` -/
 
 /-- A user `fn print_str` wins over the prelude's: this one prints nothing. -/
@@ -171,6 +214,23 @@ private def userPrint : Program := ⟨[
 
 #guard accepts userPrint
 #guard runProgram userPrint fuel == (.value .unit, [])
+
+/-- A user top-level `let print_str` wins too: `let print_str = \s -> ()`. -/
+private def userPrintLet : Program := ⟨[
+  .letD "print_str" none (.lam "s" (some .str) .unit),
+  mainU (.app (.var "print_str") [.str "x"])]⟩
+
+#guard accepts userPrintLet
+#guard runProgram userPrintLet fuel == (.value .unit, [])
+
+/-- `print_str` as a value, passed to a higher-order `fn`: `twice(print_str, "hi")`. -/
+private def printValue : Program := ⟨[
+  .fn "twice" [("f", some (.arr [.str] .unit .io)), ("s", some .str)] (some (.unit, .io))
+    (.doB [.exprS (.app (.var "f") [.var "s"])] (.app (.var "f") [.var "s"])),
+  mainU (.app (.var "twice") [.var "print_str", .str "hi"])]⟩
+
+#guard accepts printValue
+#guard runProgram printValue fuel == (.value .unit, ["hi", "hi"])
 
 /-- Output comes out in source order: `do` steps top to bottom, tuple elements left to right,
 a call's arguments before its body. -/
@@ -191,7 +251,7 @@ private def order : Program := ⟨[
 
 -- `Expr.subst` takes the first entry, so β reverses the zip.
 #guard Expr.subst (([("_", Expr.int 1), ("_", Expr.int 2)]).reverse) (.var "_") == .int 2
-#guard (RtEnv.apply { fns := [("f", ["_", "_"], .var "_")] } (.var "@f") [.int 1, .int 2])
+#guard (RtEnv.apply { fns := [("@f", ["_", "_"], .var "_")] } (.var "@f") [.int 1, .int 2])
   == .next (.int 2) none
 
 /-- `fn f(_: Int, _: Bool) -> Bool = _`, the checker's reading: the second `_` is the one the body
@@ -202,6 +262,31 @@ private def dupWild : Program := ⟨[
 
 #guard accepts dupWild
 #guard runProgram dupWild fuel == (.value .unit, ["second"])
+
+/-! ### Names starting with `@` -/
+
+/-- `fn g(u: Unit) -> Int = 1`, `main = (\@g -> g(()))(\u -> 7)`. Sprout cannot write the binder
+`@g`, but `Expr` can: `resolve` turns the free `g` into `@g`, which the binder then captures, so
+the run gives 7, not 1. `Program.NoAt` rules the program out. -/
+private def atCapture : Program := ⟨[
+  .fn "g" [("u", some .unit)] (some (.int, .pure)) (.int 1),
+  mainI (.app (.lam "@g" none (.app (.var "g") [.unit])) [.lam "u" none (.int 7)])]⟩
+
+#guard accepts atCapture
+#guard runProgram atCapture fuel == (.value (.int 7), [])
+#guard !atCapture.NoAt
+
+-- every binder form and a `@` in a name each fail on their own
+#guard !(Program.mk [mainI (.letIn "@x" (.int 1) (.int 2))]).NoAt
+#guard !(Program.mk [mainI (.doB [.letS "@x" (.int 1)] (.int 2))]).NoAt
+#guard !(Program.mk [mainI (.matchE (.int 1) [(.var "@x", .int 2)])]).NoAt
+#guard !(Program.mk [.fn "f" [("@p", some .int)] (some (.int, .pure)) (.int 1)]).NoAt
+#guard !(Program.mk [.letD "@v" none (.int 1)]).NoAt
+#guard !(Program.mk [mainI (.var "@g")]).NoAt
+
+#guard [showProg, iteProg, tooMany, tooFew, exact, exactPair, curried, ctorFew, ctorExact,
+    stuck, notStuck, capture, captureLet, useLet, letLam, userPrint, userPrintLet, printValue,
+    order, dupWild].all Program.NoAt
 
 /-! ### Pieces -/
 
