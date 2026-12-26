@@ -529,6 +529,34 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads
      variance from the fields and the model follows it, so an effect carried through a
      contravariant parameter (`covField`) is rejected and is no obstacle to T1 or T3.
+     A function value applied to a count other than its run-time arity aborts (spec §5.3), and
+     types do not carry that arity: `mkArr` flattens, so `\x -> \y -> e` and a two-parameter
+     `fn` have one type, and `Peel` types both `f(a, b)` and `f(a)`. T1 allows this abort too.
+     The semantics runs on `Expr`. A pass renames each free top-level name `g` to `@g`, which no
+     binder can take, so the values substitution inserts are closed and nothing is captured
+     (a local may shadow a top-level `fn`). The runtime typing drops `ArityOk` (substituting a
+     named `fn` into a callee position must stay typed), `covers` and `unreachableAt` (T1 allows
+     a stuck match), and adds one subsumption rule. One PR per step:
+     - **2d-1: variance soundness.** A flow between two instances of a declared type gives a flow
+       between each constructor field at those instances. It checks `Program.variance`
+       against the fields, so it comes before the rest. Done: `checkTypes_flows_field`
+       (`VarianceSound.lean`), with the type's parameter count as its one premise. It needed
+       two facts `TableBridge.lean` lacked: the final marks are a fixed point of one pass
+       (`MarkTab.final_fixed`), and no declared parameter is left unmarked (`MarkTab.final_set`).
+     - **2d-2: semantics.** The renaming, values, run-time arity, a call-by-value small-step
+       relation in spec §6's order with `print_str`'s output as its label, and a fuelled
+       interpreter with tests. T1 (§5) and spec §6 rule 1 and §5.3 are restated: the spec says
+       too many arguments to a function value is a type error, and also that a mismatch in
+       either direction aborts; the compiler accepts `f(1, 2)` on `\x -> \y -> …` and aborts.
+       A §6 snapshot joins `formal/spec-snapshot/`.
+     - **2d-3: program premises.** `Program.Typed` allows duplicate names, any number of
+       `main`s and any group order. A lemma beside T2 gives what the checker checks: unique
+       top-level names, none of them `print_str`, one `main`, and a concrete group order.
+     - **2d-4: runtime typing.** `HasType` into the runtime judgment; `Flows` transitivity (by
+       the middle type's size: a parameter and a contravariant argument reverse direction);
+       every type in a derivation `Solved`; value and skolem substitution.
+     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.
+     - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
    checking [13]; CakeML's HOL4 checker, which reads constructor sets from the patterns, not the
