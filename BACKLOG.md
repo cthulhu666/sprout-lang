@@ -1916,6 +1916,19 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   cannot catch because a hand-written list is not a `match`. Left at `P3` per the report; raise on a
   second consumer.
 
+- [ ] `P2` **A C callback from a thread the runtime did not start exits the process.** The thunk
+  stops it (`docs/c-callbacks-v0.md` D4a), so audio, thread-pool and libuv-style APIs cannot call
+  Sprout. Stage 2B: a queue the foreign thread fills and the runtime thread drains, waking the
+  poller (Node-API `napi_call_threadsafe_function`, Dart `NativeCallable.listener`). Builds on the
+  value handles (`docs/c-handles-v0.md`). Separate design.
+- [ ] `P3` **A closure cannot be a C function pointer.** `c_callback(f)` takes a top-level function;
+  state goes through a value handle in userdata (`docs/c-handles-v0.md`). An API with no userdata
+  slot needs a closure thunk (GHC `"wrapper"`, Dart `NativeCallable`, Java `upcallStub`): thunk
+  memory, its free, and executable trampolines. Stage 2C of `docs/c-callbacks-v0.md`.
+- [ ] `P3` **C cannot call Sprout by name or embed it.** No C-visible symbol for a Sprout function
+  and no runtime init entry for a C `main` (GHC `foreign export`, `hs_init`). Stage 2D of
+  `docs/c-callbacks-v0.md`; separate design.
+
 ### 10) Windows port and cross-platform runtime
 
 > Design, milestone breakdown and the verified prior-art survey: `docs/windows-port-v0.md`. Items
