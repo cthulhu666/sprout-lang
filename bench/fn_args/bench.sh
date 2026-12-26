@@ -5,10 +5,15 @@
 # against the runtime as separate translation units (as `just test` builds programs), and times
 # each A/B pair ROUNDS times. The order within a pair alternates per round. Prints the median ms
 # per path, the gap (A - B) and the ratio A / B. Not a gate: the numbers are wall-clock. A pair
-# whose two checksums differ fails the run.
+# whose two checksums differ fails the run. `fm_lambda0` (a lambda with no capture) is paired with
+# `fm_direct` at GRID_W=1000 only, so `fm_direct` is timed twice per round and its median is over
+# both runs.
 #
 # usage: bench.sh [rounds]   (default 5)
 # env:   SPROUT_STAGE1  compiler binary (default build/compile_driver_bin_stage1)
+#        FNSPEC         1: compile with SPROUT_OPT_ON=fnspec, and check that `fm_lambda0` calls the
+#                       lifted lambda's worker and allocates no `Just` (the compiler must have the
+#                       pass; the committed seed does not)
 #        BENCH_OUT      output directory (default: a temporary one, removed on exit)
 #        GRID_W         grid width (default 1000, so 1,000,000 cells)
 #        GC_THRESHOLD   SPROUT_GC_THRESHOLD for the timed runs (default: unset)
@@ -45,8 +50,10 @@ if [[ ! -x "$STAGE1" ]]; then
   exit 1
 fi
 
-echo "==> Compiling" >&2
+echo "==> Compiling${FNSPEC:+ (SPROUT_OPT_ON=fnspec)}" >&2
+if [[ -n "${FNSPEC:-}" ]]; then export SPROUT_OPT_ON=fnspec; else unset SPROUT_OPT_ON; fi
 "$STAGE1" --emit-ir "$REPO/stdlib" --package-root "$REPO" "$SRC" > "$LL"
+unset SPROUT_OPT_ON
 
 # --- IR check -------------------------------------------------------------------------------
 # body <name regex>: the text of every function whose name matches.
@@ -55,6 +62,12 @@ body() { awk -v n="$1" '/^define / { p = ($0 ~ "^define .*@" n "\\(") } p { prin
 lambda_calling() {
   awk -v c="$1" '/^define / { name = $0; sub(/^define [^@]*@/, "", name); sub(/\(.*/, "", name) }
                  name ~ /^__sprout_ir_lambda_/ && $0 ~ ("call [^@]*@" c "\\(") { print name }' "$LL" | sort -u
+}
+
+# lambda_loading <global regex>: the lambdas whose text loads the global.
+lambda_loading() {
+  awk -v g="$1" '/^define / { name = $0; sub(/^define [^@]*@/, "", name); sub(/\(.*/, "", name) }
+                 name ~ /^__sprout_ir_lambda_/ && $0 ~ ("load [^@]*@" g "$") { print name }' "$LL" | sort -u
 }
 
 FAIL=0
@@ -86,7 +99,9 @@ expect 'main\.neighbours_direct' 'call i64 @main\.checked_index\(' 0 "fm_direct:
 expect 'main\.fold_loop' 'call i128 @main\.checked_index_worker' 1 "fold_direct: calls the worker"
 expect 'main\.fold_loop' 'call i64 @main\.checked_index\(' 0 "fold_direct: no boxed call"
 # Lambda path: the lambda returns checked_index's boxed result to list_filter_map_go.
-FM_LAMBDA="$(lambda_calling 'main\.checked_index')"
+# `fm_lambda0`'s lambda also calls it (it loads `grid_bound`, and is gone under FNSPEC).
+GB_LAMBDA="$(lambda_loading 'main\.grid_bound')"
+FM_LAMBDA="$(comm -23 <(lambda_calling 'main\.checked_index') <(printf '%s\n' "$GB_LAMBDA"))"
 if [[ "$(printf '%s\n' "$FM_LAMBDA" | grep -c .)" != 1 ]]; then
   printf '  FAIL  %-44s want exactly one lambda calling the boxed form, got: %s\n' \
     "fm_lambda: lambda body" "${FM_LAMBDA:-none}"
@@ -97,6 +112,28 @@ else
 fi
 expect 'list_filter_map_go' 'call i64 \(i64, i64\) %t\$[0-9]+\$code' 1 "fm_lambda: go calls the closure"
 expect 'list_filter_map_go' 'checked_index' 0 "fm_lambda: go names no worker"
+# Captureless lambda: a closure like fm_lambda, or a copy that calls the lifted lambda's worker.
+if [[ -z "${FNSPEC:-}" ]]; then
+  if [[ "$(printf '%s\n' "$GB_LAMBDA" | grep -c .)" != 1 ]]; then
+    printf '  FAIL  %-44s want exactly one lambda loading grid_bound, got: %s\n' \
+      "fm_lambda0: lambda body" "${GB_LAMBDA:-none}"
+    FAIL=1
+  else
+    expect "$GB_LAMBDA" 'call i64 @main\.checked_index\(' 1 "fm_lambda0: lambda calls the boxed form"
+  fi
+else
+  GO='list_filter_map_go[$]fn_0_main_cells_lambda0_lam0'
+  LAM='main\.cells_lambda0[$]lam0'
+  if [[ -n "$GB_LAMBDA" ]]; then
+    printf '  FAIL  %-44s a closure still loads grid_bound: %s\n' "fm_lambda0: no closure" "$GB_LAMBDA"
+    FAIL=1
+  fi
+  expect 'main\.cells_lambda0' 'call i64 @list_filter_map[$]fn_0_main_cells_lambda0_lam0\(' 1 "fm_lambda0: calls the copy"
+  expect "$GO" "call i128 @${LAM}_worker" 1 "fm_lambda0: copy calls the worker"
+  expect "$GO" 'call i64 \(i64, i64\) %t\$[0-9]+\$code' 0 "fm_lambda0: copy makes no closure call"
+  expect "$GO" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "fm_lambda0: copy allocates no Just"
+  expect "${LAM}_worker" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "fm_lambda0: worker allocates no Just"
+fi
 # Fold step: `fold_step` matches at the call site, so it calls the worker; the placeholder
 # `fold_step(vals, bound, _, _)` is a closure that calls it; go calls the closure.
 expect 'main\.fold_step' 'call i128 @main\.checked_index_worker' 1 "fold_lambda: step calls the worker"
@@ -134,7 +171,9 @@ run_one() {
     | awk '{ split($3, t, "="); split($4, c, "="); printf "%s\t%s\t%s\n", $1, t[2], c[2] }' >> "$SAMPLES"
 }
 
-PAIRS="fm_lambda:fm_direct fold_lambda:fold_direct"
+PAIRS="fm_lambda:fm_direct fm_lambda0:fm_direct fold_lambda:fold_direct"
+# fm_lambda0 names the 1000 x 1000 grid, so the program refuses another width.
+if [[ "$W" != 1000 ]]; then PAIRS="fm_lambda:fm_direct fold_lambda:fold_direct"; fi
 for r in $(seq 1 "$ROUNDS"); do
   echo "==> round $r/$ROUNDS" >&2
   for pair in $PAIRS; do
@@ -160,6 +199,6 @@ for pair in $PAIRS; do
     exit 1
   fi
   ma="$(median "$a")"; mb="$(median "$b")"
-  awk -v n="${a%%_*}" -v a="$ma" -v b="$mb" -v c="$ca" 'BEGIN {
+  awk -v n="$a" -v a="$ma" -v b="$mb" -v c="$ca" 'BEGIN {
     printf "| %s (checksum %s) | %.1f | %.1f | %.1f | %.2f |\n", n, c, a / 1000, b / 1000, (a - b) / 1000, a / b }'
 done

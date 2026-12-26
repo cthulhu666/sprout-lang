@@ -10,6 +10,8 @@ module main
 #   fm_lambda     `list_filter_map(\n -> checked_index(n, bound), candidates)`: the `Just` of
 #                 `checked_index` is boxed, the call is through the closure
 #   fm_direct     a recursive helper that matches `checked_index(n, bound)` at the call site
+#   fm_lambda0    `list_filter_map(\n -> checked_index(n, grid_bound), candidates)`: a lambda with
+#                 no capture, so `fnspec` can copy it. Runs at w = 1000 only (`grid_bound` is w * w)
 #   fold_lambda   `list_fold` whose step lambda matches `checked_index(...)`
 #   fold_direct   a recursive loop with the same match
 
@@ -25,6 +27,9 @@ fn checked_index(n: Int, bound: Int) -> Maybe Int =
 fn cell_value(i: Int) -> Int =
   let n = i * 7 + 3
   in n - (n / 13) * 13
+
+# The bound `fm_lambda0` names instead of capturing; w = 1000 gives 1,000,000 cells.
+let grid_bound = 1000000
 
 fn candidates(i: Int, w: Int) -> List Int =
   [i - 1, i + 1, i - w, i + w]
@@ -49,6 +54,12 @@ fn cells_lambda(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
   else
     let js = list_filter_map(\n -> checked_index(n, bound), candidates(i, w))
     in cells_lambda(i + 1, w, bound, vals, sum_values(vals, js, acc))
+
+fn cells_lambda0(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let js = list_filter_map(\n -> checked_index(n, grid_bound), candidates(i, w))
+    in cells_lambda0(i + 1, w, bound, vals, sum_values(vals, js, acc))
 
 fn cells_direct(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
   if i >= bound then acc
@@ -92,12 +103,13 @@ fn run_path(name: String, w: Int) -> Int =
   let bound = w * w
       vals = vec_from_list(build_vals(bound - 1, bound, Nil))
   in if name == "fm_lambda" then cells_lambda(0, w, bound, vals, 0)
+  else if name == "fm_lambda0" then cells_lambda0(0, w, bound, vals, 0)
   else if name == "fm_direct" then cells_direct(0, w, bound, vals, 0)
   else if name == "fold_lambda" then folds_lambda(0, w, bound, vals, 0)
   else if name == "fold_direct" then folds_direct(0, w, bound, vals, 0)
   else panic(`unknown path ${name}`)
 
-let usage = "usage: fn_args_bench <path> <w>"
+let usage = "usage: fn_args_bench <path> <w>   (fm_lambda0 needs w = 1000)"
 
 fn usage_error() -> Int !{IO} =
   do
@@ -117,4 +129,6 @@ fn main() -> Int !{IO} =
   do
     let Ok([name, w_text]) = argv.all() else usage_error()
     let Just(w) = parse_int(w_text) else usage_error()
-    if w <= 0 then usage_error() else time_path(name, w)
+    if w <= 0 then usage_error()
+    else if name == "fm_lambda0" && w != 1000 then usage_error()
+    else time_path(name, w)

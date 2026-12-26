@@ -1,0 +1,20 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): `big` is over 200 nodes, more
+# than one chain may copy, so the call that would copy it is declined. `small` is copied.
+fn big(f: Int -> Int, x: Int) -> Int =
+  f(x)
+    + x * 1 + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1
+    + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2
+    + x * 3 + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3
+    + x * 4 + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3 + x * 4
+    + x * 5 + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3 + x * 4 + x * 5
+    + x * 6 + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3 + x * 4 + x * 5 + x * 6
+    + x * 7 + x * 8 + x * 9 + x * 1 + x * 2 + x * 3 + x * 4 + x * 5 + x * 6 + x * 7
+
+fn small(f: Int -> Int, x: Int) -> Int = f(x) + x
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(big(\n -> n + 1, 2))
+    print(small(\n -> n + 1, 2))

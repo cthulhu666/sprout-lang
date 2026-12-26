@@ -115,6 +115,18 @@ Bisect a miscompile against the Sprout-level passes without rebuilding the compi
   ("no such pass") and a name that is declared but not yet implemented — `cse`
   and `licm` today ("not implemented yet … nothing was disabled"). Neither can
   silently "fix" the bug you are chasing.
+- `SPROUT_OPT_ON=fnspec` — comma list of **default-off** passes to enable (`fnspec`, function
+  specialisation, [closure-specialisation-v0.md](closure-specialisation-v0.md), is the only one).
+  `SPROUT_OPT_OFF` wins when both name a pass; an unknown name warns, naming the variable. `just
+  refresh-seed` and `just verify-bootstrap-fixed-point` refuse to run while either variable is set.
+- `SPROUT_TRACE_FNSPEC=1` — with `fnspec` on, a stderr line per call admitted
+  (`[fnspec] site <g> at L:C in <holder>`), per copy made (`[fnspec] copy <copy> for the call at
+  L:C in <holder>`) and per argument declined beyond the census verdicts
+  (`[fnspec] declined <g> at L:C in <holder>: <reason>`, a reason being `captures`, `constrained`,
+  `ambiguous`, `budget_g`, `name` or `budget_p`), and a last line
+  `[fnspec] budget <used> of <B_p> nodes (<live> live)`: `B_p` is `fnspec.program_share` parts
+  per ten thousand of the live nodes, at least `fnspec.max_chain_nodes`. Only calls in functions
+  that survive dead-declaration elimination are considered, as in the census.
 - `SPROUT_OPT_OFF=spec` — turns specialisation of constrained functions at concrete instances
   ([specialisation-v0.md](specialisation-v0.md)) off. A dispatch-verify finding inside a copy names the
   generic function, the call that made the copy and the function holding that call.

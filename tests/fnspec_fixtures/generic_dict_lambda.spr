@@ -1,0 +1,11 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a generic function at two
+# instances whose lambda uses the dictionary. Each `$spec_` holder carries its own lambda and
+# gets its own copy of `list_map`; both results are printed.
+fn describe_all(xs: List a) -> List String where ToString a = list_map(\x -> to_string(x), xs)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(describe_all([1, 2, 3]))
+    print(describe_all(["a", "b"]))

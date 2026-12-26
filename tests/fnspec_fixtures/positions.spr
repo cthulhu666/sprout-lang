@@ -1,0 +1,11 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): `range_fold` passes `step` from
+# position 0 to `range_fold_go`'s position 4, `list_fold_while` has two function parameters and
+# is keyed on both, and `list_fold` is a wrapper over a recursive helper.
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(range_fold(\ (acc, i) -> acc + i * i, 0, 1..10))
+    _ <- print(list_fold_while(\ (acc, x) -> acc + x, \acc -> acc < 20, 0, [5, 6, 7, 8, 9, 10]))
+    _ <- print(list_fold(\ (acc, x) -> acc * 2 + x, 0, [1, 0, 1, 1]))
+    print(list_map(\x -> x + 1, [1, 2, 3]))

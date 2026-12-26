@@ -103,7 +103,7 @@ fn live_names(kept: typed_ast.TypedProgram) -> Set String =
   | typed_ast.TypedProgram decls -> set_from_list(list_filter_map(typed_ast.decl_name, decls))
 
 # A live declaration's nodes, unlowered. An instance counts the methods whose lowered name is live.
-fn live_nodes(live: Set String, d: typed_ast.TypedDecl) -> Int =
+export fn live_nodes(live: Set String, d: typed_ast.TypedDecl) -> Int =
   match d with
   | typed_ast.TFnDecl name _ _ _ _ _ -> if set_member(name, live) then typed_ast.decl_node_count(d) else 0
   | typed_ast.TLetDecl name _ -> if set_member(name, live) then typed_ast.decl_node_count(d) else 0

@@ -1,0 +1,13 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a generic named function is
+# passed at Int and at String to the same higher-order function. One copy serves both calls,
+# and its direct call of `ident` carries `twice`'s own parameter type, not the first site's.
+fn ident(x: a) -> a = x
+
+fn twice(f: a -> a, x: a) -> a = f(f(x))
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(twice(ident, 7))
+    print(twice(ident, "seven"))

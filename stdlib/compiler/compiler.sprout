@@ -17,6 +17,7 @@ import stdlib.compiler.init_order as init_order
 import stdlib.compiler.lowering as lowering
 import stdlib.compiler.specialise as specialise
 import stdlib.compiler.scalar_copies as scalar_copies
+import stdlib.compiler.fnspec as fnspec
 import stdlib.compiler.spec_keys as spec_keys
 import stdlib.compiler.opt_config as opt_config
 import stdlib.compiler.ir_pipeline as ir_pipeline
@@ -650,7 +651,8 @@ fn lower_passes(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> 
   do
     cfg <- opt_config.from_env()
     specialised <- specialise_checked(cfg, prog, env)
-    scalared <- typed_then(specialised, scalar_checked(cfg, _, _))
+    fnspecd <- typed_then(specialised, fnspec_checked(cfg, _, _))
+    scalared <- typed_then(fnspecd, scalar_checked(cfg, _, _))
     typed_then(scalared, lower_resolved(_, _))
 
 fn lower_resolved(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult =
@@ -698,6 +700,16 @@ fn noted_finding(found: Maybe (String, source.SourcePos, String), note_of: Strin
       match note_of(fn_name) with
       | Nothing -> Just((pos, msg))
       | Just note -> Just((pos, `${msg} (${note})`))
+
+# Function specialisation (docs/closure-specialisation-v0.md §4), after `specialise` so its
+# copies are candidates too. Default-off.
+fn fnspec_checked(cfg: opt_config.OptConfig, prog: typed_ast.TypedProgram,
+                  env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
+  copying_checked(cfg, opt_config.FnSpec, "SPROUT_TRACE_FNSPEC", fnspec_run(env, _), prog, env)
+
+fn fnspec_run(env: Dict String types.Scheme, prog: typed_ast.TypedProgram) -> PassRun =
+  let out = fnspec.run(prog, env)
+  in PassRun(program = out.program, added = out.added, trace = out.trace, note_of = dict_get(_, out.notes))
 
 # Scalar copies (docs/pointer-free-vectors-v0.md §4.3), after `specialise` so its copies are
 # candidates too.

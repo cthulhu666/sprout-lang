@@ -1,0 +1,17 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a self-recursive function and a
+# mutually recursive pair pass their function parameter on; each is one copy whose calls
+# stay inside the copy.
+fn count_down(f: Int -> Int, n: Int, acc: Int) -> Int =
+  if n == 0 then acc else count_down(f, n - 1, acc + f(n))
+
+fn ping(f: Int -> Int, n: Int) -> Int = if n == 0 then f(n) else pong(f, n - 1)
+
+fn pong(f: Int -> Int, n: Int) -> Int = if n == 0 then 0 else ping(f, n - 1)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(count_down(\n -> n * n, 10, 0))
+    _ <- print(ping(\n -> n + 7, 5))
+    print(pong(\n -> n + 7, 4))

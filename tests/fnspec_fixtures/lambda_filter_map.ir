@@ -1,0 +1,14 @@
+# The lambda is lifted and `list_filter_map` is copied onto it; the copy's helper calls the
+# lambda's CPR worker, so neither builds a `Just`. Off has neither the copy nor the lifted lambda.
+stress
+agree
+on has define i64 @list_filter_map$fn_0__entry_main_lam0(
+on has define i64 @list_filter_map_go$fn_0__entry_main_lam0(
+on has define i64 @$entry.main$lam0(
+on body list_filter_map_go$fn_0__entry_main_lam0 has call i128 @$entry.main$lam0_worker(
+on body list_filter_map_go$fn_0__entry_main_lam0 lacks sprout_alloc_obj(i64 1, i64 1)
+on body $entry.main$lam0_worker lacks sprout_alloc_obj(i64 1, i64 1)
+on has define i64 @main.checked(
+off lacks $fn_
+off lacks $lam
+off has define i64 @main.checked(

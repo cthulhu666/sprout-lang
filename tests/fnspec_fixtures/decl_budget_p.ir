@@ -1,0 +1,8 @@
+stress
+agree
+on trace has : budget_p
+on lacks main.mid_a$fn_
+on has define i64 @main.mid_b$fn_0_
+on has define i64 @main.small$fn_0_
+off lacks $fn_
+off lacks $lam

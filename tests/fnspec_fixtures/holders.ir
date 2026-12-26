@@ -1,0 +1,10 @@
+stress
+agree
+on has define i64 @main.table$lam0(
+on has define i64 @main.hot$lam0(
+on has define i64 @main.thunk$lam0(
+on has define i64 @__tc_main.Sz_Int_size$lam0(
+on trace has copy main.apply0$fn_0_main_thunk_lam0
+on trace has copy main.apply1$fn_0_main_hot_lam0
+off lacks $fn_
+off lacks $lam

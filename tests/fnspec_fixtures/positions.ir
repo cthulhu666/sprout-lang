@@ -1,0 +1,12 @@
+stress
+agree
+on trace has copy range_fold$fn_0_
+on trace has copy range_fold_go$fn_4_
+on trace has copy list_fold_while$fn_0_
+on trace has copy list_fold_go$fn_0_
+on has define i64 @$entry.main$lam0(
+on has define i64 @$entry.main$lam1(
+on has define i64 @$entry.main$lam2(
+on body range_fold_go$fn_4__entry_main_lam0 has call i64 @$entry.main$lam0(
+off lacks $fn_
+off lacks $lam

@@ -735,13 +735,43 @@ all), or a CPR worker `X_worker` (a clone's worker tail-calls `X`, and CPR follo
 `X_worker` is called from a `$spec_` define or from another accepted worker; or an argument
 worker `X_argw` (argument CPR routes a plain fn's call of `X` there when the argument comes from a
 clone's worker) where `X` is defined off and on and a caller of `X_argw` is a copy, an accepted
-worker or argw, or also calls a copy's `_worker`; and no removed
-define is still referenced. `just test-spec-corpus-rule` runs that rule on hand-written IR.
+worker or argw, or also calls a copy's `_worker`; and no removed define is still referenced. For
+`fnspec` (below) the rule has two more arms: a `$fn_` copy and a
+`$lam<k>` lifted lambda are allowed when the text before `$fn_` or `$lam` is an off define (the
+entry point's `$entry.main` is emitted as `__sprout_user_main[_int]`), or a `$spec_` clone that is
+an off define (`spec` is on in both builds) or an added define of one; a `<x>$lam<k>_worker` when
+`<x>$lam<k>` is allowed; a scalar copy of a copy, `<g>$fn_<keys>$<scalars>`, as `<g>$<scalars>`;
+and a `$fn_` or `$lam<k>` define counts as a caller for `X_worker`, as a `$spec_` define does.
+Those arms run before the `$spec_` arm, so `g$spec_Int$lam0` is judged by the `$lam` arm and is
+rejected when `g$spec_Int` is neither an off define nor an added one, though `g` is off-defined.
+`just test-spec-corpus-rule` runs the rule on hand-written IR.
 Check C: each program in `tests/spec_corpus_run.txt` prints the same and exits the same on and off.
 That list leaves out timing benchmarks, servers and network clients, whose output differs run to
 run. It fails when no file gets a copy: on and off were then the same compiler. In `just gate`;
 CI runs it nightly (`spec-off-nightly`, ~2 min), beside the conformance suite with
 `SPROUT_OPT_OFF=spec`, so the escape hatch from a miscompiling pass keeps working.
+
+`just fnspec-corpus-check` (`spec-corpus-check --pass fnspec`) is the same check for `fnspec`: on
+is `SPROUT_OPT_ON=fnspec`, off is the default, and the sentinel is some `$fn_` define. In
+`just gate`.
+
+## Function specialisation — `just fnspec-gate`
+
+`fnspec` is default-off (`SPROUT_OPT_ON=fnspec`; [debugging.md](debugging.md)). `just fnspec-gate`
+is `scripts/spec_gate.sh fnspec`: each `tests/fnspec_fixtures/<name>.spr` is compiled with
+`SPROUT_OPT_ON=fnspec` and by default, and both builds run. The checks, the sidecar format and
+`--snapshot` are those of `spec-gate`; `on trace has` reads `SPROUT_TRACE_FNSPEC` stderr.
+`agree` is the pass's own: `--phase fn-keys` and the trace must name the same sites (every live
+`ok` census row has a `site` or `declined` line), and with no declined line the census key count
+equals the number of `copy` lines, so the census and the pass cannot drift apart. Most fixtures
+carry `stress`. `decl_verdicts` and `decl_captures` pin what is not copied, and `reuse_borrowing`
+what the `borrowing` parameters of a lifted lambda are for. `decl_budget` and `decl_budget_p` pin the
+two budgets: a chain over `B_g` (200 nodes) is declined, and so is a call that would take the
+program past `B_p`. `B_p` is 2.73% of a program's live nodes, never under `B_g`
+(`fnspec.program_share`, [closure-specialisation-v0.md](closure-specialisation-v0.md) §4.4), and
+fixtures are small programs, so for them it is `B_g`: keep a fixture that expects every copy
+under 200 nodes in all. In `just gate` and
+`just ci-fast-gates`, on the stage-1 compiler, so it needs a seed that holds the pass.
 
 ## fmt/lint batching — `just fmt-batch-smoke`
 

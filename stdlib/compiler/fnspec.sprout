@@ -1,0 +1,662 @@
+module stdlib.compiler.fnspec
+import stdlib.compiler.ast as ast
+import stdlib.compiler.dce as dce
+import stdlib.compiler.fn_admit as fn_admit
+import stdlib.compiler.fn_census as fn_census
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.source as source
+import stdlib.compiler.spec_keys as spec_keys
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.string as string
+import stdlib.sort (sort_by)
+
+# Function specialisation (docs/closure-specialisation-v0.md §4): a call that passes a named
+# function or a captureless lambda to a top-level function calls a copy of it with that
+# function bound, called directly. Default-off (`SPROUT_OPT_ON=fnspec`). Runs on the RESOLVED
+# program, after `specialise`.
+#
+# `fn_admit` decides which calls qualify (the census counts the same); this pass adds the
+# declines only it can make (`captures`, `constrained`, `ambiguous`, `budget_g`,
+# `name`, `budget_p`) and builds the copies. Each admitted lambda is lifted to a top-level
+# function `<holder>$lam<k>`, whose parameters are all `borrowing`, so in-place reuse never
+# fires on a value the caller still holds. A copy `g$fn_<i>_<f>` drops the bound parameters.
+
+# `added` holds the lifted lambdas and copies, which `program` ends with; `notes` is keyed by
+# their names (`spec_keys.copy_note`); `trace` is one line per event (`SPROUT_TRACE_FNSPEC`).
+export type Output (..) = (program: typed_ast.TypedProgram, added: List typed_ast.TypedDecl,
+                           notes: Dict String String, trace: List String)
+
+# B_g: the most nodes one chain may copy.
+export let max_chain_nodes: Int = 200
+
+# B_p: the most nodes the copies of one program may add, in parts per ten thousand of its live
+# nodes (the census's `program_nodes`), and never less than one chain (`max_chain_nodes`): a small
+# program's share is under one chain. Set from the compiler's own growth, design doc §4.4.
+export let program_share: Int = 273
+
+# A top-level function as a copy starts from it.
+type Fn = (name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),
+           constraints: List ast.TypeConstraint, body: typed_ast.TypedExpr)
+
+# A known function: its label and the effect labels it performs.
+type Fun = (label: String, labels: List String)
+
+type Env = (t: fn_admit.Table, fns: Dict String Fn, counts: Dict String Int)
+
+# One call to copy: its bound positions, and what copying its whole chain adds.
+type Request = (site: fn_admit.Site, binds: List (Int, String), funs: List Fun, lams: List (String, Int),
+                root: fn_admit.Key, nodes: Int, rank: (Int, Int))
+
+type SiteOut = (request: Maybe Request, lines: List String)
+
+type Admitted = (key: fn_admit.Key, name: String, site: fn_admit.Site)
+
+# What has been admitted so far. `sites` maps a call to its bound positions; `hits` holds the
+# declarations that hold such a call.
+type Adm = (keys: Dict String Admitted, names: Dict String String, order: List Admitted, funs: Dict String Fun,
+            lams: Set String, sites: Dict String (List (Int, String)), hits: Set String, nodes: Int,
+            notes: Dict String String, trace: List String)
+
+# What the rewrite reads: the admitted calls, copy names by key, the known functions, and the
+# declaration whose body is being rewritten.
+type Rcx = (sites: Dict String (List (Int, String)), copies: Dict String String, funs: Dict String Fun,
+            lams: Set String, holder: String)
+
+# The names that stand for bound parameters in a copy's body, and the names a binder has
+# rebound since.
+type Sc = (shadow: Set String, bound: Dict String Fun)
+
+export fn run(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Output =
+  match prog with
+  | typed_ast.TypedProgram decls -> run_decls(prog, decls, env)
+
+fn run_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Output =
+  let t = fn_admit.build(decls, env)
+      live = live_names(dce.elim_unreachable(lowering.lower_program(prog, env)))
+      sites = list_filter(\s -> is_top(s) && set_member(s.holder, live), fn_admit.sites(t, decls))
+      e = Env(t = t, fns = fn_table(decls), counts = site_counts(sites))
+      outs = list_map(site_out(e, _), sites)
+      reqs = sort_by(\r -> r.rank, list_filter_map(\o -> o.request, outs))
+      live_total = list_fold(\ (n, d) -> n + fn_census.live_nodes(live, d), 0, decls)
+      cap = max(max_chain_nodes, live_total * program_share / 10000)
+      adm = list_fold(\ (a, r) -> admit(e, cap, a, r), adm_empty(), reqs)
+      site_lines = list_flat_map(\o -> o.lines, outs)
+      trace = site_lines ++ list_reverse(adm.trace) ++ [budget_line(adm.nodes, cap, live_total)]
+  in
+    if dict_is_empty(adm.keys) then Output(program = prog, added = [], notes = dict_empty(), trace = trace)
+    else build(decls, e, adm, trace)
+
+# The program with every admitted call rewritten, and the lifted lambdas and copies after it.
+fn build(decls: List typed_ast.TypedDecl, e: Env, adm: Adm, trace: List String) -> Output =
+  let rcx = Rcx(sites = adm.sites, copies = copy_names(adm), funs = adm.funs, lams = adm.lams, holder = "")
+      added = lift_all(rcx, adm.hits, decls) ++ list_map(make_copy(e, rcx, _), list_reverse(adm.order))
+  in Output(program = typed_ast.TypedProgram(list_map(rewrite_decl(rcx, adm.hits, _), decls) ++ added),
+            added = added, notes = adm.notes, trace = trace)
+
+fn copy_names(adm: Adm) -> Dict String String =
+  list_fold(\ (d, a) -> dict_set(a.key.text, a.name, d), dict_empty(), adm.order)
+
+fn adm_empty() -> Adm =
+  Adm(keys = dict_empty(), names = dict_empty(), order = [], funs = dict_empty(), lams = set_empty(),
+      sites = dict_empty(), hits = set_empty(), nodes = 0, notes = dict_empty(), trace = [])
+
+# A function is live when it survives dead-declaration elimination of the lowered program, as
+# the census counts it.
+fn live_names(kept: typed_ast.TypedProgram) -> Set String =
+  match kept with
+  | typed_ast.TypedProgram decls -> set_from_list(list_filter_map(typed_ast.decl_name, decls))
+
+fn is_top(s: fn_admit.Site) -> Bool =
+  match s.callee_kind with
+  | fn_admit.CalleeTop -> true
+  | fn_admit.CalleeMethod -> false
+  | fn_admit.CalleeClosure -> false
+
+fn fn_table(decls: List typed_ast.TypedDecl) -> Dict String Fn =
+  list_fold(\ (acc, d) -> add_fn(d, acc), dict_empty(), decls)
+
+fn add_fn(d: typed_ast.TypedDecl, table: Dict String Fn) -> Dict String Fn =
+  match d with
+  | typed_ast.TFnDecl name params ret effects cs body ->
+      dict_set(name, Fn(name = name, params = params, ret = ret, effects = effects, constraints = cs, body = body), table)
+  | _ -> table
+
+fn fn_nodes(e: Env, name: String) -> Int =
+  match dict_get(name, e.t.fns) with
+  | Just f -> f.nodes
+  | Nothing -> 0
+
+fn site_key(holder: String, at: source.SourcePos, callee: String) -> String =
+  `${holder}|${at.line}:${at.column}|${callee}`
+
+# Two calls under one key cannot be told apart when the program is rewritten.
+fn site_counts(sites: List fn_admit.Site) -> Dict String Int =
+  list_fold(\ (d, s) -> dict_update(site_key(s.holder, s.at, s.callee_name), \m -> Just(maybe_with_default(0, m) + 1), d),
+            dict_empty(), sites)
+
+# ---------------------------------------------------------------------------
+# Requests
+# ---------------------------------------------------------------------------
+
+# The arguments of a site that `fn_admit` admits, less the ones this pass declines.
+fn site_out(e: Env, site: fn_admit.Site) -> SiteOut =
+  let judged = list_map(\a -> (a, judge(e, site, a)), list_filter_map(ok_arg(e, site, _), site.args))
+      kept = list_filter_map(kept_arg, judged)
+      lines = list_filter_map(declined_arg(site, _), judged)
+  in
+    match kept with
+    | [] -> SiteOut(request = Nothing, lines = lines)
+    | _ -> sized_request(e, site, kept, lines)
+
+fn ok_arg(e: Env, site: fn_admit.Site, a: fn_admit.Arg) -> Maybe fn_admit.Arg =
+  let Just k = a.known else Nothing
+      ch = fn_admit.chain(e.t, site.callee_name, a.pos)
+  in
+    match fn_admit.verdict_with(e.t, site.callee_name, a.pos, k, ch) with
+    | fn_admit.VOk -> Just(a)
+    | _ -> Nothing
+
+fn kept_arg(j: (fn_admit.Arg, Maybe String)) -> Maybe fn_admit.Arg =
+  let (a, why) = j
+  in
+    match why with
+    | Nothing -> Just(a)
+    | Just _ -> Nothing
+
+fn declined_arg(site: fn_admit.Site, j: (fn_admit.Arg, Maybe String)) -> Maybe String =
+  let (_, why) = j
+  in fmap(decline_line(site, _), why)
+
+fn judge(e: Env, site: fn_admit.Site, a: fn_admit.Arg) -> Maybe String =
+  if dict_get_or(site_key(site.holder, site.at, site.callee_name), 0, e.counts) > 1 then Just("ambiguous")
+  else s2_reason(e, a)
+
+# What the pass declines beyond the verdict: a lambda with a capture, and a named function
+# whose constraints a direct call would have to satisfy. (A name a copied function binds
+# locally cannot capture the call: the bundler renames such locals.)
+fn s2_reason(e: Env, a: fn_admit.Arg) -> Maybe String =
+  match a.kind with
+  | fn_admit.ArgLambda ->
+      match a.known with
+      | Just k -> if k.captures > 0 then Just("captures") else Nothing
+      | Nothing -> Nothing
+  | fn_admit.ArgNamed -> if is_constrained(e, a.label) then Just("constrained") else Nothing
+  | fn_admit.ArgParam -> Nothing
+  | fn_admit.ArgOther -> Nothing
+
+fn is_constrained(e: Env, name: String) -> Bool =
+  match dict_get(name, e.fns) with
+  | Just f ->
+      match f.constraints with
+      | [] -> false
+      | _ -> true
+  | Nothing -> false
+
+fn add_names(names: List String, acc: Set String) -> Set String =
+  list_fold(\ (s, n) -> set_insert(n, s), acc, names)
+
+fn step_names(s: typed_ast.TypedDoStep) -> List String =
+  match s with
+  | typed_ast.TDoBindStep pat _ _ -> ast.pattern_names(pat)
+  | typed_ast.TDoLetStep name _ -> [name]
+  | typed_ast.TDoExprStep _ -> []
+
+fn sized_request(e: Env, site: fn_admit.Site, kept: List fn_admit.Arg, lines: List String) -> SiteOut =
+  let binds = list_map(\a -> (a.pos, a.label), kept)
+      root = fn_admit.make_key(site.callee_name, binds)
+      nodes = list_fold(\ (n, k) -> n + fn_nodes(e, k.fn_name), 0, fn_admit.key_closure(e.t, root))
+              + list_fold(\ (n, a) -> n + a.body_nodes, 0, kept)
+  in
+    if nodes > max_chain_nodes then SiteOut(request = Nothing, lines = lines ++ [decline_line(site, "budget_g")])
+    else
+      SiteOut(request = Just(Request(site = site, binds = root.binds, funs = list_map(fun_of(e, _), kept),
+                                     lams = list_filter_map(lambda_of, kept), root = root, nodes = nodes,
+                                     rank = ((if site.hot then 0 else 1), nodes))),
+              lines = lines)
+
+fn lambda_of(a: fn_admit.Arg) -> Maybe (String, Int) =
+  match a.kind with
+  | fn_admit.ArgLambda -> Just((a.label, a.body_nodes))
+  | fn_admit.ArgNamed -> Nothing
+  | fn_admit.ArgParam -> Nothing
+  | fn_admit.ArgOther -> Nothing
+
+fn fun_of(e: Env, a: fn_admit.Arg) -> Fun = Fun(label = a.label, labels = arg_labels(e, a))
+
+# The effect labels a call of the argument performs: a lambda's closed row, a named
+# function's declared labels.
+fn arg_labels(e: Env, a: fn_admit.Arg) -> List String =
+  match a.kind with
+  | fn_admit.ArgLambda ->
+      match a.known with
+      | Just k -> types.effect_labels(fn_admit.final_row(a.ty, k.arity))
+      | Nothing -> []
+  | fn_admit.ArgNamed ->
+      match dict_get(a.label, e.fns) with
+      | Just f -> maybe_with_default([], f.effects)
+      | Nothing -> []
+  | fn_admit.ArgParam -> []
+  | fn_admit.ArgOther -> []
+
+# ---------------------------------------------------------------------------
+# Admission
+# ---------------------------------------------------------------------------
+
+# Whole chains, in the order of `rank`. A call whose chain would add a copy name an earlier
+# key holds, or push the program over its budget, is declined.
+fn admit(e: Env, cap: Int, adm: Adm, r: Request) -> Adm =
+  let closure = fn_admit.key_closure(e.t, r.root)
+      fresh = list_filter(\k -> !dict_member(k.text, adm.keys), closure)
+      new_lams = list_filter(\l -> !set_member(lam_label(l), adm.lams), r.lams)
+      cost = list_fold(\ (n, k) -> n + fn_nodes(e, k.fn_name), 0, fresh) + list_fold(\ (n, l) -> n + lam_nodes(l), 0, new_lams)
+  in
+    if names_clash(adm.names, fresh) then declined(adm, r.site, "name")
+    else if adm.nodes + cost > cap then declined(adm, r.site, "budget_p")
+    else admitted(adm, r, fresh, new_lams, cost)
+
+fn lam_label(l: (String, Int)) -> String =
+  let (label, _) = l
+  in label
+
+fn lam_nodes(l: (String, Int)) -> Int =
+  let (_, n) = l
+  in n
+
+fn names_clash(taken: Dict String String, fresh: List fn_admit.Key) -> Bool =
+  let (clash, _) = list_fold(\ (st, k) -> note_name(st, k), (false, taken), fresh)
+  in clash
+
+fn note_name(st: (Bool, Dict String String), k: fn_admit.Key) -> (Bool, Dict String String) =
+  let (clash, seen) = st
+      name = copy_name(k)
+  in (clash || dict_member(name, seen), dict_set(name, k.text, seen))
+
+fn declined(adm: Adm, site: fn_admit.Site, why: String) -> Adm =
+  adm with (trace = Cons(decline_line(site, why), adm.trace))
+
+fn admitted(adm: Adm, r: Request, fresh: List fn_admit.Key, new_lams: List (String, Int), cost: Int) -> Adm =
+  let made = list_map(\k -> Admitted(key = k, name = copy_name(k), site = r.site), fresh)
+      lam_notes = list_map(\l -> (lam_label(l), spec_keys.copy_note(r.site.callee_name, r.site.at, r.site.holder)), new_lams)
+      copy_notes = list_map(\a -> (a.name, spec_keys.copy_note(a.key.fn_name, r.site.at, r.site.holder)), made)
+  in adm with (
+       keys = list_fold(\ (d, a) -> dict_set(a.key.text, a, d), adm.keys, made),
+       names = list_fold(\ (d, a) -> dict_set(a.name, a.key.text, d), adm.names, made),
+       order = list_fold(\ (o, a) -> Cons(a, o), adm.order, made),
+       funs = list_fold(\ (d, f) -> if dict_member(f.label, d) then d else dict_set(f.label, f, d), adm.funs, r.funs),
+       lams = list_fold(\ (s, l) -> set_insert(lam_label(l), s), adm.lams, new_lams),
+       sites = dict_set(site_key(r.site.holder, r.site.at, r.site.callee_name), r.binds, adm.sites),
+       hits = set_insert(r.site.holder, adm.hits),
+       nodes = adm.nodes + cost,
+       notes = list_fold(\ (d, n) -> dict_set(fst(n), snd(n), d), adm.notes, lam_notes ++ copy_notes),
+       trace = list_fold(\ (tr, a) -> Cons(copy_line(a.name, r.site), tr), Cons(site_line(r.site), adm.trace), made))
+
+fn fst(p: (a, b)) -> a =
+  let (x, _) = p
+  in x
+
+fn snd(p: (a, b)) -> b =
+  let (_, y) = p
+  in y
+
+# `g$fn_<position>_<function>` for each bound position, joined by `_`; every character of a
+# function name outside `[A-Za-z0-9_]` is written `_`, since no `.` may follow the `$`.
+fn copy_name(k: fn_admit.Key) -> String =
+  k.fn_name ++ "$fn_" ++ string.join("_", list_map(bind_text, k.binds))
+
+fn bind_text(b: (Int, String)) -> String =
+  let (j, f) = b
+  in int_to_string(j) ++ "_" ++ sanitise(f)
+
+fn sanitise(s: String) -> String =
+  string_fold(\ (acc, c) -> acc ++ (if word_char(c) then char_to_string(c) else "_"), "", s)
+
+fn word_char(c: Char) -> Bool =
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+
+fn at_text(site: fn_admit.Site) -> String = `${site.at.line}:${site.at.column}`
+
+fn site_line(site: fn_admit.Site) -> String =
+  `[fnspec] site ${site.callee_name} at ${at_text(site)} in ${site.holder}`
+
+fn copy_line(name: String, site: fn_admit.Site) -> String =
+  `[fnspec] copy ${name} for the call at ${at_text(site)} in ${site.holder}`
+
+fn budget_line(used: Int, cap: Int, live_total: Int) -> String =
+  `[fnspec] budget ${used} of ${cap} nodes (${live_total} live)`
+
+fn decline_line(site: fn_admit.Site, why: String) -> String =
+  `[fnspec] declined ${site.callee_name} at ${at_text(site)} in ${site.holder}: ${why}`
+
+# ---------------------------------------------------------------------------
+# Lifted lambdas
+# ---------------------------------------------------------------------------
+
+# Every admitted lambda, lifted once, from the declarations that hold an admitted call.
+fn lift_all(rcx: Rcx, hits: Set String, decls: List typed_ast.TypedDecl) -> List typed_ast.TypedDecl =
+  let lifted = list_fold(\ (acc, d) -> list_fold(\ (a, u) -> lift_unit(rcx, hits, u, a), acc, decl_units(d)),
+                         dict_empty(), decls)
+  in vec_to_list(dict_values(lifted))
+
+# A declaration's bodies, each with the name its calls are keyed under.
+fn decl_units(d: typed_ast.TypedDecl) -> List (String, typed_ast.TypedExpr) =
+  match d with
+  | typed_ast.TFnDecl name _ _ _ _ body -> [(name, body)]
+  | typed_ast.TLetDecl name value -> [(name, value)]
+  | typed_ast.TInstanceDecl c _ methods -> list_map(method_unit(c, _), methods)
+  | typed_ast.TExternFnDecl _ _ _ _ -> []
+  | typed_ast.TPassThrough _ -> []
+
+fn method_unit(c: ast.TypeConstraint, m: typed_ast.TypedInstanceMethod) -> (String, typed_ast.TypedExpr) =
+  match m with
+  | typed_ast.TypedInstanceMethod name _ _ _ _ body -> (lowering.instance_fn_name(c, name), body)
+
+fn lift_unit(rcx: Rcx, hits: Set String, u: (String, typed_ast.TypedExpr),
+             acc: Dict String typed_ast.TypedDecl) -> Dict String typed_ast.TypedDecl =
+  let (holder, body) = u
+  in if set_member(holder, hits) then collect(body, rcx with (holder = holder), acc) else acc
+
+fn collect(x: typed_ast.TypedExpr, rcx: Rcx, acc: Dict String typed_ast.TypedDecl)
+    -> Dict String typed_ast.TypedDecl =
+  list_fold(\ (a, c) -> collect(c, rcx, a), collect_here(x, rcx, acc), typed_ast.children(x))
+
+fn collect_here(x: typed_ast.TypedExpr, rcx: Rcx, acc: Dict String typed_ast.TypedDecl)
+    -> Dict String typed_ast.TypedDecl =
+  match x with
+  | typed_ast.TCall (typed_ast.TVar name _ _) args _ pos ->
+      match dict_get(site_key(rcx.holder, pos, name), rcx.sites) with
+      | Just binds -> list_fold(\ (a, b) -> lift_bind(b, args, rcx, a), acc, binds)
+      | Nothing -> acc
+  | _ -> acc
+
+fn lift_bind(b: (Int, String), args: List typed_ast.TypedExpr, rcx: Rcx, acc: Dict String typed_ast.TypedDecl)
+    -> Dict String typed_ast.TypedDecl =
+  let (pos, label) = b
+  in
+    if !set_member(label, rcx.lams) || dict_member(label, acc) then acc
+    else
+      match nth_value_arg(args, pos) with
+      | Just (typed_ast.TLambda params body ty _) ->
+          match dict_get(label, rcx.funs) with
+          | Just f -> dict_set(label, lift(f, params, rw(body, sc_empty(), rcx), ty), acc)
+          | Nothing -> acc
+      | _ -> acc
+
+# `<holder>$lam<k>`: the lambda's own parameters, all `borrowing`; the effects its row names.
+fn lift(f: Fun, params: List ast.Param, body: typed_ast.TypedExpr, ty: types.Type) -> typed_ast.TypedDecl =
+  typed_ast.TFnDecl(f.label, lifted_params(params, ty), Nothing, Just(f.labels), [], body)
+
+# A parameter keeps a written type and otherwise takes the inferred one when it is closed.
+fn lifted_params(params: List ast.Param, ty: types.Type) -> List ast.Param =
+  match params with
+  | [] -> []
+  | [ast.Param name ann _ | rest] ->
+      match ty with
+      | types.TFunc p r _ _ ->
+          Cons(ast.Param(name, if is_just(ann) then ann else closed_type_expr(p), ast.ModeBorrowing), lifted_params(rest, r))
+      | _ -> Cons(ast.Param(name, ann, ast.ModeBorrowing), lifted_params(rest, ty))
+
+fn closed_type_expr(t: types.Type) -> Maybe ast.TypeExpr =
+  if closed(t) then Just(typed_ast.type_to_type_expr(t)) else Nothing
+
+fn closed(t: types.Type) -> Bool =
+  match t with
+  | types.TConst id -> types.type_id_is_concrete(id)
+  | types.TApp base arg -> closed(base) && closed(arg)
+  | types.TTuple items -> all(closed, items)
+  | types.TVar _ -> false
+  | types.TFunc _ _ _ _ -> false
+  | types.TThunk _ _ -> false
+
+fn nth_value_arg(args: List typed_ast.TypedExpr, j: Int) -> Maybe typed_ast.TypedExpr =
+  nth_of(list_filter(\a -> !is_dict(a), args), j)
+
+fn nth_of(xs: List a, j: Int) -> Maybe a =
+  match xs with
+  | [] -> Nothing
+  | [x | rest] -> if j == 0 then Just(x) else nth_of(rest, j - 1)
+
+fn is_dict(a: typed_ast.TypedExpr) -> Bool =
+  match a with
+  | typed_ast.TDict _ _ _ _ -> true
+  | _ -> false
+
+# ---------------------------------------------------------------------------
+# Copies
+# ---------------------------------------------------------------------------
+
+# `g` without the bound parameters, its body calling each bound function directly and passing
+# the rest of the chain on to the copies of the functions it reaches.
+fn make_copy(e: Env, rcx: Rcx, a: Admitted) -> typed_ast.TypedDecl =
+  let k = a.key
+      Just g = dict_get(k.fn_name, e.fns) else panic("fnspec.make_copy: a key names no function (internal error)")
+      bound = list_fold(\ (d, b) -> bind_param(g, rcx, b, d), dict_empty(), k.binds)
+  in typed_ast.TFnDecl(a.name, params_without(g.params, list_map(bind_pos, k.binds), 0), g.ret,
+                       copy_effects(g, k, rcx), g.constraints,
+                       rw(g.body, Sc(shadow = set_empty(), bound = bound), rcx with (holder = g.name)))
+
+fn bind_pos(b: (Int, String)) -> Int =
+  let (j, _) = b
+  in j
+
+# The parameter at the bound position stands for the known function.
+fn bind_param(g: Fn, rcx: Rcx, b: (Int, String), acc: Dict String Fun) -> Dict String Fun =
+  let (j, label) = b
+      Just p = nth_of(g.params, j) else panic("fnspec.bind_param: a bound position names no parameter (internal error)")
+      Just f = dict_get(label, rcx.funs) else panic("fnspec.bind_param: a bound function is unknown (internal error)")
+  in dict_set(ast.param_name(p), f, acc)
+
+fn params_without(params: List ast.Param, drop: List Int, i: Int) -> List ast.Param =
+  match params with
+  | [] -> []
+  | [p | rest] -> if list_member(i, drop) then params_without(rest, drop, i + 1) else Cons(p, params_without(rest, drop, i + 1))
+
+# `g`'s written effects, each variable a bound parameter's row names replaced by the labels of
+# the function bound there. A variable an unbound parameter's row also names stays.
+fn copy_effects(g: Fn, k: fn_admit.Key, rcx: Rcx) -> Maybe (List String) =
+  let Just names = g.effects else Nothing
+      drop = list_map(bind_pos, k.binds)
+      bound_vars = param_row_vars(g.params, drop, true, 0)
+      kept_vars = param_row_vars(g.params, drop, false, 0)
+      arg_labels = list_flat_map(\b -> bound_labels(rcx, b), k.binds)
+  in Just(list_dedup(list_flat_map(\n -> replaced(n, bound_vars, kept_vars, arg_labels), names)))
+
+fn bound_labels(rcx: Rcx, b: (Int, String)) -> List String =
+  let (_, label) = b
+  in match dict_get(label, rcx.funs) with
+     | Just f -> f.labels
+     | Nothing -> []
+
+fn replaced(name: String, bound_vars: List String, kept_vars: List String, arg_labels: List String) -> List String =
+  if types.effect_label_is_known(name) || !list_member(name, bound_vars) then [name]
+  else if list_member(name, kept_vars) then arg_labels ++ [name]
+  else arg_labels
+
+# The effect variables written in the rows of the parameters at (`bound`) or off the listed positions.
+fn param_row_vars(params: List ast.Param, drop: List Int, bound: Bool, i: Int) -> List String =
+  match params with
+  | [] -> []
+  | [ast.Param _ ann _ | rest] ->
+      let here = if list_member(i, drop) == bound then list_filter(\n -> !types.effect_label_is_known(n), ann_effects(ann)) else []
+      in here ++ param_row_vars(rest, drop, bound, i + 1)
+
+fn ann_effects(ann: Maybe ast.TypeExpr) -> List String =
+  match ann with
+  | Just te -> te_effects(te)
+  | Nothing -> []
+
+fn te_effects(te: ast.TypeExpr) -> List String =
+  match te with
+  | ast.TypeName _ -> []
+  | ast.TypeApply a b -> te_effects(a) ++ te_effects(b)
+  | ast.TypeArrow a b effs _ -> te_effects(a) ++ te_effects(b) ++ maybe_with_default([], effs)
+  | ast.TypeThunk b effs -> te_effects(b) ++ maybe_with_default([], effs)
+  | ast.TypeEffect a names -> te_effects(a) ++ names
+  | ast.TupleType items -> list_flat_map(te_effects, items)
+
+# ---------------------------------------------------------------------------
+# The rewrite
+# ---------------------------------------------------------------------------
+
+fn sc_empty() -> Sc = Sc(shadow = set_empty(), bound = dict_empty())
+
+fn shadow_names(names: List String, sc: Sc) -> Sc = sc with (shadow = add_names(names, sc.shadow))
+
+fn bound_fun(name: String, sc: Sc) -> Maybe Fun =
+  if set_member(name, sc.shadow) then Nothing else dict_get(name, sc.bound)
+
+fn rewrite_decl(rcx: Rcx, hits: Set String, d: typed_ast.TypedDecl) -> typed_ast.TypedDecl =
+  match d with
+  | typed_ast.TFnDecl name params ret effects cs body ->
+      if set_member(name, hits) then typed_ast.TFnDecl(name, params, ret, effects, cs, rw(body, sc_empty(), rcx with (holder = name)))
+      else d
+  | typed_ast.TLetDecl name value ->
+      if set_member(name, hits) then typed_ast.TLetDecl(name, rw(value, sc_empty(), rcx with (holder = name))) else d
+  | typed_ast.TInstanceDecl c ctx methods -> typed_ast.TInstanceDecl(c, ctx, list_map(rewrite_method(rcx, hits, c, _), methods))
+  | typed_ast.TExternFnDecl _ _ _ _ -> d
+  | typed_ast.TPassThrough _ -> d
+
+fn rewrite_method(rcx: Rcx, hits: Set String, c: ast.TypeConstraint, m: typed_ast.TypedInstanceMethod)
+    -> typed_ast.TypedInstanceMethod =
+  match m with
+  | typed_ast.TypedInstanceMethod name params ret effects cs body ->
+      let holder = lowering.instance_fn_name(c, name)
+      in
+        if set_member(holder, hits) then
+          typed_ast.TypedInstanceMethod(name, params, ret, effects, cs, rw(body, sc_empty(), rcx with (holder = holder)))
+        else m
+
+# Rewrites `x`, tracking the names binders rebind so a bound parameter's name is never taken
+# for a local that shares it. Every binding form is listed.
+fn rw(x: typed_ast.TypedExpr, sc: Sc, rcx: Rcx) -> typed_ast.TypedExpr =
+  match x with
+  | typed_ast.TCall callee args t pos -> rw_call(callee, args, t, pos, sc, rcx)
+  | typed_ast.TLambda params body t pos ->
+      typed_ast.TLambda(params, rw(body, shadow_names(ast.param_names(params), sc), rcx), t, pos)
+  | typed_ast.TMatch scrut branches t pos ->
+      typed_ast.TMatch(rw(scrut, sc, rcx), list_map(rw_branch(_, sc, rcx), branches), t, pos)
+  | typed_ast.TDo steps t pos -> typed_ast.TDo(rw_steps(steps, sc, rcx), t, pos)
+  | typed_ast.THandle operand label branches t pos ->
+      typed_ast.THandle(rw(operand, sc, rcx), label, list_map(rw_handle_branch(_, sc, rcx), branches), t, pos)
+  | typed_ast.TVar _ _ _ -> x
+  | typed_ast.TInt _ _ _ -> x
+  | typed_ast.TFloat _ _ _ -> x
+  | typed_ast.TBool _ _ _ -> x
+  | typed_ast.TString _ _ _ -> x
+  | typed_ast.TChar _ _ _ -> x
+  | typed_ast.TUnit _ _ -> x
+  | typed_ast.TDict _ _ _ _ -> x
+  | typed_ast.TMethodRef _ _ _ _ _ -> x
+  | typed_ast.TTuple _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TIf _ _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TBinary _ _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TUnary _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TRange _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TRecord _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TGetField _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+  | typed_ast.TRecordUpdate _ _ _ _ -> typed_ast.map_children(rw(_, sc, rcx), x)
+
+fn rw_branch(b: typed_ast.TypedMatchBranch, sc: Sc, rcx: Rcx) -> typed_ast.TypedMatchBranch =
+  match b with
+  | typed_ast.TypedMatchBranch pat body ->
+      typed_ast.TypedMatchBranch(pat, rw(body, shadow_names(ast.pattern_names(pat), sc), rcx))
+
+fn rw_handle_branch(b: typed_ast.THandleBranch, sc: Sc, rcx: Rcx) -> typed_ast.THandleBranch =
+  let typed_ast.THandleBranch op params body row pos = b
+  in typed_ast.THandleBranch(op, params, rw(body, shadow_names(typed_ast.handle_branch_param_names(b), sc), rcx), row, pos)
+
+# A step binds for the steps below it, not for its own value.
+fn rw_steps(steps: List typed_ast.TypedDoStep, sc: Sc, rcx: Rcx) -> List typed_ast.TypedDoStep =
+  match steps with
+  | [] -> []
+  | [s | rest] -> Cons(rw_step(s, sc, rcx), rw_steps(rest, shadow_names(step_names(s), sc), rcx))
+
+fn rw_step(s: typed_ast.TypedDoStep, sc: Sc, rcx: Rcx) -> typed_ast.TypedDoStep =
+  match s with
+  | typed_ast.TDoBindStep pat value mode -> typed_ast.TDoBindStep(pat, rw(value, sc, rcx), mode)
+  | typed_ast.TDoLetStep name value -> typed_ast.TDoLetStep(name, rw(value, sc, rcx))
+  | typed_ast.TDoExprStep value -> typed_ast.TDoExprStep(rw(value, sc, rcx))
+
+# A call of a bound parameter becomes a direct call. A call that passes bound parameters on
+# calls the copy for the callee with those functions bound, and a call the admitted sites list
+# calls the copy for its known arguments. Every other call is kept, its parts rewritten.
+fn rw_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: types.Type, pos: source.SourcePos,
+           sc: Sc, rcx: Rcx) -> typed_ast.TypedExpr =
+  match callee with
+  | typed_ast.TVar name cty cpos ->
+      match bound_fun(name, sc) with
+      | Just f -> typed_ast.TCall(typed_ast.TVar(f.label, cty, cpos), list_map(rw(_, sc, rcx), args), t, pos)
+      | Nothing -> rw_top_call(name, cty, cpos, args, t, pos, sc, rcx)
+  | _ -> typed_ast.TCall(rw(callee, sc, rcx), list_map(rw(_, sc, rcx), args), t, pos)
+
+fn rw_top_call(name: String, cty: types.Type, cpos: source.SourcePos, args: List typed_ast.TypedExpr, t: types.Type,
+               pos: source.SourcePos, sc: Sc, rcx: Rcx) -> typed_ast.TypedExpr =
+  match passed_funs(args, 0, sc) with
+  | [] ->
+      match dict_get(site_key(rcx.holder, pos, name), rcx.sites) with
+      | Just binds -> to_copy(name, cty, cpos, binds, args, t, pos, sc, rcx)
+      | Nothing -> typed_ast.TCall(typed_ast.TVar(name, cty, cpos), list_map(rw(_, sc, rcx), args), t, pos)
+  | passed -> to_copy(name, cty, cpos, list_map(\p -> pass_bind(p), passed), args, t, pos, sc, rcx)
+
+fn pass_bind(p: (Int, Fun)) -> (Int, String) =
+  let (j, f) = p
+  in (j, f.label)
+
+# (callee position, function) for each value argument that is a bound parameter.
+fn passed_funs(args: List typed_ast.TypedExpr, j: Int, sc: Sc) -> List (Int, Fun) =
+  match args with
+  | [] -> []
+  | [a | rest] ->
+      if is_dict(a) then passed_funs(rest, j, sc)
+      else
+        match a with
+        | typed_ast.TVar n _ _ ->
+            match bound_fun(n, sc) with
+            | Just f -> Cons((j, f), passed_funs(rest, j + 1, sc))
+            | Nothing -> passed_funs(rest, j + 1, sc)
+        | _ -> passed_funs(rest, j + 1, sc)
+
+fn to_copy(name: String, cty: types.Type, cpos: source.SourcePos, binds: List (Int, String),
+           args: List typed_ast.TypedExpr, t: types.Type, pos: source.SourcePos, sc: Sc, rcx: Rcx) -> typed_ast.TypedExpr =
+  let drop = list_map(bind_pos, binds)
+      key = fn_admit.make_key(name, binds)
+      Just copy = dict_get(key.text, rcx.copies) else panic("fnspec.rw: no copy for " ++ key.text ++ " (internal error)")
+  in typed_ast.TCall(typed_ast.TVar(copy, drop_params(cty, count_value_args(args), drop), cpos),
+                     list_map(rw(_, sc, rcx), drop_value_args(args, drop, 0)), t, pos)
+
+fn count_value_args(args: List typed_ast.TypedExpr) -> Int = list_length(list_filter(\a -> !is_dict(a), args))
+
+# The arguments but for the value arguments at the listed positions; evidence stays.
+fn drop_value_args(args: List typed_ast.TypedExpr, drop: List Int, j: Int) -> List typed_ast.TypedExpr =
+  match args with
+  | [] -> []
+  | [a | rest] ->
+      if is_dict(a) then Cons(a, drop_value_args(rest, drop, j))
+      else if list_member(j, drop) then drop_value_args(rest, drop, j + 1)
+      else Cons(a, drop_value_args(rest, drop, j + 1))
+
+# The type of a call of the copy: `t`'s first `n` parameters less the dropped ones, the effect
+# on the last arrow. A type with fewer arrows is returned as it is.
+fn drop_params(t: types.Type, n: Int, drop: List Int) -> types.Type =
+  match peel(t, n, [], types.effect_pure) with
+  | Just (params, ret, eff) -> rebuild(keep_params(params, drop, 0), ret, eff)
+  | Nothing -> t
+
+fn peel(t: types.Type, n: Int, acc: List (types.Type, types.Ownership), last: types.Effect)
+    -> Maybe (List(types.Type, types.Ownership), types.Type, types.Effect) =
+  if n <= 0 then Just((list_reverse(acc), t, last))
+  else
+    match t with
+    | types.TFunc p r eff own -> peel(r, n - 1, Cons((p, own), acc), eff)
+    | _ -> Nothing
+
+fn keep_params(params: List (types.Type, types.Ownership), drop: List Int, i: Int) -> List(types.Type, types.Ownership) =
+  match params with
+  | [] -> []
+  | [p | rest] -> if list_member(i, drop) then keep_params(rest, drop, i + 1) else Cons(p, keep_params(rest, drop, i + 1))
+
+fn rebuild(params: List (types.Type, types.Ownership), ret: types.Type, eff: types.Effect) -> types.Type =
+  match params with
+  | [] -> types.TThunk(ret, eff)
+  | [(p, own)] -> types.TFunc(p, ret, eff, own)
+  | [(p, own) | rest] -> types.TFunc(p, rebuild(rest, ret, eff), types.effect_pure, own)

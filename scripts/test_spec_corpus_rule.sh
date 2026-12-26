@@ -55,6 +55,23 @@ check argw-from-accepted-argw "" "X Y g" X Y 'g$spec_1:Y_argw' Y_argw:X_argw X_a
 check argw-worker-of-off-argw "" "X X_argw g" X X_argw g 'g$spec_1:X_argw_worker' X_argw_worker
 check argw-ir-name "" "f" f __sprout_ir_op_argw
 check argw-on-spec-clone "" "f" f 'f$spec_1_argw'
+check fn-copy "" "g" g 'g$fn_0_f'
+check fn-copy-two-binds "" "g" g 'g$fn_0_f_2_h'
+check fn-copy-of-spec-clone "" "g" g 'g$spec_Int' 'g$spec_Int$fn_0_f'
+check fn-copy-own-worker "" "g" g 'g$fn_0_f' 'g$fn_0_f_worker'
+check lam "" "g" g 'g$lam0'
+check lam-of-spec-clone "" "g" g 'g$spec_Int' 'g$spec_Int$lam0'
+check lam-worker "" "g" g 'g$lam0' 'g$lam0_worker'
+# fnspec mode: spec's clones are off defines already, and the entry point has a shim name.
+check lam-of-common-spec-clone "" 'g$spec_Int' 'g$spec_Int' 'g$spec_Int$lam0'
+check fn-copy-of-common-spec-clone "" 'g$spec_Int' 'g$spec_Int' 'g$spec_Int$fn_0_f'
+check lam-of-entry "" "__sprout_user_main" __sprout_user_main '$entry.main$lam0'
+check lam-of-entry-int "" "__sprout_user_main_int" __sprout_user_main_int '$entry.main$lam0'
+check lam-of-entry-worker "" "__sprout_user_main" __sprout_user_main '$entry.main$lam0' '$entry.main$lam0_worker'
+check fn-scalar-copy "" 'g$Int' 'g$Int' 'g$fn_0_f$Int'
+check fn-scalar-copy-two-scalars "" 'g$Int_Bool' 'g$Int_Bool' 'g$fn_0_f_2_h$Int_Bool'
+check worker-from-fn-copy "" "X g" X 'g$fn_0_f:X_worker' X_worker
+check worker-from-lam "" "X g" X 'g$lam1:X_worker' X_worker
 
 # rejected
 check argw-plain-caller-only X_argw "X f" X f:X_argw X_argw
@@ -71,5 +88,19 @@ check unrelated zzz "f" f zzz
 check spec-name-ends-worker 'q$spec_1_worker' "f" f 'q$spec_1_worker'
 check spec-of-lifted-base-not-off '__sprout_ir_op_log_2$spec_Int' "f" f '__sprout_ir_op_log_2$spec_Int'
 check near-prefix "__sprout_irx_1 __sprout_lambda_1" "f" f __sprout_irx_1 __sprout_lambda_1
+check fn-base-not-off 'h$fn_0_f' "f" f 'h$fn_0_f'
+check lam-base-not-off 'h$lam0' "f" f 'h$lam0'
+check lam-of-entry-no-main '$entry.main$lam0' "f" f '$entry.main$lam0'
+check fn-scalar-copy-base-not-off 'h$fn_0_f$Int' "x" x 'h$fn_0_f$Int'
+check lam-of-common-spec-clone-not-off 'g$spec_Int$lam0' "g" g 'g$spec_Int$lam0'
+# A name with a `$spec_` clone of an off define in it is judged by the `$fn_`/`$lam` rule, which
+# needs the clone itself to be an added define, not just `g` to be off.
+check shadow-lam 'g$spec_Int$lam0' "g" g 'g$spec_Int$lam0'
+check shadow-fn 'g$spec_Int$fn_0_f' "g" g 'g$spec_Int$fn_0_f'
+check lam-of-rejected-clone 'h$spec_Int h$spec_Int$lam0' "f" f 'h$spec_Int' 'h$spec_Int$lam0'
+check lam-worker-no-lam 'g$lam0_worker' "g" g 'g$lam0_worker'
+check lam-worker-of-rejected-lam 'h$lam0 h$lam0_worker' "f" f 'h$lam0' 'h$lam0_worker'
+check fn-copy-worker-base-not-off 'h$fn_0_f_worker' "f" f 'h$fn_0_f_worker'
+check worker-caller-not-a-copy 'X_worker g$other' "X g" X 'g$other:X_worker' X_worker
 
 echo "==> test-spec-corpus-rule ✓"

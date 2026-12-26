@@ -1,0 +1,16 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda that rebuilds its
+# argument with `with`, mapped over a list that is read again afterwards. The lifted lambda
+# takes its parameter `borrowing`, so in-place reuse cannot fire on a cell `ps` still holds;
+# the second print shows `ps` unchanged.
+type P = (x: Int, y: Int)
+
+fn main() -> Unit !{IO} =
+  let ps = [P(x = 1, y = 10), P(x = 2, y = 20), P(x = 3, y = 30)]
+      moved = list_map(\p -> p with (x = p.x + 100), ps)
+  in
+    do
+      _ <- print(list_map(\p -> p.x, moved))
+      _ <- print(list_map(\p -> p.x, ps))
+      print(list_map(\p -> p.y, ps))

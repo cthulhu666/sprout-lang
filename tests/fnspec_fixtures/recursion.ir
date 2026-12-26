@@ -1,0 +1,7 @@
+stress
+agree
+on trace has copy main.count_down$fn_0_
+on trace has copy main.ping$fn_0_
+on trace has copy main.pong$fn_0_
+off lacks $fn_
+off lacks $lam
