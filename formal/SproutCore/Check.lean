@@ -1176,7 +1176,9 @@ def checkPlan (p : Program) : Except CErr Plan := do
   for (n, i) in names.zipIdx do
     if names.zipIdx.any (fun (m, j) => m == n && j != i) then
       throw (.reject "duplicate" s!"{n} is defined more than once")
-  if mains.length > 1 then throw (.reject "duplicate" "main is defined more than once")
+  -- a `main` declaration counts as a declaration of the name `main`
+  if mains.length > 1 || (!mains.isEmpty && names.contains "main") then
+    throw (.reject "duplicate" "main is defined more than once")
   let idx (n : String) : Option Nat := names.findIdx? (· == n)
   -- reference edges; a `let` is a node like a `fn`, so declaration order is not significant
   let mut edges : Array (List Nat) := #[]

@@ -562,8 +562,10 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `Program.NoAt` rules that out, a premise of T1.
      - ~~**2d-3: program premises.**~~ Landed. `Program.Typed` allows duplicate names, any
        number of `main`s and any group order. `checkProgram_plan_sound` (`ProgramSound.lean`)
-       gives what the checker checks: `Plan.Inv` gains unique top-level names (`names_nodup`)
-       and at most one `main` (`mains_le`), and `GroupsAlong` (`Judgment.lean`) types the
+       gives what the checker checks: `Plan.Inv` gains unique `fn` and `let` names
+       (`names_nodup`), at most one `main` (`mains_le`) and no `fn` or `let` named `main` beside
+       it (`main_fresh`; spec §5.1). The checker had accepted `let main = 1` beside `main`,
+       which the compiler rejects; it rejects it now. `GroupsAlong` (`Judgment.lean`) types the
        groups in the checker's order, `Plan.declGroups`. Inside a `fn` group that order is
        reversed, as `runPlan` types it; a `let` group has one member, and the run reads `fn`s
        by name. `checkProgram_sound` follows from it. The checker accepts a user `print_str`,

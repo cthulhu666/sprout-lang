@@ -67,6 +67,18 @@ private def gDecl : Decl :=
 #guard accepts ⟨[.letD "l" none (.str "a"),
   .mainFn (some (.unit, .io)) (.app (.var "print_str") [.var "l"])]⟩
 
+-- A `main` declaration is a declaration of the name `main` (spec §5.1): a node of that name
+-- beside it is a duplicate. `let main = 1` with `fn main() -> Unit !{IO} = print_str("a")`.
+#guard rejectKey ⟨[.letD "main" none (.int 1), .mainFn (some (.unit, .io)) (printStr "a")]⟩
+  == "duplicate"
+#guard rejectKey ⟨[.mainFn (some (.unit, .io)) (printStr "a"), .letD "main" none (.int 1)]⟩
+  == "duplicate"
+#guard rejectKey ⟨[.fn "main" [("x", some .int)] (some (.int, .pure)) (.var "x"),
+  .mainFn (some (.unit, .io)) (printStr "a")]⟩ == "duplicate"
+
+-- Without a `main` declaration a `let main` is an ordinary binding. Accepted.
+#guard accepts ⟨[.letD "main" none (.int 1)]⟩
+
 -- A `fn` may read a `let` below it, and a `let` a later one. `fn f() -> Int = a`,
 -- `let a = b`, `let b = 1`. Accepted.
 #guard accepts ⟨[.fn "f" [] (some (.int, .pure)) (.var "a"), .letD "a" none (.var "b"),

@@ -7,11 +7,12 @@ import SproutCore.PlanInv
 ```
 theorem checkProgram_sound : p.Surf → checkProgram {} p fuel = .ok () → p.Typed
 theorem checkProgram_plan_sound : p.Surf → checkProgram {} p fuel = .ok () →
-  ∃ tab pl, … ∧ Plan.Inv p pl ∧ p.FieldsOk ∧
+  ∃ pl, checkTypes p = .ok p.table ∧ … ∧ Plan.Inv p pl ∧ p.FieldsOk ∧
     ∃ Γ, GroupsAlong p.table Ctx.prelude pl.declGroups Γ ∧ …
 ```
 `checkProgram_plan_sound` is T2 at the checker's order: the groups come in `pl.order`, each `fn`
-group as `runPlan` types it, and the plan has distinct names and at most one `main`. That is what
+group as `runPlan` types it (a group's members in reverse order, see `Plan.declGroups`), and the
+plan has distinct names, at most one `main` and no node named `main` beside it. That is what
 the program-level `T1` needs and `Program.Typed` forgets; `checkProgram_sound` follows from it.
 
 `p.Surf`: every written type of a `fn` signature or a top-level `let` annotation, and every lambda
@@ -22,10 +23,11 @@ own (`checkTypes_table`, `checkTypes_wf`, `checkTypes_fieldsOk`).
 
 `runPlan_sound` walks the plan's groups in order. After each group the environment holds only
 closed schemes, so `Env.app θ` of it does not depend on `θ` (`Env.app_closed`); the loop keeps one
-context `Γ` and a `GroupsAlong` derivation (`Plan.along_groups` weakens it to `Groups`), and each
-group picks its own grounding (`pick_grounding`) to turn `inferLet_sound` /
-`inferFnGroupFix_sound` into a `GroupTy`. Then each `main` is checked against §10.10's signature. `preludeEnv` holds `print_str` as an `fnPoly` of arity 1, so `Env.app θ` of it
-is `Ctx.prelude`.
+context `Γ` and a `GroupsAlong` derivation, and each group picks its own grounding
+(`pick_grounding`) to turn `inferLet_sound` / `inferFnGroupFix_sound` into a `GroupTy`. Then each
+`main` is checked against §10.10's signature. `checkProgram_sound` weakens the derivation to
+`Groups` via `Plan.along_groups`. `preludeEnv` holds `print_str` as an `fnPoly` of arity 1, so
+`Env.app θ` of it is `Ctx.prelude`.
 -/
 
 namespace SproutCore
@@ -116,8 +118,11 @@ theorem flatMap_map_decl (h : Nat → Decl) :
   | [] => rfl
   | g :: L => by simp [List.flatMap_cons, List.flatten_cons, List.map_append, flatMap_map_decl h L]
 
-/-- Each group's declarations in the order `runPlan` types them: it reverses a group's `fn`s (a
-`let` group has one member). -/
+/-- Each group's declarations in the order `runPlan` types them. A `fn` group's members are in
+reverse of source order: `inferFnGroupFix_sound` states its `GroupTy` over `fns.reverse`, because
+the checker conses the group's environment and `out`, and restating it over source order needs a
+context-exchange lemma for `HasType`/`MemberOk` that does not exist. A `let` group has one
+member. -/
 def Plan.declGroups (pl : Plan) : List (List Decl) :=
   pl.order.map fun g => (g.map pl.declAt).reverse
 
@@ -310,7 +315,8 @@ context that results. `Program.Typed` forgets what `T1` needs: the order, which 
 semantics follows, the unique names and the single `main`. -/
 theorem checkProgram_plan_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     (h : checkProgram {} p fuel = .ok ()) :
-    ∃ tab pl, checkTypes p = .ok tab ∧ tab = p.table ∧ checkPlan p = .ok pl ∧ Plan.Inv p pl ∧
+    ∃ pl, checkTypes p = .ok p.table ∧ checkPlan p = .ok pl ∧
+      Plan.Inv p pl ∧ -- repeats `checkPlan_inv`, kept for consumers
       p.FieldsOk ∧ ∃ Γ, GroupsAlong p.table Ctx.prelude pl.declGroups Γ ∧
         ∀ pos sg body, (pos, sg, body) ∈ pl.mains → MainOk p.table Γ sg body := by
   unfold checkProgram at h
@@ -332,7 +338,7 @@ theorem checkProgram_plan_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     obtain ⟨u, s'⟩ := a
     have hrp := runPlan_sound (rules := { ({} : Rules) with tab := tab }) rfl hwf hinv hp
       fuel u s' hrun
-    refine ⟨tab, pl, htc, htp, hpl, hinv, checkTypes_fieldsOk htc, ?_⟩
+    refine ⟨pl, htp ▸ htc, hpl, hinv, checkTypes_fieldsOk htc, ?_⟩
     rw [← htp]
     exact hrp
 
@@ -341,7 +347,7 @@ are surface types and whose terms are surface terms (what the parser builds: no 
 skolem or `gen`), the declarative judgment types it. Type declarations are unconstrained. -/
 theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     (h : checkProgram {} p fuel = .ok ()) : p.Typed := by
-  obtain ⟨tab, pl, -, -, -, hinv, hfo, Γ, hgr, hmain⟩ := checkProgram_plan_sound hp h
+  obtain ⟨pl, -, -, hinv, hfo, Γ, hgr, hmain⟩ := checkProgram_plan_sound hp h
   refine ⟨hfo, Γ, Plan.along_groups hinv hgr, fun sg body hm => ?_⟩
   obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
   exact hmain pos sg body hpos
