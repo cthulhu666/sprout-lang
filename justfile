@@ -2028,13 +2028,26 @@ extern-abi-e2e: bootstrap-from-seed
       echo "expected ($base.out):" >&2; cat "$base.out" >&2; exit 1
     fi
   done
+  # The struct sinks fixture again with `rec_inline` off (docs/record-sra-v0.md §10.5): the flat route
+  # and the record route print the same. Only this fixture, at -O0.
+  off=struct_sinks
+  SPROUT_OPT_OFF=rec_inline "{{build_dir}}/compile_driver_bin_stage1" --emit-ir --target "$TARGET" "{{stdlib_root}}" "tests/extern_abi/$off.spr" > "$TMPD/$off-off.ll" 2>"$TMPD/err" \
+    || { echo "extern-abi-e2e: emit-IR with rec_inline off failed for $off" >&2; cat "$TMPD/err" >&2; exit 1; }
+  clang "$TMPD/$off-off.ll" "tests/extern_abi/$off.c" {{runtime_src}} -O0 {{clang_extra}} -lm -o "$TMPD/$off-off" 2>"$TMPD/err" \
+    || { echo "extern-abi-e2e: clang failed for $off with rec_inline off" >&2; cat "$TMPD/err" >&2; exit 1; }
+  rc=0
+  out=$(limited "$TEST_TO" "$TMPD/$off-off" 2>&1) || rc=$?
+  if [[ $rc -ne 0 || "$out" != "$(cat "tests/extern_abi/$off.out")" ]]; then
+    echo "extern-abi-e2e: $off with SPROUT_OPT_OFF=rec_inline exited $rc and printed:" >&2; echo "$out" >&2
+    echo "expected (tests/extern_abi/$off.out):" >&2; cat "tests/extern_abi/$off.out" >&2; exit 1
+  fi
   if (( checked == 0 )); then
     echo "extern-abi-e2e: no fixtures matched — the glob is stale, not the tree empty" >&2; exit 1
   fi
   if (( sroa_checked != $(wc -w <<<"$sroa_fixtures") )); then
     echo "extern-abi-e2e: the SROA check ran on $sroa_checked of: $sroa_fixtures — a name is stale" >&2; exit 1
   fi
-  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2)"
+  echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2; $off also with rec_inline off)"
 
 # What a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a): a parking runtime
 # operation traps on entry (all 18 entries), `try_accept` and a zero wait do not, a panic or a match no

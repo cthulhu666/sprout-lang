@@ -439,6 +439,7 @@ let sra_src =
   "extern fn probe_mix(a: V2, k: Int, b: V2) -> Int\n" ++
   "extern fn probe_ks(k: Int, v: V2) -> Int\n" ++
   "extern fn probe_out(o: Out) -> Int\n" ++
+  "extern fn probe_ov(o: Out, b: V2) -> Int\n" ++
   "extern fn probe_dup(v: V2) -> Int\n" ++
   "extern fn probe_b(v: V2) -> Int\n" ++
   "extern fn tick(n: Int) -> Int !{IO}\n" ++
@@ -525,7 +526,7 @@ let sra_src =
   "fn sk_partial(n: Int) -> Int =\n" ++
   "  let v = V2(x = n, y = 1)\n" ++
   "      g = probe_mix(v, 2, _)\n" ++
-  "  in g(v)\n" ++
+  "  in g(V2(x = 3, y = n))\n" ++
   "fn sk_third(n: Int) -> Int = third(V2(x = n, y = 1))\n" ++
   "fn sk_third_let(n: Int) -> Int =\n" ++
   "  let v = V2(x = n, y = 1)\n" ++
@@ -541,6 +542,9 @@ let sra_src =
   "  probe_b(bigv(a)) + probe_b(bigv(a + 1)) + probe_b(bigv(a + 2)) + probe_b(bigv(a + 3)) + probe_b(bigv(a + 4))\n" ++
   "fn bl_nested(n: Int) -> Int = probe_out(Out(a = n, i = mk_inn(n)))\n" ++
   "fn bl_branch(c: Bool, n: Int) -> Int = probe(if c then V2(x = n, y = 1) else V2(x = 2, y = n))\n" ++
+  "fn bl_nested_bound(n: Int) -> Int = probe_ov(Out(a = n, i = mk_inn(n)), mk_v2(n, 1))\n" ++
+  "fn bl_branch_bound(c: Bool, n: Int) -> Int =\n" ++
+  "  probe_mix(if c then V2(x = n, y = 1) else V2(x = 2, y = n), n, mk_v2(n, 1))\n" ++
   "fn main() -> Unit !{IO} = ()\n"
 
 # Not bundled, so no local is renamed: a local named like the struct extern is no struct position.
@@ -564,7 +568,7 @@ let local_sink_src =
   "     | Fun probe -> probe(v)\n" ++
   "fn main() -> Unit !{IO} = ()\n"
 
-let sra_externs: List String = ["probe", "probe_w", "probe_mix", "probe_ks", "probe_out", "probe_b"]
+let sra_externs: List String = ["probe", "probe_w", "probe_mix", "probe_ks", "probe_out", "probe_ov", "probe_b"]
 
 # A Sprout `fn` of a struct extern's name (c-structs premise 7): a call reaches it, not the extern.
 # The source declares `probe_dup` as an extern so the typed program holds both; this adds the
@@ -796,7 +800,8 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "a Sprout fn of the extern's name: not a sink, built", built_in(dup, ext, e("sk_dup")), 1)
           assert_eq(state, "and the call keeps the variable", arg_kinds(dup, e("sk_dup"), "probe_dup", 0), ["var"])
           assert_eq(state, "a struct extern used as a value: record route, built", built_in(prog, ext, e("sk_value")), 1)
-          assert_eq(state, "a partial application of a struct extern: record route, built", built_in(prog, ext, e("sk_partial")), 1)
+          assert_eq(state, "a record captured under a `_` partial is at a struct position of a full call: split", arg_kinds(prog, e("sk_partial"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "so only the literal passed to the partial is built", built_in(prog, ext, e("sk_partial")), 1)
           assert_eq(state, "a wrapper that passes its parameter at a struct position is field-only: third inlines",
                     calls_in(prog, e("sk_third"), e("third")), 0)
           assert_eq(state, "and the V2 is not built", built_in(prog, ext, e("sk_third")), 0)
@@ -821,4 +826,10 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "the literal stays at the position", arg_kinds(prog, e("bl_nested"), "probe_out", 0), ["lit"])
           assert_eq(state, "a branch written at a struct position is left as it is", arg_kinds(prog, e("bl_branch"), "probe", 0), ["other"])
           assert_eq(state, "and its two literals are built", built_in(prog, ext, e("bl_branch")), 2)
+          assert_eq(state, "a builder in a literal, beside a builder at another position: the literal is bound and splits", built_in(prog, ext, e("bl_nested_bound")), 0)
+          assert_eq(state, "and both builders inline", calls_in(prog, e("bl_nested_bound"), e("mk_inn")) + calls_in(prog, e("bl_nested_bound"), e("mk_v2")), 0)
+          assert_eq(state, "a builder at another position let-binds the branch too, and it splits: a literal", arg_kinds(prog, e("bl_branch_bound"), "probe_mix", 0), ["lit"])
+          assert_eq(state, "the branch literals are not built", built_in(prog, ext, e("bl_branch_bound")), 0)
+          assert_eq(state, "and the builder inlines", calls_in(prog, e("bl_branch_bound"), e("mk_v2")), 0)
+          assert_eq(state, "and its record is a literal", arg_kinds(prog, e("bl_branch_bound"), "probe_mix", 2), ["lit"])
     summary(state)
