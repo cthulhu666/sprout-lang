@@ -1,0 +1,10 @@
+module main
+
+# `add(_, _)` is a lambda over two holes; list_map applies it to one pair. The
+# message speaks of holes, never of the synthesized parameters.
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_map(add(_, _), [(1, 2)])))
+#~^ ERROR

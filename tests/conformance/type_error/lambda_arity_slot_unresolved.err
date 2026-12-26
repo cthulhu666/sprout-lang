@@ -1,0 +1,1 @@
+this lambda takes 2 parameters, but 'list_map' calls it with one argument. To unpack one 2-tuple, take one name: \p -> let (a, b) = p in …; to return a function, write \a -> \b -> …; if 'list_map' only stores it, bind the lambda with let first

@@ -1,0 +1,12 @@
+module main
+
+# A constructor slot `(Int, Int) -> Int` has one arrow and a result that is neither a
+# variable nor a function: no two-parameter lambda can have that type, so the
+# tuple message applies to constructors too.
+
+type W = | W ((Int, Int) -> Int)
+
+fn main() -> Unit !{IO} =
+  match W(\ (a, b) -> a + b) with
+  #~^ ERROR
+  | W f -> print(to_string(f((1, 2))))

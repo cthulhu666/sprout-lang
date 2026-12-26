@@ -1,0 +1,41 @@
+# Shapes the arity check on lambdas and named functions in a one-arrow slot must leave alone.
+
+type Box a b = | Box (a -> b)
+
+type P2 a b = | P2 a (a -> b)
+
+type alias Step = Int -> Int
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+# A constructor stores its argument; it is called later with both.
+fn boxed() -> Int =
+  match Box(\ (x, y) -> x + y) with
+  | Box f -> f(1, 2)
+
+# A constructor slot whose result is a variable may hold an n-ary lambda.
+fn paired() -> Int =
+  match P2(1, \ (x, y) -> x + y) with
+  | P2 v f -> f(v, 3)
+
+# The declared slot has two arrows once the alias is expanded.
+fn run2(f: Int -> Step) -> Int = f(1, 2)
+
+fn stepped() -> Int = run2(\ (a, b) -> a + b) + run2(add)
+
+# A fold step takes two arguments, so does a named function in its slot.
+fn folded(xs: List Int) -> Int = list_fold(add, 0, xs)
+
+# A lambda returning a lambda fits one arrow.
+fn applied() -> Int =
+  match list_map(\x -> \y -> x + y, [1, 2]) with
+  | [f | _] -> f(5)
+  | [] -> 0
+
+fn main() -> Unit !{IO} =
+  do
+    print(to_string(boxed()))
+    print(to_string(paired()))
+    print(to_string(stepped()))
+    print(to_string(folded([1, 2, 3])))
+    print(to_string(applied()))

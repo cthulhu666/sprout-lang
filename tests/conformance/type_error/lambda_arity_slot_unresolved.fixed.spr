@@ -1,0 +1,5 @@
+module main
+
+fn main() -> Unit !{IO} =
+  let go = \ps -> list_map(\p -> let (a, b) = p in a + b, ps)
+  in print(to_string(list_length(go([(1, 2)]))))

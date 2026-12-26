@@ -1,0 +1,7 @@
+module main
+
+type W = | W ((Int, Int) -> Int)
+
+fn main() -> Unit !{IO} =
+  match W(\p -> let (a, b) = p in a + b) with
+  | W f -> print(to_string(f((1, 2))))

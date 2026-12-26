@@ -1246,17 +1246,34 @@ Lambda expressions are anonymous functions.
 
   Making this a *compile* error instead requires function types to carry their arity;
   that is a follow-up — see `BACKLOG.md`.
-- **A lambda written for a pair, passed where one argument arrives, is a compile error.**
-  When a call's callee is a name with a declared arity, a lambda the user wrote has
-  `n ≥ 2` parameters, the callee's own parameter type for that argument is a function type
-  with exactly one arrow, and the slot's parameter type resolves to an `n`-tuple, the
-  compiler rejects the lambda. A callee that applies that parameter does so with one
-  argument, which aborts. `list_map(\ (_, n) -> n, pairs)` over a list of pairs is rejected,
-  and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix. A callee that only stores or
-  returns the parameter is rejected too, since the rule reads the callee's declared type,
-  not its body. A fold step `\ (acc, x) -> …` is not rejected even when `acc` is a pair: its slot
-  has two arrows. Callees that are local bindings or other function-typed values keep the
-  run-time check above.
+- **A lambda or named function with several parameters, passed where one argument arrives, is a
+  compile error.** It applies when a call's callee is a function name with a declared arity, or a
+  constructor (see the exemption below), and the callee's own parameter type for an argument,
+  after alias expansion, is a function type with exactly one arrow:
+  - A lambda the user wrote with `n ≥ 2` parameters is rejected, whether or not the slot's
+    parameter type has resolved. A callee that applies the parameter does so with one
+    argument, which aborts. A callee that only stores or returns the parameter is rejected
+    too, since the rule reads the callee's declared type, not its body. The message depends on
+    what is known about the slot:
+    - its parameter is an `n`-tuple: the unpacking. `list_map(\ (_, n) -> n, pairs)` is
+      rejected, and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix;
+    - its result is neither a type variable nor a function type: no hint, since no `n`-ary
+      lambda can have the slot's type;
+    - otherwise: `\a -> \b -> …` if the lambda should return a function, and a `let` binding of
+      the lambda if the callee only stores it; when the parameter is still a type variable,
+      the unpacking comes first.
+
+    A `_`-hole lambda (`add(_, _)`) is reported as a partial application with `n` holes.
+  - A bare function name, or a constructor named as a value, of declared arity `m ≥ 2` is
+    rejected: `list_map(add, xs)` with `add(a, b)` fails with `'add' takes 2 arguments, but
+    'list_map' calls it with one`.
+
+  A fold step `\ (acc, x) -> …` is not rejected even when `acc` is a pair: its slot has two
+  arrows, and so does `list_fold(add, 0, xs)`. A constructor callee stores its argument, so it is
+  exempt for named functions, and for a written lambda unless the slot's result is neither a type
+  variable nor a function type: `Box(\ (x, y) -> x + y)` (slot `a -> b`) is called later with
+  both, but `W(\ (a, b) -> a + b)` with slot `(Int, Int) -> Int` can never fit and is rejected.
+  Callees that are local bindings or other function-typed values keep the run-time check above.
 
 **Placeholder partial application.** A bare `_` in a call-argument position is a
 *hole*. A call containing one or more holes desugars, at parse time, to a lambda
