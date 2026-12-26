@@ -1,0 +1,13 @@
+module main
+
+# The slot's result `b` is fixed to Int only by the call's other argument. A constrained
+# function arrives as an eta-lambda; the named check still names it, not the lambda.
+
+type H a b = | H (a -> b) b
+
+fn bigger(a: t, b: t) -> t where Ord t = max(a, b)
+
+fn main() -> Unit !{IO} =
+  match H(bigger, 0) with
+  #~^ ERROR
+  | H _ d -> print(to_string(d))

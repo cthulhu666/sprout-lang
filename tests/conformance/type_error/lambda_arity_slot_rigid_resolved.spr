@@ -1,0 +1,10 @@
+module main
+
+# `b` is fixed to Int by the third argument, so neither a curried lambda nor a stored one fits
+# the slot: the message offers no hint.
+
+fn apply_or(f: a -> b, x: a, d: b) -> b = d
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply_or(\ (x, y) -> x + y, 1, 0)))
+#~^ ERROR

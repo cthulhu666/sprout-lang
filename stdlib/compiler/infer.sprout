@@ -99,9 +99,6 @@ type InferArgsResult =
 # A lambda is held back with the fresh variable standing in for its parameter
 # slot, so the slot can be resolved before its body is inferred.  The Bool on
 # ArgLambda is true when the user wrote the lambda, false for an eta-expansion.
-# What a one-arrow slot's parameter is known to be when a lambda's arity is checked against it.
-type SlotParam = | SlotTuple | SlotUnknown | SlotOther
-
 type ArgSlot =
   | ArgDone typed_ast.TypedExpr types.Effect
   | ArgLambda (List ast.Param) ast.Expr types.Type source.SourcePos Bool
@@ -109,6 +106,9 @@ type ArgSlot =
 type ArgSlotsResult =
   | SlotsOk (List ArgSlot) (Dict String types.Type) (Dict String types.Effect)
   | SlotsErr source.SourcePos String
+
+# What a one-arrow slot's parameter is known to be when a lambda's arity is checked against it.
+type SlotParam = | SlotTuple | SlotUnknown | SlotOther
 
 # Outcome of checking one lambda's parameter annotations. Shaped like
 # unifier.Unified because it carries the same thing: the substitutions a
@@ -4742,51 +4742,60 @@ fn infer_call_args(
   declared: Maybe (ast.Expr, types.Type),
   args: List ast.Expr
 ) -> InferArgsResult !{IO} =
-  match named_arity_slot_error(env, declared, 0, args) with
-  | Just (pos, msg) -> ArgsErr(pos, msg)
-  | Nothing -> infer_call_slots(state, env, subst, eff_subst, callee_type, declared, args)
+  do
+    p1 <- infer_arg_slots(state, env, subst, eff_subst, args, Nil)
+    match p1 with
+    | SlotsErr pos e -> ArgsErr(pos, e)
+    | SlotsOk slots s1 es1 -> infer_held_lambdas(state, env, s1, es1, callee_type, declared, args, slots)
 
-fn infer_call_slots(
+# With no lambda argument there is no slot to resolve, and the push-down would unify exactly what
+# infer_call_resolve unifies moments later.  Skip it, so such a call threads the same substitution
+# and the same typed arguments it did before two-pass inference.  The named-function check runs on
+# the substitution the lambdas will see, so it agrees with the lambda check on a constructor's slot.
+fn infer_held_lambdas(
   state: unifier.InferState,
   env: Dict String types.Scheme,
   subst: Dict String types.Type,
   eff_subst: Dict String types.Effect,
   callee_type: types.Type,
   declared: Maybe (ast.Expr, types.Type),
-  args: List ast.Expr
+  args: List ast.Expr,
+  slots: List ArgSlot
 ) -> InferArgsResult !{IO} =
-  do
-    p1 <- infer_arg_slots(state, env, subst, eff_subst, args, Nil)
-    match p1 with
-    | SlotsErr pos e -> ArgsErr(pos, e)
-    | SlotsOk slots s1 es1 ->
-        # With no lambda argument there is no slot to resolve, and the push-down
-        # would unify exactly what infer_call_resolve unifies moments later.  Skip
-        # it, so such a call threads the same substitution and the same typed
-        # arguments it did before two-pass inference.
-        if !has_lambda_slot(slots) then
-          infer_lambda_slots(state, env, s1, es1, declared, 0, slots, Nil, types.effect_pure)
-        else
-          do
-            ret <- unifier.fresh(state)
-            demand <- pending_read_demand(state, s1, callee_type, list_length(args))
-            infer_lambda_slots(state, env,
-              push_down_arg_slots(state.variances, s1, es1, callee_type, demand, slots,
-                                types.TVar(types.tyvar_id(ret))),
-              es1, declared, 0, slots, Nil, types.effect_pure)
+  if !has_lambda_slot(slots) then infer_checked_slots(state, env, subst, eff_subst, declared, args, slots)
+  else
+    do
+      ret <- unifier.fresh(state)
+      demand <- pending_read_demand(state, subst, callee_type, list_length(slots))
+      infer_checked_slots(state, env,
+        push_down_arg_slots(state.variances, subst, eff_subst, callee_type, demand, slots,
+                          types.TVar(types.tyvar_id(ret))),
+        eff_subst, declared, args, slots)
 
-# The callee of a call whose arguments get the arity-slot checks: a function name with a declared
-# arity, paired with its instantiated type before any substitution.  A local binding drops the
-# arity marker (bind_local_scheme), so locals and function-typed values are out.  A constructor
-# is in for written lambdas only (callee_is_ctor): it stores its argument, and
-# `Box(\ (x, y) -> x + y)` is called later with both.
+fn infer_checked_slots(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  declared: Maybe (ast.Expr, types.Type),
+  args: List ast.Expr,
+  slots: List ArgSlot
+) -> InferArgsResult !{IO} =
+  match named_arity_slot_error(env, subst, declared, 0, args) with
+  | Just (pos, msg) -> ArgsErr(pos, msg)
+  | Nothing -> infer_lambda_slots(state, env, subst, eff_subst, declared, 0, slots, Nil, types.effect_pure)
+
+# The callee of a call whose arguments get the arity-slot checks: a function or constructor name
+# with a declared arity, paired with its instantiated type before any substitution.  A local binding
+# drops the arity marker (bind_local_scheme), so locals and function-typed values are out.  A
+# constructor stores its argument, so the checks hold it to a stricter test (callee_is_ctor).
 fn declared_callee(
   callee: ast.Expr,
   typed_callee: typed_ast.TypedExpr,
   env: Dict String types.Scheme
 ) -> Maybe(ast.Expr, types.Type) =
   let ast.VarExpr name _ = callee else Nothing
-      Just _ = if callee_is_ctor(callee, env) then Just(0) else fn_declared_arity(name, env) else Nothing
+      Just _ = fn_declared_arity(name, env) else Nothing
   in Just((callee, typed_ast.typed_expr_type(typed_callee)))
 
 fn callee_is_ctor(callee: ast.Expr, env: Dict String types.Scheme) -> Bool =
@@ -4796,18 +4805,21 @@ fn callee_is_ctor(callee: ast.Expr, env: Dict String types.Scheme) -> Bool =
   | _ -> false
 
 # The first argument that is a bare function or constructor of declared arity m >= 2 in a slot the
-# callee types with one arrow: the callee applies it to one argument, but it expects m.
+# callee types with one arrow: the callee applies it to one argument, but it expects m.  It runs
+# after pass 1, so an earlier argument's own error comes first.
 fn named_arity_slot_error(
   env: Dict String types.Scheme,
+  subst: Dict String types.Type,
   declared: Maybe (ast.Expr, types.Type),
   idx: Int,
   args: List ast.Expr
 ) -> Maybe(source.SourcePos, String) =
   let Just(callee, callee_type) = declared else Nothing
-  in if callee_is_ctor(callee, env) then Nothing else named_arity_slot_scan(env, callee, callee_type, idx, args)
+  in named_arity_slot_scan(env, subst, callee, callee_type, idx, args)
 
 fn named_arity_slot_scan(
   env: Dict String types.Scheme,
+  subst: Dict String types.Type,
   callee: ast.Expr,
   callee_type: types.Type,
   idx: Int,
@@ -4816,12 +4828,13 @@ fn named_arity_slot_scan(
   match args with
   | [] -> Nothing
   | [arg | rest] ->
-      match named_arity_slot_hit(env, callee, callee_type, idx, arg) with
+      match named_arity_slot_hit(env, subst, callee, callee_type, idx, arg) with
       | Just hit -> Just(hit)
-      | Nothing -> named_arity_slot_scan(env, callee, callee_type, idx + 1, rest)
+      | Nothing -> named_arity_slot_scan(env, subst, callee, callee_type, idx + 1, rest)
 
 fn named_arity_slot_hit(
   env: Dict String types.Scheme,
+  subst: Dict String types.Type,
   callee: ast.Expr,
   callee_type: types.Type,
   idx: Int,
@@ -4830,9 +4843,23 @@ fn named_arity_slot_hit(
   let ast.VarExpr name pos = arg else Nothing
       Just m = fn_declared_arity(name, env) else Nothing
       Just slot = callee_param_at(callee_type, idx) else Nothing
-  in if m >= 2 && arrow_count(slot) == 1
-     then Just((pos, `'${name}' takes ${m} arguments, but ${callee_display_name(callee)} calls it with one`))
-     else Nothing
+      ctor = callee_is_ctor(callee, env)
+      resolved = unifier.apply_subst(subst, slot)
+      rigid = slot_result_is_rigid(resolved)
+  in if m < 2 || arrow_count(slot) != 1 || (ctor && !rigid) then Nothing
+     else Just((pos, named_arity_slot_msg(name, m, callee_display_name(callee), ctor,
+                       slot_param_shape(resolved, m), rigid)))
+
+# A partial application with `_` passes one argument, except where the slot takes one m-tuple.
+fn named_arity_slot_msg(name: String, m: Int, callee: String, ctor: Bool, shape: SlotParam, rigid: Bool) -> String =
+  let head = `'${name}' takes ${m} arguments, but ${callee}`
+      fill = `. To pass it one argument, fill the others with _`
+      store = `; if ${callee} only stores it, bind it with let first`
+  in match (ctor, shape, rigid) with
+     | (true, _, _) -> `${head} expects a function of one argument`
+     | (false, SlotTuple, _) -> `${head} calls it with one ${m}-tuple. To unpack it, take one name and let-bind the tuple`
+     | (false, _, true) -> `${head} calls it with one${fill}`
+     | (false, _, false) -> `${head} calls it with one${fill}${store}`
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.
@@ -4942,6 +4969,7 @@ fn infer_lambda_slots(
           infer_lambda_slots(state, env, subst, eff_subst, declared, idx + 1, rest,
             Cons(typed_arg, acc), merge_effects(acc_eff, arg_eff))
       | ArgLambda params body v lpos written ->
+          # An eta-lambda's names are not the user's; the named check has already reported its arity.
           let resolved = unifier.apply_subst(subst, v)
               pair_msg = if written then lambda_pair_slot_msg(env, declared, idx, params, resolved) else Nothing
           in match pair_msg with
@@ -4963,7 +4991,9 @@ fn infer_lambda_slots(
 # a fold step `b -> a -> b` has k = 2 and passes.
 #
 # A constructor callee stores the lambda, so it is rejected only when the slot's result is neither a
-# variable nor a function: then no n-ary lambda can have the slot's type.
+# variable nor a function: then no n-ary lambda can have the slot's type.  Both tests read the
+# resolved slot.  A slot still a bare variable means the push-down failed on another argument, and
+# infer_call_resolve reports that mismatch.
 fn lambda_pair_slot_msg(
   env: Dict String types.Scheme,
   declared: Maybe (ast.Expr, types.Type),
@@ -4975,10 +5005,16 @@ fn lambda_pair_slot_msg(
       Just declared_slot = callee_param_at(callee_type, idx) else Nothing
       n = list_length(params)
       ctor = callee_is_ctor(callee, env)
-  in if n >= 2 && arrow_count(declared_slot) == 1 && (!ctor || slot_result_is_rigid(declared_slot))
-     then Just(lambda_arity_slot_msg(callee_display_name(callee), params, slot_param_shape(resolved, n),
-                 slot_result_is_rigid(declared_slot)))
+      rigid = slot_result_is_rigid(resolved)
+  in if n >= 2 && arrow_count(declared_slot) == 1 && !is_tvar(resolved) && (!ctor || rigid)
+     then Just(lambda_arity_slot_msg(callee_display_name(callee), ctor, params,
+                 slot_param_shape(resolved, n), rigid))
      else Nothing
+
+fn is_tvar(t: types.Type) -> Bool =
+  match t with
+  | types.TVar _ -> true
+  | _ -> false
 
 fn slot_result_is_rigid(slot: types.Type) -> Bool =
   match slot with
@@ -4995,18 +5031,19 @@ fn slot_param_shape(resolved: types.Type, n: Int) -> SlotParam =
 # A `_`-hole lambda speaks of holes: its parameter names are the desugaring's, never the author's.
 # An unsolved slot parameter is most often a pair not yet known, so that hint comes first.  A rigid
 # result fits no n-ary lambda, curried or stored, so only the tuple hint can apply there.
-fn lambda_arity_slot_msg(callee: String, params: List ast.Param, shape: SlotParam, rigid: Bool) -> String =
+fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, shape: SlotParam, rigid: Bool) -> String =
   let n = list_length(params)
+      takes_one = if ctor then "expects a function of one" else "calls it with one"
       param_names = ast.param_names(params)
       holes = any(ast.is_placeholder_param, param_names)
       tuple_name = fresh_tuple_name(param_names)
       unpack = `take one name: \\${tuple_name} -> let (${string.join(", ", param_names)}) = ${tuple_name} in …`
       curried = `\\${string.join(" -> \\", param_names)} -> …`
-      head = `this lambda takes ${n} parameters, but ${callee} calls it with one`
+      head = `this lambda takes ${n} parameters, but ${callee} ${takes_one}`
       store = `; if ${callee} only stores it, bind the lambda with let first`
   in match (holes, shape, rigid) with
-     | (true, SlotTuple, _) -> `this partial application has ${n} holes, but ${callee} calls it with one ${n}-tuple`
-     | (true, _, _) -> `this partial application has ${n} holes, but ${callee} calls it with one argument`
+     | (true, SlotTuple, _) -> `this partial application has ${n} holes, but ${callee} ${takes_one} ${n}-tuple`
+     | (true, _, _) -> `this partial application has ${n} holes, but ${callee} ${takes_one} argument`
      | (false, SlotTuple, _) -> `${head} ${n}-tuple. To unpack the tuple, ${unpack}`
      | (false, _, true) -> `${head} argument`
      | (false, SlotUnknown, false) ->

@@ -1,0 +1,13 @@
+module main
+
+# A constructor stores its argument, but a slot `(Int, Int) -> Int` has a result that is no
+# variable or function: no two-argument function can have that type.
+
+type W = | W ((Int, Int) -> Int)
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  match W(add) with
+  #~^ ERROR
+  | W f -> print(to_string(f((1, 2))))

@@ -1,1 +1,1 @@
-'main.bigger' takes 2 arguments, but 'list_map' calls it with one
+'main.bigger' takes 2 arguments, but 'list_map' calls it with one 2-tuple. To unpack it, take one name and let-bind the tuple

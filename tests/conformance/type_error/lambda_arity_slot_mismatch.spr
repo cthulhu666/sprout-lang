@@ -1,0 +1,8 @@
+module main
+
+# Another argument fails to match, so the slot never resolves: that mismatch is the error,
+# not the lambda's arity.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ (a, b) -> a + b, 5))))
+#~^ ERROR
