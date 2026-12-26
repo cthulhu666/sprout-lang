@@ -92,7 +92,9 @@ int sprout_list_next(long long cur, long long* out_head, long long* out_tail);
  * emitted declare, while a two-word struct is `{ i64, i64 }` on x86_64 and
  * `[2 x i64]` on AArch64, and LLVM will not inline a call whose type differs from
  * the callee's. Windows x64 matches neither (docs/compiler-internals.md).
- * `just cpr-declare-check` pins the declares to these definitions. */
+ * `just cpr-declare-check` covers the `_unboxed` externs in sprout_runtime.c; `sprout_chandle_get`
+ * will be checked by `just extern-abi-check` once the compiler declares it (c-handles stage 2A,
+ * PR 2). */
 typedef unsigned __int128 SproutUnboxed2;
 
 static inline SproutUnboxed2 sprout_unboxed2(int64_t tag, int64_t f0) {
@@ -108,6 +110,12 @@ SproutRoots* sprout_roots_main(void);
  * the word of every live value handle. Defined in sprout_scheduler.c; sprout_gc_mark_roots calls it
  * beside its other sources. */
 void sprout_sched_visit_value_handles(void (*visit)(void* ptr));
+
+/* The four C value handle builtins (docs/c-handles-v0.md §5 H4a), defined in sprout_scheduler.c. */
+long long      sprout_chandle_new(long long value, const void* key);
+SproutUnboxed2 sprout_chandle_get(long long handle, const void* key);
+long long      sprout_chandle_free(long long handle, const void* key);
+long long      sprout_chandle_live(void);
 
 /* The generational write barrier (sprout_runtime.c): record `payload`, an object about to be
  * stored into, if it is old. */

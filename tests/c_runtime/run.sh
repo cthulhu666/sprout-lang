@@ -132,7 +132,9 @@ test "$(cat "$TMP_DIR/pump_roots_reset.out")" = "pump-roots-reset"
 
 echo "==> c runtime: C value handles (docs/c-handles-v0.md): round trip, keys, stale, GC roots"
 # value_handles.c includes sprout_runtime.c (like gen_check.c), so only the other TUs link. The
-# second run turns GENCHECK on: a minor that would free a value reachable only from a handle aborts.
+# second run turns GENCHECK on, which checks old->young edges reached from the handles. It cannot
+# see a root source missing from sprout_gc_mark_roots (its reach check starts from the same roots);
+# the plain run's content checks (heap_roots, growth) guard that.
 VH="$TMP_DIR/value_handles"
 clang "$ROOT/tests/c_runtime/value_handles.c" "$ROOT/runtime/sprout_scheduler.c" "$ROOT/runtime/sprout_poll.c" \
   "${CLANG_EXTRA[@]}" -O0 -g ${SAN[@]+"${SAN[@]}"} -o "$VH"

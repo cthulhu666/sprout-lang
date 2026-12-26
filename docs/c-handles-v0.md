@@ -283,6 +283,11 @@ Checker errors, reported at the call:
 
 ## 7. Implementation overview
 
+Landed in #1097 (runtime): the value kind, the dense list, `find`, the visitor in
+`sprout_gc_mark_roots`, and the four builtins in `sprout_scheduler.c`, declared in
+`sprout_scheduler.h`. Open (BACKLOG "Implement C value handles"): the `APPROVED_BUILTINS` entries
+with the declares, the intrinsics, the key encoder, the smoke shape, and the e2e tests.
+
 - Names: the Sprout names are `c_handle_*`; the C symbols `sprout_chandle_*`. An extern resolves by
   its bare name (spec §Externs), so all four join `foreign_intrinsic_set` (`source.sprout`). `new`,
   `get` and `free` are lowered at the call with the key as a hidden argument; `c_handle_live` maps
@@ -296,7 +301,7 @@ Checker errors, reported at the call:
   `Result`, so the runtime allocates nothing and the constructors stay out of
   `SPROUT_RUNTIME_CTORS`. `sprout_chandle_free` returns the status alone. If the IR boxes the result,
   `sprout_chandle_get` stays out of `ir_rooting.is_nonallocating_read`.
-- Runtime: H1a's changes in `sprout_scheduler.c`, which defines the four builtins; the visitor call
+- Runtime (landed, runtime: #1097, except the `APPROVED_BUILTINS` entries and names): H1a's changes in `sprout_scheduler.c`, which defines the four builtins; the visitor call
   in `sprout_gc_mark_roots`; the four in `APPROVED_BUILTINS` with justifications, and the Sprout
   names in its "DELIBERATELY ABSENT" note and in spec §Externs' intrinsic list.
 - Gates: a smoke shape that uses all four, added to the `extern-abi-check` and
@@ -313,9 +318,10 @@ Checker errors, reported at the call:
   ends; growth past 64 slots with live handles, then a collection; word-0 values (`0`, `()`,
   `false`) across a collection; stale, double free and wrong-type `Err`s; get and free on a number
   equal to a live channel's handle, then the channel still works; `c_handle_live` back to 0.
-- `tests/c_runtime`: a value slot at generation `UINT32_MAX` (retired) is stale, which 2^32 frees
-  cannot reach from Sprout.
-- `just gc-gen-check` (GENCHECK) with live handles across minor and major collections.
+- `tests/c_runtime` (landed, runtime: #1097): a value slot at generation `UINT32_MAX` (retired) is
+  stale, which 2^32 frees cannot reach from Sprout; `value_handles.c` for the four builtins.
+- GENCHECK run of `value_handles.c` (landed, runtime: #1097) with live handles across minor and
+  major collections.
 - Keys: `T -> U` against `borrowing T -> U`, and a pure against an `!{IO}` function, give
   `WrongType`; an alias and its expansion give one key; nested applications; two modules' same-named
   types give `WrongType`; one type created in one module and read in another matches; a skolem and
