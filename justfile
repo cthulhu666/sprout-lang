@@ -2217,6 +2217,15 @@ bind-census-smoke: bootstrap-from-seed (_census-diff "bind-census-smoke" "bind-c
 [group('smoke')]
 spec-census-smoke: bootstrap-from-seed (_census-diff "spec-census-smoke" "spec-keys" "tests/spec_census/dicts.expected" "s/ program_nodes=[0-9]+/ program_nodes=N/" "tests/spec_census/dicts.spr")
 
+# `--phase fn-keys` against its fixture, line for line. The census prices copying a function
+# per function argument before it is built (docs/closure-specialisation-v0.md §6 S1), so a
+# verdict it gets wrong is a decision made on a wrong number. The prelude holds sites of its
+# own, so for `args.spr` the summary counts are masked and only the fixture's own lines (holder
+# `$entry.`) are kept. `pinned.spr` has no prelude, so its summary is pinned unmasked, with the
+# liveness of its sites. An exact diff: a missing line and an extra line are both failures.
+[group('smoke')]
+fn-census-smoke: bootstrap-from-seed (_census-diff "fn-census-smoke" "fn-keys" "tests/fn_census/args.expected" "/^fn-census/s/=[0-9]+/=N/g;/^  /{/^  (key )?\\$entry\\./!d;}" "tests/fn_census/args.spr") (_census-diff "fn-census-smoke (pinned)" "fn-keys" "tests/fn_census/pinned.expected" "" "tests/fn_census/pinned.spr")
+
 # Calibration gate for `--phase effects`, the declared-vs-inferred effect report.
 #
 # This gate exists because the instrument's failure mode is SILENCE, not noise.
@@ -5496,6 +5505,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "effect-report-smoke|effect-report-smoke"
     "bind-census-smoke|bind-census-smoke"
     "spec-census-smoke|spec-census-smoke"
+    "fn-census-smoke|fn-census-smoke"
     "fmt-check|fmt-check"
     "fmt-batch-smoke|fmt-batch-smoke"
     "tui-files-smoke|tui-files-smoke"

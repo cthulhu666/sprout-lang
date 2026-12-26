@@ -1,0 +1,75 @@
+# Fixture for `--phase fn-census` and `--phase fn-keys` (docs/closure-specialisation-v0.md
+# §4.2, §6 S1). `just fn-census-smoke` pins the output of the sites in this file.
+#
+# The combinators are local, so the lines do not depend on the prelude. Each `s_*` function
+# holds one site; the helpers hold sites of their own (a parameter passed on).
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+
+fn inc(n: Int) -> Int = n + 1
+
+# --- combinators ---------------------------------------------------------------
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+fn apply_partial(f: Int -> Int -> Int, x: Int) -> Int = f(x)(5)
+fn apply_p(f: x -> Bool, v: x) -> Bool = f(v)
+fn apply_once(f: once Int -> Int, x: Int) -> Int = f(x)
+fn apply_loc(f: local Int -> Int, x: Int) -> Int = f(x)
+fn apply_e(f: Int -> Int !{e}, x: Int) -> Int !{e} = f(x)
+fn both(f: Int -> Int, g: Int -> Int, x: Int) -> Int = f(g(x))
+fn keep(f: Int -> Int, x: Int) -> (Int -> Int, Int) = (f, x)
+fn ret_it(f: Int -> Int) -> Int -> Int = f
+
+# A wrapper chain, two deep and five deep.
+fn wrap2(f: Int -> Int, x: Int) -> Int = apply1(f, x)
+fn c4(f: Int -> Int, x: Int) -> Int = apply1(f, x)
+fn c3(f: Int -> Int, x: Int) -> Int = c4(f, x)
+fn c2(f: Int -> Int, x: Int) -> Int = c3(f, x)
+fn c1(f: Int -> Int, x: Int) -> Int = c2(f, x)
+
+# Mutual recursion: the pass-through is a cycle, and it admits.
+fn ping(f: Int -> Int, n: Int) -> Int = if n == 0 then f(n) else pong(f, n - 1)
+fn pong(f: Int -> Int, n: Int) -> Int = if n == 0 then 0 else ping(f, n - 1)
+
+# --- one site per outcome ------------------------------------------------------
+fn s_ok_lambda(k: Int) -> Int = apply1(\n -> n + k, 3)
+fn s_ok_named() -> Int = apply1(inc, 3)
+fn s_ok_chain() -> Int = wrap2(\n -> n * 2, 3)
+fn s_arity() -> Int = apply_partial(\ (a, b) -> a + b, 1)
+fn s_escape_tuple() -> (Int -> Int, Int) = keep(\n -> n, 1)
+fn s_escape_return() -> Int -> Int = ret_it(\n -> n + 1)
+fn s_evidence(a: x, b: x) -> Bool where Eq x = apply_p(\p -> eq(p, a), b)
+fn s_capture_linear(f: File) -> Int = apply_once(\n -> n + release(f), 3)
+fn s_capture_local(g: local Int -> Int) -> Int = apply_loc(\n -> g(n), 3)
+fn s_capture_once(g: once Int -> Int) -> Int = apply_once(\n -> g(n), 3)
+fn s_open_effect(g: Int -> Int !{e}, x: Int) -> Int !{e} = apply_e(\n -> g(n), x)
+fn s_param(f: Int -> Int) -> Int = apply1(f, 3)
+fn s_other() -> Int = let h = \n -> n + 1 in apply1(h, 3)
+fn s_method() -> Maybe Int = fmap(\n -> n + 1, Just(1))
+fn s_closure(h: (Int -> Int) -> Int) -> Int = h(\n -> n + 1)
+fn s_shadow() -> Int = let inc = \n -> n + 2 in apply1(inc, 3)
+fn s_mutual() -> Int = ping(\n -> n + 1, 5)
+fn s_deep() -> Int = c1(\n -> n + 1, 3)
+fn s_two_known() -> Int = both(\n -> n + 1, inc, 2)
+fn s_one_known(g: Int -> Int) -> Int = both(\n -> n + 1, g, 2)
+
+# A constrained function called at a concrete type: its `$spec_` copy's lambda has concrete
+# evidence and is ok, the generic `s_evidence` keeps `evidence`.
+fn s_call_spec() -> Bool = s_evidence(1, 2)
+
+# A parameter used only inside a lambda escapes: captured by a lambda passed on, called in a
+# lambda that is bound, or passed on from inside a lambda.
+fn fold2(g: Bool -> Int -> Bool, acc: Bool, xs: List Int) -> Bool =
+  match xs with
+  | [] -> acc
+  | [x | rest] -> fold2(g, g(acc, x), rest)
+fn any2(f: Int -> Bool, xs: List Int) -> Bool = fold2(\ (a, x) -> a || f(x), false, xs)
+fn call_in_let(f: Int -> Int, x: Int) -> Int = let h = \n -> f(n) in h(x)
+fn pass_in_lambda(f: Int -> Int, x: Int) -> Int = apply1(\n -> apply1(f, n), x)
+fn s_any() -> Bool = any2(\n -> n > 1, [1, 2])
+fn s_call_in_let() -> Int = call_in_let(\n -> n + 1, 3)
+fn s_pass_in_lambda() -> Int = pass_in_lambda(\n -> n + 1, 3)
+
+# A self-tail-recursive holder: the site is hot.
+fn s_hot(n: Int, acc: Int) -> Int = if n == 0 then acc else s_hot(n - 1, apply1(\x -> x + n, acc))

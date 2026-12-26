@@ -256,7 +256,7 @@ fn ev_has_context(ev: typed_ast.Evidence) -> Bool =
   | typed_ast.EvMissing _ -> false
 
 # Some forwarded dictionary inside.
-fn ev_has_forward(ev: typed_ast.Evidence) -> Bool =
+export fn ev_has_forward(ev: typed_ast.Evidence) -> Bool =
   match ev with
   | typed_ast.EvInstance _ _ children -> any(ev_has_forward, children)
   | typed_ast.EvClasses blocks -> any(ev_has_forward, blocks)
@@ -454,7 +454,7 @@ fn add_callee(d: typed_ast.TypedDecl, table: Dict String Callee) -> Dict String 
                             body = body, nodes = typed_ast.decl_node_count(d)), table)
   | _ -> table
 
-fn method_table(decls: List typed_ast.TypedDecl) -> Dict String Bool =
+export fn method_table(decls: List typed_ast.TypedDecl) -> Dict String Bool =
   list_fold(\ (t, names) -> list_fold(\ (u, n) -> dict_set(n, true, u), t, names), dict_empty(),
             vec_to_list(dict_values(typed_ast.class_tables(decls).order)))
 

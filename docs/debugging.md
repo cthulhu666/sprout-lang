@@ -15,6 +15,7 @@ Tools and protocols to reach for **when something is broken** in the Sprout comp
 | `ir-typed <stdlib> <file>` | What `--emit-ir` runs: LLVM IR on stdout, with no `=== <file> ===` header. |
 | `cse-census`, `cse-keys` | Counts of shareable repeated pure calls; see [below](#where-is-a-program-repeating-itself---phase-cse-census---phase-cse-keys). |
 | `spec-census`, `spec-keys` | How many calls specialising constrained functions would copy, and what the copies add; see [below](#what-would-specialisation-copy---phase-spec-census---phase-spec-keys). |
+| `fn-census`, `fn-keys` | Which calls passing a function would get a copy per function argument, and which rule declines each of the rest; see [below](#what-would-a-copy-per-function-argument-reach---phase-fn-census---phase-fn-keys). |
 | `effects <stdlib> <file>` | Prints one line per declaration — declared effect vs the effect its body was inferred to perform — plus a summary. Reports, never rejects — deliberately. Since 2026-08-16 an ordinary compile DOES enforce spec §7 rules 8 and 9 (`checker.enforce_effects`); this phase calls the un-enforcing entry point directly so the census instrument survives enforcement, which matters most while migrating a codebase against it. Read the count as a **lower bound**; nothing writes an inferred effect back to the env, so a mis-declared callee is flagged but its callers are not until it is annotated. Calibrated by `just effect-report-smoke` against `tests/effects/canaries.spr`; see `docs/effect-enforcement-v0.md`. |
 | `bind-census <stdlib> <file>` | The `try` migration's worklist (docs/try-propagate-v0.md §8 step 1a). One tab-separated line per site in the **entry file only**, sorted by position: `bind path:l:c <plain\|Maybe\|Result> rhs=<pure\|effectful\|unknown> pat=<shape> try=<no\|head\|chain>` for every `<-`; `discard path:l:c <Maybe\|Result>` for a fallible non-final `do` statement; `let path:l:c <do-let\|let-in\|top-level> <family> rhs=… pat=… try=<yes\|no>` for a `let` that is not pure or that discards a failure (`let _ = e`). `pat` is `name`, `wildcard`, `unit`, `tuple`, `destructure` or `destructure-else`. A `where` binding reports as `let-in`. Positions: `bind` and pattern `let`s at the statement start; `discard` and a plain `do`-`let` at the expression's own position, which is inside the statement but not its start (a call's is its `(`). Reports, never rejects. Calibrated by `just bind-census-smoke` against `tests/bind_census/canaries.spr` and `collide.spr` (an imported instance of the same class at the same offset must not leak into the entry's list). |
 
@@ -200,6 +201,54 @@ constrained top-level functions only. Calibrated by `just spec-census-smoke` aga
 `tests/spec_census/dicts.spr`; the prelude adds no keys today, so only a concrete constrained
 call inside the prelude would move the expected file. `program_nodes` is masked there, since it
 counts the whole prelude.
+
+## What would a copy per function argument reach? (`--phase fn-census`, `--phase fn-keys`)
+
+The S1 census of `docs/closure-specialisation-v0.md` §6. It runs on the program the pass will see
+(§4.1): the resolved program after `specialise.run`, prelude and stdlib included, so a lambda in a
+dictionary copy (`f$spec_Int`) carries concrete evidence. It rewrites nothing. The verdicts are
+`fn_admit`'s, the rules the pass will admit calls by (§4.2), so the numbers are the pass's:
+
+```
+compile_driver_bin_stage1 --phase fn-keys stdlib prog.spr
+fn-census sites=5 lambda=2 named=1 param=1 other=1 callee_method=0 callee_closure=0 ok=2 arity=0 escapes=1 evidence=0 capture=0 effects=0 depth=0 keys=3 closed_nodes=13 program_nodes=43 hot_ok=0
+  $entry.main 23:18 keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  dead_site 20:37 apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=0
+  key apply1[0=helper_live$lam0] chain=apply1 nodes=3
+```
+
+**Liveness.** A function is live when it survives `dce.elim_unreachable` on the lowered program,
+which is what is emitted, so a function reached only through an instance method stays live. With
+no `main` everything is live. The summary counts live sites only, and `program_nodes` is the
+lowered live program; each line keeps its site, marked `live=0|1`, so a script can still see
+the dead ones.
+
+A **site** is a call with a function-typed argument. Each such argument is a line: `lambda`,
+`named` (a top-level function not shadowed locally), `param` (a parameter of an enclosing
+function or lambda) or `other`. The callee is `top` (a top-level function), `method` or
+`closure` (anything else: a local, an extern, a constructor).
+
+- **Verdict.** A lambda or named argument to a `top` callee gets the first rule of §4.2 that
+  fails: `arity` (the parameter is called with another argument count), `escapes` (used other
+  than called or passed on; passed on to a function whose parameter escapes counts), `evidence`
+  (the lambda body forwards a dictionary), `capture` (a `local`, `once` or `borrowing` parameter,
+  a binder over one, or a linear value), `effects` (an open row), `depth` (a chain longer than 4
+  functions), else `ok`. Everything else is `n/a`.
+- **`depth` and `nodes`** are printed for `ok` and `depth` lines: the longest acyclic chain of
+  functions the parameter is passed through, and the nodes of the chain's functions plus the
+  lambda's body.
+- **`key` lines** are the distinct copies the `ok` arguments make, one per function and
+  `position=function` pair, `chain=` the functions their copies call and `nodes=` the key's own
+  function. `keys` and `closed_nodes` count them, with each lifted lambda once.
+- **`hot`** is a site in a function that calls itself in tail position; `hot_ok` counts `ok`
+  arguments there.
+
+A script that dedupes the prelude's lines across files keys on the holder and the position, since
+the position names no file. A fixture it cannot build: a `borrowing` capture, which the checker
+rejects before the census. Calibrated by `just fn-census-smoke` against `tests/fn_census/args.spr`;
+the prelude holds sites of its own, so the summary counts are masked there and only the fixture's
+lines are kept. `tests/fn_census/pinned.spr` has a `no_prelude` header, so its summary and its
+liveness are pinned unmasked.
 
 ## What did a program allocate? (`SPROUT_DEBUG_ALLOC=1`, `SPROUT_DEBUG_GC=1`)
 

@@ -1,0 +1,52 @@
+=== tests/fn_census/args.spr ===
+fn-census sites=N lambda=N named=N param=N other=N callee_method=N callee_closure=N ok=N arity=N escapes=N evidence=N capture=N effects=N depth=N keys=N closed_nodes=N program_nodes=N hot_ok=N
+  $entry.any2 67:54 $entry.fold2 arg0=lambda callee=top ok depth=1 nodes=18 hot=0 live=1
+  $entry.c1 29:41 $entry.c2 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.c2 28:41 $entry.c3 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.c3 27:41 $entry.c4 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.c4 26:45 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.fold2 66:24 $entry.fold2 arg0=param callee=top n/a depth=- nodes=- hot=1 live=1
+  $entry.pass_in_lambda 69:57 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=7 hot=0 live=1
+  $entry.pass_in_lambda 69:70 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.ping 32:70 $entry.pong arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.pong 33:67 $entry.ping arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_any 70:26 $entry.any2 arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.s_arity 39:36 $entry.apply_partial arg0=lambda callee=top arity depth=- nodes=- hot=0 live=1
+  $entry.s_call_in_let 71:40 $entry.call_in_let arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.s_capture_linear 43:49 $entry.apply_once arg0=lambda callee=top capture depth=- nodes=- hot=0 live=1
+  $entry.s_capture_local 44:59 $entry.apply_loc arg0=lambda callee=top capture depth=- nodes=- hot=0 live=1
+  $entry.s_capture_once 45:58 $entry.apply_once arg0=lambda callee=top capture depth=- nodes=- hot=0 live=1
+  $entry.s_closure 50:48 h arg0=lambda callee=closure n/a depth=- nodes=- hot=0 live=1
+  $entry.s_deep 53:24 $entry.c1 arg0=lambda callee=top depth depth=5 nodes=22 hot=0 live=1
+  $entry.s_escape_return 41:44 $entry.ret_it arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.s_escape_tuple 40:48 $entry.keep arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.s_evidence 42:55 $entry.apply_p arg0=lambda callee=top evidence depth=- nodes=- hot=0 live=1
+  $entry.s_evidence$spec_Int 42:55 $entry.apply_p arg0=lambda callee=top ok depth=1 nodes=8 hot=0 live=1
+  $entry.s_hot 75:80 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=1 live=1
+  $entry.s_method 49:34 fmap arg0=lambda callee=method n/a depth=- nodes=- hot=0 live=1
+  $entry.s_mutual 52:28 $entry.ping arg0=lambda callee=top ok depth=2 nodes=27 hot=0 live=1
+  $entry.s_ok_chain 38:31 $entry.wrap2 arg0=lambda callee=top ok depth=2 nodes=10 hot=0 live=1
+  $entry.s_ok_lambda 36:39 $entry.apply1 arg0=lambda callee=top ok depth=1 nodes=6 hot=0 live=1
+  $entry.s_ok_named 37:32 $entry.apply1 arg0=named callee=top ok depth=1 nodes=3 hot=0 live=1
+  $entry.s_one_known 55:44 $entry.both arg0=lambda callee=top ok depth=1 nodes=8 hot=0 live=1
+  $entry.s_one_known 55:44 $entry.both arg1=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_open_effect 46:67 $entry.apply_e arg0=lambda callee=top effects depth=- nodes=- hot=0 live=1
+  $entry.s_other 48:52 $entry.apply1 arg0=other callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_param 47:42 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_pass_in_lambda 72:46 $entry.pass_in_lambda arg0=lambda callee=top escapes depth=- nodes=- hot=0 live=1
+  $entry.s_shadow 51:55 $entry.apply1 arg0=other callee=top n/a depth=- nodes=- hot=0 live=1
+  $entry.s_two_known 54:31 $entry.both arg0=lambda callee=top ok depth=1 nodes=8 hot=0 live=1
+  $entry.s_two_known 54:31 $entry.both arg1=named callee=top ok depth=1 nodes=5 hot=0 live=1
+  $entry.wrap2 25:48 $entry.apply1 arg0=param callee=top n/a depth=- nodes=- hot=0 live=1
+  key $entry.apply1[0=$entry.inc] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=$entry.pass_in_lambda$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=$entry.s_hot$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=$entry.s_ok_chain$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply1[0=$entry.s_ok_lambda$lam0] chain=$entry.apply1 nodes=3
+  key $entry.apply_p[0=$entry.s_evidence$spec_Int$lam0] chain=$entry.apply_p nodes=3
+  key $entry.both[0=$entry.s_one_known$lam0] chain=$entry.both nodes=5
+  key $entry.both[0=$entry.s_two_known$lam0,1=$entry.inc] chain=$entry.both nodes=5
+  key $entry.fold2[0=$entry.any2$lam0] chain=$entry.fold2 nodes=13
+  key $entry.ping[0=$entry.s_mutual$lam0] chain=$entry.ping>$entry.pong nodes=13
+  key $entry.pong[0=$entry.s_mutual$lam0] chain=$entry.pong>$entry.ping nodes=11
+  key $entry.wrap2[0=$entry.s_ok_chain$lam0] chain=$entry.wrap2>$entry.apply1 nodes=4
