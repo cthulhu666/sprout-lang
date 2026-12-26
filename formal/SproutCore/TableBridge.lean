@@ -1187,4 +1187,13 @@ theorem checkTypes_table (p : Program) (tab : Table) (h : checkTypes p = .ok tab
     exact (Program.variance_eq p hnd hpar hfs n i).symm
   rw [htab, hty]
 
+/-- What `checkTypes` accepts reads every constructor's fields. -/
+theorem checkTypes_fieldsOk {p : Program} {tab : Table} (h : checkTypes p = .ok tab) :
+    p.FieldsOk := by
+  obtain ⟨_, _, hfs, _⟩ := checkTypes_inv h
+  intro n ps cs hd c fs hc
+  obtain ⟨fs', hfs'⟩ := hfs (n, ps, cs) hd (c, fs) hc
+  rw [Program.ctorFields_of_fieldTys p ps fs fs' hfs']
+  rfl
+
 end SproutCore

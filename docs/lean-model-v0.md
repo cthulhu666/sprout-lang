@@ -499,7 +499,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `Surf` are unchanged.
      - ~~**2c-4a.**~~ Landed (`MatchSound.lean`, below `InferSound`; `Src`, `Surf` and
        `infer_sound` unchanged). `InferOkAt` (`infer_sound`'s conclusion without the `Src` and
-       `Surf` premises), `Ty.app_of_field`, `infer_ctor_sound`,
+       `Surf` premises), `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`,
        `ctorArity_good` and `arityOk_full`, `checkPat_sound` (`PatOk` at every solving `θ`,
        distinct binder names), `inferArms_sound` (`ArmsTy`), `matchE_sound` (`HasType.matchE`).
        Grounding stability: `covers` and `unreachableAt` run on the zonked scrutinee type `st`,
@@ -519,10 +519,11 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `InferOkAt` by recursion on the arms. `FnSound.lean`, `LetSound.lean` and
        `ProgramSound.lean` take any `rules` with that premise instead of fixing the table to
        `{}`. `checkProgram_sound` runs at `p.table`: `checkTypes_table` gives `tab = p.table`,
-       `checkTypes_wf` `tab.WF`, and `checkTypes_inv` with `Program.ctorFields_of_fieldTys`
-       `p.FieldsOk`. `Expr.src_of_surf` and its siblings, and the four `_of_surf` "no types"
-       lemmas, are deleted. `Expr.Src` stays the ADT-free premise of `infer_wp`. Stage 2c is
-       complete.
+       `checkTypes_wf` `tab.WF`, and `checkTypes_fieldsOk` (`TableBridge.lean`, from
+       `checkTypes_inv` and `Program.ctorFields_of_fieldTys`) `p.FieldsOk`. `Expr.src_of_surf` and
+       its siblings, the four `_of_surf` "no types" lemmas and 2c-4a's `Table.WF.empty`, which
+       nothing used, are deleted. `Expr.Src` stays the ADT-free premise of `infer_wp`. Stage 2c
+       is complete.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads

@@ -2025,7 +2025,7 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   `formal/SproutCore/ProgramSound.lean` proves `checkProgram_sound`
   (`p.Surf → checkProgram {} p fuel = .ok () → p.Typed`), T2 for programs, type declarations,
   constructors and `match` included; its layers are `PlanInv`, `Ground`, `MatchSound`, `LetSound`
-  and `FnSound`.
+  and `FnSound`, and `TableBridge` and `TableWF` for the table `checkTypes` builds.
 - Spec snapshot: `formal/spec-snapshot/` holds spec §5.1–5.5, the intro of §5.6 (up to
   `### 5.6.1`), §5.8, §7, §8.5.1 (kinds, up to `### Instance rules`) and §10.10, cut by heading
   (`scripts/lean_spec_snapshot.py`). Any change to them fails `lean-model` until the

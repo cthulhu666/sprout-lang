@@ -59,8 +59,8 @@ set_option linter.unusedVariables false
 /-! ### The body premise -/
 
 /-- `infer_sound`'s conclusion at the subterm `e`, with the environment, the continuation and the
-state left open, and without the `Src` and `Surf` premises: `inferArms_sound` and `matchE_sound`
-take this for the scrutinee and for each branch body. -/
+state left open, and without its `Surf` premise: `inferArms_sound` and `matchE_sound` take this for
+the scrutinee and for each branch body. -/
 abbrev InferOkAt (rules : Rules) (e : Expr) : Prop :=
   ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
     (he : Env.WF s.sz env) (hen : Env.NF env)
