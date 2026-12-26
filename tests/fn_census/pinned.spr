@@ -3,13 +3,20 @@ no_prelude
 # Fixture for the `--phase fn-keys` summary line (docs/closure-specialisation-v0.md §6 S1).
 # With no prelude the whole program is this file, so every number is pinned, unmasked.
 # `just fn-census-smoke` diffs it. A function only `main` reaches is live; `dead_site` is not,
-# and `helper_live` is reached only through an instance method used as a value.
+# and `helper_live` is reached only through an instance method used as a value. A site in an
+# instance method is held by the method's lowered name, live only when the instance is used,
+# and a top-level `let` is always live.
 
 class Sz a
   fn size(x: a) -> Int
 
 instance Sz Int
-  fn size(x: Int) -> Int = helper_live(x)
+  fn size(x: Int) -> Int = via(\k -> k + helper_live(x), 1)
+
+instance Sz Bool
+  fn size(x: Bool) -> Int = apply1(\k -> k, 1)
+
+let seed: Int = apply1(\k -> k + 1, 0)
 
 fn inc(n: Int) -> Int = n + 1
 fn apply1(f: Int -> Int, x: Int) -> Int = f(x)

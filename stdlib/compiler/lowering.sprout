@@ -635,7 +635,7 @@ fn qualified_head(name: String) -> String = types.type_id_symbol(types.type_id(n
 # __tc_{ClassName}_{mangled_args}_{method_name}
 # where mangled_args uses full type mangle (TypeApply(List, a) → "List_a").
 
-fn instance_fn_name(c: ast.TypeConstraint, method_name: String) -> String =
+export fn instance_fn_name(c: ast.TypeConstraint, method_name: String) -> String =
   match c with
   | ast.TypeConstraint class_name type_args ->
       "__tc_" ++ class_name ++ "_" ++ mangle_type_args(type_args) ++ "_" ++ string.after_last_dot(method_name)

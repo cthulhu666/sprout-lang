@@ -1,4 +1,5 @@
 module stdlib.compiler.fn_census
+import stdlib.compiler.ast as ast
 import stdlib.compiler.dce as dce
 import stdlib.compiler.fn_admit as fn_admit
 import stdlib.compiler.lowering as lowering
@@ -56,7 +57,8 @@ type Row = (site: fn_admit.Site, arg: fn_admit.Arg, verdict: Maybe fn_admit.Verd
 # lambda in a dictionary copy carries concrete evidence. A function is live when it survives
 # dead-declaration elimination of the lowered program, which is what is emitted; with no entry
 # point everything is live. The counts cover live sites only, and `program_nodes` the live
-# program as lowered. The lines keep dead sites, marked `live=0`.
+# declarations as `closed_nodes` counts them, specialised and not lowered. The lines keep dead
+# sites, marked `live=0`.
 export fn analyse(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Analysis =
   match specialise.run(prog, env).program with
   | typed_ast.TypedProgram decls -> analyse_decls(decls, env)
@@ -67,9 +69,11 @@ fn analyse_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme)
       live = live_names(kept)
       sites = fn_admit.sites(t, decls)
       live_sites = list_filter(\s -> set_member(s.holder, live), sites)
-      all_rows = list_flat_map(site_rows(t, live, _), sites)
+      chains = list_fold(\ (d, s) -> add_site_chains(t, s, d), dict_empty(), sites)
+      groups = list_map(site_rows(chains, t, live, _), sites)
+      all_rows = list_flat_map(\g -> g, groups)
       rows = list_filter(\r -> r.live, all_rows)
-      by_site = list_map(site_rows(t, live, _), live_sites)
+      by_site = list_filter(group_live, groups)
       (keys, lams) = list_fold(\ (acc, sr) -> add_site_keys(t, sr, acc), (dict_empty(), dict_empty()), by_site)
   in Analysis(
        census = Census(
@@ -89,7 +93,7 @@ fn analyse_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme)
          depth = count_verdict(fn_admit.VDepth, rows),
          keys = dict_size(keys),
          closed_nodes = key_nodes(t, vec_to_list(dict_values(keys))) + list_fold(\ (n, m) -> n + m, 0, vec_to_list(dict_values(lams))),
-         program_nodes = typed_ast.node_count(kept),
+         program_nodes = list_fold(\ (n, d) -> n + live_nodes(live, d), 0, decls),
          hot_ok = list_length(list_filter(\r -> r.site.hot && is_verdict(fn_admit.VOk, r), rows))),
        rows = list_map(row_line(t, _), sort_by(row_order, all_rows)),
        keys = list_map(key_line(t, _), sort_by(\k -> k.text, vec_to_list(dict_values(keys)))))
@@ -97,6 +101,25 @@ fn analyse_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme)
 fn live_names(kept: typed_ast.TypedProgram) -> Set String =
   match kept with
   | typed_ast.TypedProgram decls -> set_from_list(list_filter_map(typed_ast.decl_name, decls))
+
+# A live declaration's nodes, unlowered. An instance counts the methods whose lowered name is live.
+fn live_nodes(live: Set String, d: typed_ast.TypedDecl) -> Int =
+  match d with
+  | typed_ast.TFnDecl name _ _ _ _ _ -> if set_member(name, live) then typed_ast.decl_node_count(d) else 0
+  | typed_ast.TLetDecl name _ -> if set_member(name, live) then typed_ast.decl_node_count(d) else 0
+  | typed_ast.TInstanceDecl c _ methods -> list_fold(\ (n, m) -> n + live_method_nodes(live, c, m), 0, methods)
+  | typed_ast.TExternFnDecl _ _ _ _ -> 0
+  | typed_ast.TPassThrough _ -> 0
+
+fn live_method_nodes(live: Set String, c: ast.TypeConstraint, m: typed_ast.TypedInstanceMethod) -> Int =
+  match m with
+  | typed_ast.TypedInstanceMethod name _ _ _ _ body ->
+      if set_member(lowering.instance_fn_name(c, name), live) then typed_ast.expr_node_count(body) else 0
+
+fn group_live(group: List Row) -> Bool =
+  match group with
+  | [r | _] -> r.live
+  | [] -> false
 
 fn is_method(s: fn_admit.Site) -> Bool =
   match s.callee_kind with
@@ -140,18 +163,32 @@ fn count_verdict(v: fn_admit.Verdict, rows: List Row) -> Int = list_length(list_
 # Rows
 # ---------------------------------------------------------------------------
 
-fn site_rows(t: fn_admit.Table, live: Set String, site: fn_admit.Site) -> List Row =
-  list_map(arg_row(t, set_member(site.holder, live), site, _), site.args)
+fn site_rows(chains: Dict String fn_admit.Chain, t: fn_admit.Table, live: Set String, site: fn_admit.Site)
+    -> List Row =
+  list_map(arg_row(chains, t, set_member(site.holder, live), site, _), site.args)
 
-fn arg_row(t: fn_admit.Table, live: Bool, site: fn_admit.Site, arg: fn_admit.Arg) -> Row =
-  match arg.known with
-  | Just k ->
+# The chain of each (callee, position) a site's known argument meets, once.
+fn add_site_chains(t: fn_admit.Table, site: fn_admit.Site, acc: Dict String fn_admit.Chain)
+    -> Dict String fn_admit.Chain =
+  if is_top(site) then list_fold(\ (d, a) -> add_chain(t, site.callee_name, a, d), acc, site.args) else acc
+
+fn add_chain(t: fn_admit.Table, g: String, a: fn_admit.Arg, acc: Dict String fn_admit.Chain)
+    -> Dict String fn_admit.Chain =
+  match a.known with
+  | Just _ ->
+      let key = fn_admit.chain_key(g, a.pos)
+      in if dict_member(key, acc) then acc else dict_set(key, fn_admit.chain(t, g, a.pos), acc)
+  | Nothing -> acc
+
+fn arg_row(chains: Dict String fn_admit.Chain, t: fn_admit.Table, live: Bool, site: fn_admit.Site,
+           arg: fn_admit.Arg) -> Row =
+  match (arg.known, dict_get(fn_admit.chain_key(site.callee_name, arg.pos), chains)) with
+  | (Just k, Just ch) ->
       if is_top(site) then
-        let ch = fn_admit.chain(t, site.callee_name, arg.pos)
-        in Row(site = site, arg = arg, verdict = Just(fn_admit.verdict_with(t, site.callee_name, arg.pos, k, ch)),
-               chain = Just(ch), live = live)
+        Row(site = site, arg = arg, verdict = Just(fn_admit.verdict_with(t, site.callee_name, arg.pos, k, ch)),
+            chain = Just(ch), live = live)
       else Row(site = site, arg = arg, verdict = Nothing, chain = Nothing, live = live)
-  | Nothing -> Row(site = site, arg = arg, verdict = Nothing, chain = Nothing, live = live)
+  | _ -> Row(site = site, arg = arg, verdict = Nothing, chain = Nothing, live = live)
 
 fn row_order(r: Row) -> (String, Int, Int, Int) = (r.site.holder, r.site.at.line, r.site.at.column, r.arg.pos)
 

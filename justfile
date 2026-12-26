@@ -2221,10 +2221,12 @@ spec-census-smoke: bootstrap-from-seed (_census-diff "spec-census-smoke" "spec-k
 # per function argument before it is built (docs/closure-specialisation-v0.md §6 S1), so a
 # verdict it gets wrong is a decision made on a wrong number. The prelude holds sites of its
 # own, so for `args.spr` the summary counts are masked and only the fixture's own lines (holder
-# `$entry.`) are kept. `pinned.spr` has no prelude, so its summary is pinned unmasked, with the
-# liveness of its sites. An exact diff: a missing line and an extra line are both failures.
+# `$entry.`, or an instance method of the file's) are kept. `pinned.spr` has no prelude, so its
+# summary is pinned unmasked, with the liveness of its sites. `scc.spr` is nine functions that
+# pass a function around: its depth, and a run that must end at once. An exact diff: a missing
+# line and an extra line are both failures.
 [group('smoke')]
-fn-census-smoke: bootstrap-from-seed (_census-diff "fn-census-smoke" "fn-keys" "tests/fn_census/args.expected" "/^fn-census/s/=[0-9]+/=N/g;/^  /{/^  (key )?\\$entry\\./!d;}" "tests/fn_census/args.spr") (_census-diff "fn-census-smoke (pinned)" "fn-keys" "tests/fn_census/pinned.expected" "" "tests/fn_census/pinned.spr")
+fn-census-smoke: bootstrap-from-seed (_census-diff "fn-census-smoke" "fn-keys" "tests/fn_census/args.expected" "/^fn-census/s/=[0-9]+/=N/g;/^  /{/^  (key )?(\\$entry\\.|__tc_\\$entry\\.)/!d;}" "tests/fn_census/args.spr") (_census-diff "fn-census-smoke (pinned)" "fn-keys" "tests/fn_census/pinned.expected" "" "tests/fn_census/pinned.spr") (_census-diff "fn-census-smoke (scc)" "fn-keys" "tests/fn_census/scc.expected" "/ arg0=param /d" "tests/fn_census/scc.spr")
 
 # Calibration gate for `--phase effects`, the declared-vs-inferred effect report.
 #
