@@ -638,12 +638,29 @@ inductive GroupTy (T : Table) : Ctx → List Decl → Ctx → Prop
       (∀ w ∈ ws, MemberOk T (ws.map FnWit.entryIn ++ Γ) w) →
       GroupTy T Γ (ws.map fun w => w.f.toDecl) (ws.map FnWit.entryOut ++ Γ)
 
-/-- spec §7 rule 16: some order of some groups covering the declarations. -/
+/-- spec §7 rule 16: some order of some groups covering the declarations. The order is free;
+`GroupsAlong` fixes it. -/
 inductive Groups (T : Table) : Ctx → List Decl → Ctx → Prop
   -- structural: no declarations left
   | nil (Γ : Ctx) : Groups T Γ [] Γ
   | step (Γ Γ₁ Γ₂ : Ctx) (ds g rest : List Decl) :
       ds.Perm (g ++ rest) → GroupTy T Γ g Γ₁ → Groups T Γ₁ rest Γ₂ → Groups T Γ ds Γ₂
+
+/-- `Groups` with the order fixed: the given groups, in the given order. `Program.Typed` leaves the
+order free; the run-time semantics runs the top-level `let`s in the checker's order, so `T1` needs
+a derivation that follows it. -/
+inductive GroupsAlong (T : Table) : Ctx → List (List Decl) → Ctx → Prop
+  | nil (Γ : Ctx) : GroupsAlong T Γ [] Γ
+  | cons (Γ Γ₁ Γ₂ : Ctx) (g : List Decl) (gs : List (List Decl)) :
+      GroupTy T Γ g Γ₁ → GroupsAlong T Γ₁ gs Γ₂ → GroupsAlong T Γ (g :: gs) Γ₂
+
+/-- Following the groups in order is one way to type their concatenation. -/
+theorem GroupsAlong.groups {T : Table} {Γ Γ' : Ctx} {gs : List (List Decl)}
+    (h : GroupsAlong T Γ gs Γ') : Groups T Γ gs.flatten Γ' := by
+  induction h with
+  | nil Γ => exact Groups.nil Γ
+  | cons Γ Γ₁ Γ₂ g gs hg _ ih =>
+    exact Groups.step Γ Γ₁ Γ₂ _ g gs.flatten (by simp) hg ih
 
 /-- spec §10.10: `main` is `fn main() -> Unit !{IO}` or `-> Int !{IO}`, written out, never
 effect-polymorphic; its body is typed against that. -/
