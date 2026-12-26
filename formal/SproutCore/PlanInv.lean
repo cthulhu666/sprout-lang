@@ -650,6 +650,22 @@ structure Plan.Inv (p : Program) (pl : Plan) : Prop where
   order_lt : ∀ g ∈ pl.order, ∀ i ∈ g, i < pl.nodes.size
   order_ne : ∀ g ∈ pl.order, g ≠ []
   order_perm : pl.order.flatten.Perm (List.range pl.nodes.size)
+  /-- spec §5.1: a name is declared at most once. -/
+  names_nodup : (pl.nodes.toList.map Node.name).Nodup
+  /-- spec §10.10: at most one `main`. -/
+  mains_le : pl.mains.length ≤ 1
+
+/-- A list whose `zipIdx` has no two entries with one name and two indices has no duplicate. -/
+theorem nodup_of_zipIdx {names : List String}
+    (h : ∀ x ∈ names.zipIdx, ∀ y ∈ names.zipIdx, y.1 = x.1 → y.2 = x.2) : names.Nodup := by
+  unfold List.Nodup
+  rw [List.pairwise_iff_getElem]
+  intro i j hi hj hij heq
+  have hx : (names[i], i) ∈ names.zipIdx := by simp [List.mem_zipIdx_iff_getElem?, hi]
+  have hy : (names[j], j) ∈ names.zipIdx := by simp [List.mem_zipIdx_iff_getElem?, hj]
+  have := h _ hx _ hy (by simpa [hi, hj] using heq.symm)
+  simp at this
+  omega
 
 theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Plan.Inv p pl := by
   unfold checkPlan at h
@@ -700,6 +716,30 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
         exact ⟨by simpa using hn, fun sg' body' => by simp [hm]⟩
     · intro pre d post s1 s2 hpre _ hf
       cases d <;> simp [pure, Except.pure] at hf
+  -- the names
+  have hdup : (st.1.toList.map Node.name).Nodup := by
+    refine nodup_of_zipIdx ?_
+    have := Except.forIn_prefix _ (fun (pre : List (String × Nat)) (_ : PUnit) =>
+      ∀ x ∈ pre, ∀ y ∈ (st.1.toList.map Node.name).zipIdx, y.1 = x.1 → y.2 = x.2)
+      (st.1.toList.map Node.name).zipIdx ?_ ?_ _ [] _ _ (by simp) (by simp) h2
+    · exact this
+    · intro pre x post s1 s2 hpre hI hf
+      try dsimp only at hf
+      split at hf
+      · simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hf
+      · rename_i hany
+        simp only [pure, Except.pure] at hf
+        intro x' hx' y hy hyx
+        rcases List.mem_append.mp hx' with hx' | hx'
+        · exact hI x' hx' y hy hyx
+        · have : x' = x := by simpa using hx'
+          subst this
+          refine Classical.byContradiction fun hne => ?_
+          exact hany (List.any_eq_true.mpr ⟨y, hy, by simp [hyx, hne]⟩)
+    · intro pre x post s1 s2 hpre _ hf
+      try dsimp only at hf
+      split at hf <;>
+        simp [pure, Except.pure, throw, throwThe, MonadExcept.throw, bind, Except.bind] at hf
   dsimp only at h
   rw [bind_ok_iff] at h
   obtain ⟨edges, h3, h⟩ := h
@@ -782,7 +822,7 @@ theorem checkPlan_inv {p : Program} {pl : Plan} (h : checkPlan p = .ok pl) : Pla
     exact ⟨g4 x, g6 x⟩
   obtain ⟨hperm, hne⟩ := orderGroups_perm edges st.1.size (st.1.size + 1) gs.1 [] order hperm0 g3 g5
     (by simp) h8
-  refine ⟨hedges.1, hnodes.1, hnodes.2, ?_, hne, hperm⟩
+  refine ⟨hedges.1, hnodes.1, hnodes.2, ?_, hne, hperm, hdup, by simp only; omega⟩
   intro g hg i hi
   have : i ∈ order.flatten := List.mem_flatten.mpr ⟨g, hg, hi⟩
   simpa using hperm.mem_iff.mp this

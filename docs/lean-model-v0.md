@@ -560,10 +560,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        arrows take. A §6 snapshot joins `formal/spec-snapshot/`. Sprout source cannot name
        anything `@…`, but `Expr` can, and a binder `@g` would capture a renamed `g`:
        `Program.NoAt` rules that out, a premise of T1.
-     - **2d-3: program premises.** `Program.Typed` allows duplicate names, any number of
-       `main`s and any group order. A lemma beside T2 gives what the checker checks: unique
-       top-level names, one `main`, and a concrete group order. The checker accepts a user
-       `print_str`, which shadows the prelude's; the semantics follows (`RtEnv.isPrint`).
+     - ~~**2d-3: program premises.**~~ Landed. `Program.Typed` allows duplicate names, any
+       number of `main`s and any group order. `checkProgram_plan_sound` (`ProgramSound.lean`)
+       gives what the checker checks: `Plan.Inv` gains unique top-level names (`names_nodup`)
+       and at most one `main` (`mains_le`), and `GroupsAlong` (`Judgment.lean`) types the
+       groups in the checker's order, `Plan.declGroups`. Inside a `fn` group that order is
+       reversed, as `runPlan` types it; a `let` group has one member, and the run reads `fn`s
+       by name. `checkProgram_sound` follows from it. The checker accepts a user `print_str`,
+       which shadows the prelude's; the semantics follows (`RtEnv.isPrint`).
      - **2d-4: runtime typing.** `HasType` into the runtime judgment; `Flows` transitivity (by
        the middle type's size: a parameter and a contravariant argument reverse direction);
        every type in a derivation `Solved`; value and skolem substitution, under

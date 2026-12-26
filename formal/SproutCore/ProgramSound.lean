@@ -6,7 +6,14 @@ import SproutCore.PlanInv
 
 ```
 theorem checkProgram_sound : p.Surf → checkProgram {} p fuel = .ok () → p.Typed
+theorem checkProgram_plan_sound : p.Surf → checkProgram {} p fuel = .ok () →
+  ∃ tab pl, … ∧ Plan.Inv p pl ∧ p.FieldsOk ∧
+    ∃ Γ, GroupsAlong p.table Ctx.prelude pl.declGroups Γ ∧ …
 ```
+`checkProgram_plan_sound` is T2 at the checker's order: the groups come in `pl.order`, each `fn`
+group as `runPlan` types it, and the plan has distinct names and at most one `main`. That is what
+the program-level `T1` needs and `Program.Typed` forgets; `checkProgram_sound` follows from it.
+
 `p.Surf`: every written type of a `fn` signature or a top-level `let` annotation, and every lambda
 annotation, is a surface type (`Ty.surf`: no `.mv`, `.skolem`, `.gen`), and every term is a surface
 term (`Expr.Surf`). The parser builds nothing else. A type declaration's fields are not
@@ -15,9 +22,9 @@ own (`checkTypes_table`, `checkTypes_wf`, `checkTypes_fieldsOk`).
 
 `runPlan_sound` walks the plan's groups in order. After each group the environment holds only
 closed schemes, so `Env.app θ` of it does not depend on `θ` (`Env.app_closed`); the loop keeps one
-context `Γ` and a `Groups` derivation, and each group picks its own grounding (`pick_grounding`) to
-turn `inferLet_sound` / `inferFnGroupFix_sound` into a `GroupTy`. Then each `main` is checked against
-§10.10's signature. `preludeEnv` holds `print_str` as an `fnPoly` of arity 1, so `Env.app θ` of it
+context `Γ` and a `GroupsAlong` derivation (`Plan.along_groups` weakens it to `Groups`), and each
+group picks its own grounding (`pick_grounding`) to turn `inferLet_sound` /
+`inferFnGroupFix_sound` into a `GroupTy`. Then each `main` is checked against §10.10's signature. `preludeEnv` holds `print_str` as an `fnPoly` of arity 1, so `Env.app θ` of it
 is `Ctx.prelude`.
 -/
 
@@ -47,18 +54,13 @@ theorem Env.app_prelude (θ : Nat → Ty) : Env.app θ preludeEnv = Ctx.prelude 
   simp only [Env.app, preludeEnv, Ctx.prelude, List.map_cons, List.map_nil, Bind.app]
   rfl
 
-/-! ### Building `Groups` -/
+/-! ### Building `GroupsAlong` -/
 
-theorem Groups.snoc_perm {T : Table} {Γ0 Γ1 Γ2 : Ctx} {ds g' gd : List Decl}
-    (h : Groups T Γ0 ds Γ1) (hg : GroupTy T Γ1 g' Γ2) (hp : gd.Perm g') :
-    Groups T Γ0 (ds ++ gd) Γ2 := by
+theorem GroupsAlong.snoc {T : Table} {Γ0 Γ1 Γ2 : Ctx} {gs : List (List Decl)} {g : List Decl}
+    (h : GroupsAlong T Γ0 gs Γ1) (hg : GroupTy T Γ1 g Γ2) : GroupsAlong T Γ0 (gs ++ [g]) Γ2 := by
   induction h with
-  | nil Γ =>
-    exact Groups.step Γ Γ2 Γ2 gd g' [] (by simpa using hp) hg (Groups.nil _)
-  | step Γ Γ₁ Γ₂' ds' g rest hperm hg' hrest ih =>
-    refine Groups.step Γ Γ₁ Γ2 (ds' ++ gd) g (rest ++ gd) ?_ hg' (ih hg)
-    rw [← List.append_assoc]
-    exact hperm.append_right gd
+  | nil Γ => exact GroupsAlong.cons Γ Γ2 Γ2 g [] hg (GroupsAlong.nil _)
+  | cons Γ Γ₁ Γ₂' g' gs' hg' _ ih => exact GroupsAlong.cons Γ Γ₁ Γ2 g' (gs' ++ [g]) hg' (ih hg)
 
 /-- Pick the grounding: some `θ` solves the state and sends each unsolved variable of the zonked
 types to its own skolem above `B`. -/
@@ -114,6 +116,18 @@ theorem flatMap_map_decl (h : Nat → Decl) :
   | [] => rfl
   | g :: L => by simp [List.flatMap_cons, List.flatten_cons, List.map_append, flatMap_map_decl h L]
 
+/-- Each group's declarations in the order `runPlan` types them: it reverses a group's `fn`s (a
+`let` group has one member). -/
+def Plan.declGroups (pl : Plan) : List (List Decl) :=
+  pl.order.map fun g => (g.map pl.declAt).reverse
+
+theorem flatten_map_reverse_perm :
+    ∀ L : List (List Decl), (L.map List.reverse).flatten.Perm L.flatten
+  | [] => List.Perm.refl _
+  | g :: L => by
+    simp only [List.map_cons, List.flatten_cons]
+    exact (List.reverse_perm g).append (flatten_map_reverse_perm L)
+
 theorem declAt_range {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) :
     (List.range pl.nodes.size).map pl.declAt = p.nodes := by
   rw [← hinv.nodes_eq]
@@ -124,10 +138,21 @@ theorem declAt_range {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) :
     have hi : i < pl.nodes.size := by simpa using h2
     simp [hi]
 
+/-- Following the checker's groups in order types the program's declarations. -/
+theorem Plan.along_groups {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) {T : Table}
+    {Γ Γ' : Ctx} (h : GroupsAlong T Γ pl.declGroups Γ') : Groups T Γ p.nodes Γ' := by
+  refine h.groups.perm ?_
+  have e : pl.declGroups = (pl.order.map fun g => g.map pl.declAt).map List.reverse := by
+    simp [Plan.declGroups, Function.comp_def]
+  rw [e, ← declAt_range hinv]
+  refine (flatten_map_reverse_perm _).trans ?_
+  rw [← List.flatMap_def, flatMap_map_decl]
+  exact hinv.order_perm.map _
+
 theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : rules.tab.WF)
     {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.Surf) :
-    Wp (runPlan rules pl) (fun _ _ => ∃ Γ, Groups rules.tab Ctx.prelude p.nodes Γ ∧
-      ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk rules.tab Γ sg body) {} := by
+    Wp (runPlan rules pl) (fun _ _ => ∃ Γ, GroupsAlong rules.tab Ctx.prelude pl.declGroups Γ ∧
+      ∀ pos sg body, (pos, sg, body) ∈ pl.mains → MainOk rules.tab Γ sg body) {} := by
   have hord : ∀ g ∈ pl.order, ∀ i ∈ g, Decl.Surf (pl.declAt i) := fun g hg i hi =>
     hp _ (Plan.declAt_mem hinv (hinv.order_lt g hg i hi))
   unfold runPlan
@@ -135,9 +160,9 @@ theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : r
   refine Wp.bind (Wp.forIn_prefix
     (fun (pre : List (List Nat)) (env : Env) s1 => Ext {} s1 ∧ s1.WF ∧ Env.Closed env ∧
       ∃ Γ, (∀ θ, Env.app θ env = Γ) ∧
-        Groups rules.tab Ctx.prelude (pre.flatMap fun g => g.map pl.declAt) Γ)
+        GroupsAlong rules.tab Ctx.prelude (pre.map fun g => (g.map pl.declAt).reverse) Γ)
     pl.order preludeEnv ⟨Ext.refl _, CState.WF.init, Env.Closed.prelude, Ctx.prelude,
-      Env.app_prelude, Groups.nil _⟩ ?_ ?_)
+      Env.app_prelude, GroupsAlong.nil _⟩ ?_ ?_)
   · intro pre g post env s1 hpre ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
     have hgm : g ∈ pl.order := by rw [← hpre]; simp
     have hnf1 : s1.NF := e1.nf CState.NF.init
@@ -166,8 +191,8 @@ theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : r
           (fun B hB θ hθ hm => hz B (hB zt (by simp)) θ hθ (hm zt (by simp)))
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
-        have := Groups.snoc_perm hgr hθg (gd := [Decl.letD nm a i]) (List.Perm.refl _)
-        simpa [List.flatMap_append, Plan.declAt, hnode, Node.toDecl] using this
+        have := GroupsAlong.snoc hgr hθg
+        simpa [Plan.declAt, hnode, Node.toDecl] using this
     · rename_i hnotlet
       split
       · exact Wp.bind (Wp.reject' _ _)
@@ -205,26 +230,22 @@ theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : r
           (P := fun θ => GroupTy rules.tab (Env.app θ env) _ (Env.app θ env')) hz
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
-        have hperm : (g.map pl.declAt).Perm (List.map FnInfo.toDecl (List.filterMap
+        have heq : (g.map pl.declAt).reverse = List.map FnInfo.toDecl (List.filterMap
             (fun nd => match nd with | Node.fnN f => some f | _ => none)
-            (List.map (fun i => pl.nodes[i]?.getD default) g)).reverse) := by
+            (List.map (fun i => pl.nodes[i]?.getD default) g)).reverse := by
           rw [List.map_reverse]
-          refine List.Perm.trans ?_ (List.reverse_perm _).symm
+          congr 1
           obtain ⟨fs, hfs⟩ := exists_fnN _ hlen
           have hd : g.map pl.declAt =
               (List.map (fun i => pl.nodes[i]?.getD default) g).map Node.toDecl := by
             rw [List.map_map]; rfl
           rw [hd, hfs]
           simp only [List.filterMap_map, Function.comp_def, List.filterMap_some, List.map_map]
-          exact List.Perm.refl _
-        have := Groups.snoc_perm hgr hθg hperm
-        simpa [List.flatMap_append] using this
+          rfl
+        rw [List.map_append, List.map_singleton, heq]
+        exact GroupsAlong.snoc hgr hθg
   · intro env s1 ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
     have hnf1 : s1.NF := e1.nf CState.NF.init
-    have hgr' : Groups rules.tab Ctx.prelude p.nodes Γ := by
-      refine hgr.perm ?_
-      rw [flatMap_map_decl, ← declAt_range hinv]
-      exact hinv.order_perm.map _
     have hmsurf : ∀ m ∈ pl.mains, m.2.2.Surf := by
       intro m hm
       obtain ⟨pos, sg, body⟩ := m
@@ -279,16 +300,19 @@ theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : r
           · exact Wp.bind (Wp.reject' _ _)
         · exact Wp.bind (Wp.reject' _ _)
     · intro u s2 ⟨e2, h2, hdone⟩
-      refine Wp.pure' ⟨Γ, hgr', ?_⟩
-      intro sg body hm
-      obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
-      exact hdone _ hpos
+      exact Wp.pure' ⟨Γ, hgr, fun pos sg body hm => hdone _ hm⟩
 
-/-- **T2 for whole programs.** If the checker accepts a program whose signatures and annotations
-are surface types and whose terms are surface terms (what the parser builds: no metavariable,
-skolem or `gen`), the declarative judgment types it. Type declarations are unconstrained. -/
-theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
-    (h : checkProgram {} p fuel = .ok ()) : p.Typed := by
+/-- **T2 at the checker's order.** If the checker accepts a program whose signatures and annotations
+are surface types and whose terms are surface terms, then its plan has the shape `Plan.Inv` states
+(distinct names, at most one `main`), its field types are read, and the declarative judgment types
+the declarations group by group in exactly the order `pl.order` gives, and each `main` against the
+context that results. `Program.Typed` forgets what `T1` needs: the order, which the run-time
+semantics follows, the unique names and the single `main`. -/
+theorem checkProgram_plan_sound {p : Program} {fuel : Nat} (hp : p.Surf)
+    (h : checkProgram {} p fuel = .ok ()) :
+    ∃ tab pl, checkTypes p = .ok tab ∧ tab = p.table ∧ checkPlan p = .ok pl ∧ Plan.Inv p pl ∧
+      p.FieldsOk ∧ ∃ Γ, GroupsAlong p.table Ctx.prelude pl.declGroups Γ ∧
+        ∀ pos sg body, (pos, sg, body) ∈ pl.mains → MainOk p.table Γ sg body := by
   unfold checkProgram at h
   rw [bind_ok_iff] at h
   obtain ⟨tab, htc, h⟩ := h
@@ -306,10 +330,20 @@ theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
   | error e => simp [hrun] at h
   | ok a =>
     obtain ⟨u, s'⟩ := a
-    unfold Program.Typed
     have hrp := runPlan_sound (rules := { ({} : Rules) with tab := tab }) rfl hwf hinv hp
       fuel u s' hrun
+    refine ⟨tab, pl, htc, htp, hpl, hinv, checkTypes_fieldsOk htc, ?_⟩
     rw [← htp]
-    exact ⟨checkTypes_fieldsOk htc, hrp⟩
+    exact hrp
+
+/-- **T2 for whole programs.** If the checker accepts a program whose signatures and annotations
+are surface types and whose terms are surface terms (what the parser builds: no metavariable,
+skolem or `gen`), the declarative judgment types it. Type declarations are unconstrained. -/
+theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
+    (h : checkProgram {} p fuel = .ok ()) : p.Typed := by
+  obtain ⟨tab, pl, -, -, -, hinv, hfo, Γ, hgr, hmain⟩ := checkProgram_plan_sound hp h
+  refine ⟨hfo, Γ, Plan.along_groups hinv hgr, fun sg body hm => ?_⟩
+  obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
+  exact hmain pos sg body hpos
 
 end SproutCore
