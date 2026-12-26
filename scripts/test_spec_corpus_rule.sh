@@ -48,8 +48,20 @@ check unresolved-thunk "" "f" f __sprout_ir_unresolved_thunk_2
 check spec-clone "" "f" 'f' 'f$spec_Int'
 check worker-from-spec "" "X g" X 'g$spec_1:X_worker' X_worker
 check chain "" "A B g" A B 'g$spec_1:A_worker' A_worker:B_worker B_worker
+check argw-plain-caller-calls-copy-worker "" "X f g" X g 'g$spec_Maybe' 'g$spec_Maybe_worker' 'f:g$spec_Maybe_worker,X_argw' X_argw
+check argw-from-spec "" "X g" X g 'g$spec_1:X_argw' X_argw
+check argw-from-accepted-worker "" "X Y g" X Y 'g$spec_1:Y_worker' Y_worker:X_argw X_argw
+check argw-from-accepted-argw "" "X Y g" X Y 'g$spec_1:Y_argw' Y_argw:X_argw X_argw
+check argw-worker-of-off-argw "" "X X_argw g" X X_argw g 'g$spec_1:X_argw_worker' X_argw_worker
+check argw-ir-name "" "f" f __sprout_ir_op_argw
+check argw-on-spec-clone "" "f" f 'f$spec_1_argw'
 
 # rejected
+check argw-plain-caller-only X_argw "X f" X f:X_argw X_argw
+check argw-x-not-off "X X_argw" "f g" X 'f:g$spec_Maybe_worker,X_argw' 'g$spec_Maybe' 'g$spec_Maybe_worker' X_argw
+check argw-no-caller X_argw "X" X X_argw
+check argw-worker-of-non-off-argw "X_argw X_argw_worker" "X g" X g 'g$spec_1:X_argw_worker' X_argw X_argw_worker
+check argw-on-spec-clone-base-not-off 'q$spec_1_argw' "f" f 'q$spec_1_argw'
 check spec-base-not-off 'h$spec_Int' "f" f 'h$spec_Int'
 check worker-no-caller X_worker "X" X X_worker
 check worker-caller-not-accepted "X_worker Y_worker" "X Y g" X Y 'g$spec_1' Y_worker X_worker:Y_worker

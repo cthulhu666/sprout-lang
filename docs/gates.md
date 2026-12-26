@@ -732,7 +732,10 @@ on and off. Check A: the off output equals the golden at `--off-golden-ref <ref>
 that turns the pass on can show it left the off path alone. Check B: every added define is a
 `$spec_` clone of an off define, a lifted `__sprout_ir_*` function (one counter numbers them
 all), or a CPR worker `X_worker` (a clone's worker tail-calls `X`, and CPR follows tail calls) where `X` is defined off and on and
-`X_worker` is called from a `$spec_` define or from another accepted worker; and no removed
+`X_worker` is called from a `$spec_` define or from another accepted worker; or an argument
+worker `X_argw` (argument CPR routes a plain fn's call of `X` there when the argument comes from a
+clone's worker) where `X` is defined off and on and a caller of `X_argw` is a copy, an accepted
+worker or argw, or also calls a copy's `_worker`; and no removed
 define is still referenced. `just test-spec-corpus-rule` runs that rule on hand-written IR.
 Check C: each program in `tests/spec_corpus_run.txt` prints the same and exits the same on and off.
 That list leaves out timing benchmarks, servers and network clients, whose output differs run to
