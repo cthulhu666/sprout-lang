@@ -1,0 +1,1 @@
+this partial application has 2 holes, but 'list_map' calls it with one argument

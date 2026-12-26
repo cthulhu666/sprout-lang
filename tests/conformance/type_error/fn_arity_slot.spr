@@ -1,0 +1,10 @@
+module main
+
+# `add` takes two arguments; list_map applies it to one Int. The call type-checks
+# (the result is a list of functions) and aborted at run time.
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(add, [1, 2, 3]))))
+#~^ ERROR

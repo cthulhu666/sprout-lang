@@ -441,16 +441,9 @@ fn lambda_consumed_borrow_msg(name: String) -> String =
   lambda_borrow_subject(name) ++ " cannot be consumed; the caller that passes the value releases it itself, so only read it here"
 
 fn lambda_borrow_subject(name: String) -> String =
-  if is_placeholder_param(name)
+  if ast.is_placeholder_param(name)
   then "the `_` placeholder in this partial application is borrowed and"
   else "'" ++ name ++ "' is a borrowing parameter of this lambda and"
-
-# A `_`-hole lambda's parameter is named by the desugaring, not the author, who
-# wrote `_`. Never print it — the same rule, and the same reason, as
-# comprehension_binder_subject. Both lambda messages ask, so the test is one
-# place: a second copy is how one of them drifts.
-fn is_placeholder_param(name: String) -> Bool =
-  string.starts_with(ast.placeholder_param_prefix, name)
 
 fn method_once_mismatch_msg(name: String) -> String =
   "instance method parameter '" ++ name ++ "' must match the class declaration on `once`: a call dispatches through the CLASS signature, so callers move linear values into the closure they pass on the strength of the class's promise, and an instance free to invoke it repeatedly would consume those values more than once"
@@ -555,7 +548,7 @@ fn linear_lambda_param_msg(name: String) -> String =
   "consuming " ++ lambda_param_subject(name) ++ " is not yet supported (higher-order linearity is deferred: the closure may run 0..n times, so the value cannot be proved consumed exactly once); " ++ lambda_param_advice(name)
 
 fn lambda_param_subject(name: String) -> String =
-  if is_placeholder_param(name)
+  if ast.is_placeholder_param(name)
   then "the `_` placeholder in this partial application"
   else "linear lambda parameter '" ++ name ++ "'"
 
@@ -563,7 +556,7 @@ fn lambda_param_subject(name: String) -> String =
 # the door the message opens is shut for that spelling. Name the rewrite that
 # reaches it: the explicit lambda the hole desugars to.
 fn lambda_param_advice(name: String) -> String =
-  if is_placeholder_param(name)
+  if ast.is_placeholder_param(name)
   then "a `_` hole takes no mode, so write it as an explicit lambda with a `borrowing` parameter if it only reads the value"
   else "take it `borrowing` if this lambda only reads the value"
 
@@ -2116,7 +2109,7 @@ type LambdaOrigin (..) =
 
 fn lambda_origin(params: List ast.Param) -> LambdaOrigin =
   if is_comprehension_fold(params) then LamComprehension
-  else if any(\prm -> is_placeholder_param(ast.param_name(prm)), params) then LamPlaceholder
+  else if any(\prm -> ast.is_placeholder_param(ast.param_name(prm)), params) then LamPlaceholder
   else LamWritten
 
 # Every fold the comprehension elaboration builds takes the accumulator as its

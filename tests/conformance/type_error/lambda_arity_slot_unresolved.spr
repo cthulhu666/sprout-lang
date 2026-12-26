@@ -1,0 +1,9 @@
+module main
+
+# The slot's parameter is still a variable when the inner lambda is checked, so
+# no tuple is known; the one-arrow slot is enough to reject it.
+
+fn main() -> Unit !{IO} =
+  let go = \ps -> list_map(\ (a, b) -> a + b, ps)
+  in print(to_string(list_length(go([(1, 2)]))))
+#~^^ ERROR

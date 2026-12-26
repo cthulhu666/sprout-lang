@@ -1,7 +1,7 @@
 module main
 
-# A bare constrained function is eta-expanded into a lambda the user did not write.
-# The lambda-pair diagnostic stays silent on it; the result type is what fails.
+# A bare constrained function is eta-expanded into a lambda the user did not write, so the
+# lambda-pair diagnostic stays silent on it; the named-function check names it instead.
 
 fn bigger(a: a, b: a) -> a where Ord a = max(a, b)
 

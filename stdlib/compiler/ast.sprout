@@ -1249,6 +1249,11 @@ export let comp_binder_prefix = "__cmp_"
 # renames in a local (source.compiler_name_prefix). `$` is no identifier character.
 export let placeholder_param_prefix = "$ph_"
 
+# True for a parameter the `_`-hole desugaring invented. Its name is not the author's, so no
+# diagnostic prints it; every lambda message that must tell the cases apart asks here.
+export fn is_placeholder_param(name: String) -> Bool =
+  string.starts_with(placeholder_param_prefix, name)
+
 # Source-level names of the TemplatePart constructors, used by checker.sprout
 # when lowering a StringTemplateExpr into the StringTemplate ADT.
 export let template_ctor_lit = "TemplateLit"

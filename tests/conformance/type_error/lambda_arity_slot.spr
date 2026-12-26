@@ -1,0 +1,8 @@
+module main
+
+# `\ (a, b) -> a + b` takes two parameters; list_map applies it to one Int. The
+# call type-checks (the result is a list of functions) and aborted at run time.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ (a, b) -> a + b, [1, 2, 3]))))
+#~^ ERROR

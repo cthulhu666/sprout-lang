@@ -1,1 +1,1 @@
-Return type mismatch in main.sums: Type mismatch: (Int, Int) -> (Int, Int) vs String
+'main.bigger' takes 2 arguments, but 'list_map' calls it with one

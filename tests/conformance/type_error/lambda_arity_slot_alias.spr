@@ -1,0 +1,11 @@
+module main
+
+# An alias is expanded before the arrows are counted: `Fn1` is one arrow.
+
+type alias Fn1 = Int -> Int
+
+fn run1(f: Fn1) -> Int = f(1)
+
+fn main() -> Unit !{IO} =
+  print(to_string(run1(\ (a, b) -> a + b)))
+#~^ ERROR

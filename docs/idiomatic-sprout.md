@@ -1158,6 +1158,12 @@ let pairs = [("a", 1), ("b", 2)]
 let counts = list_map(\p -> let (_, n) = p in n, pairs)  # ok — bind p, then destructure
 ```
 
+When the slot's parameter is not yet known (`\ps -> list_map(\ (a, b) -> a + b, ps)`), the
+message says `calls it with one argument` and offers the unpacking first, then `\a -> \b -> …` if
+the lambda should return a function, then binding it with `let` if the callee only stores it. A
+named function of two or more parameters in such a slot, `list_map(add, xs)`, is rejected the same
+way: `'add' takes 2 arguments, but 'list_map' calls it with one`.
+
 The check needs the callee's declared type, so it does not cover a local function value.
 There the lambda still type-checks, with a function as its result. The error appears at the
 first use that fixes that result's type (an annotation, a return type, arithmetic), or the
