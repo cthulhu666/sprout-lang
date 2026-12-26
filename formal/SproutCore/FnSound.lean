@@ -3,9 +3,9 @@ import SproutCore.LetSound
 /-!
 # `inferFnGroup` (docs/lean-model-v0.md §9, 1b step 3b, part 4)
 
-`inferFnGroup_sound`: a successful `inferFnGroup {}` from a well-formed, named-free state and a
-closed environment types the group by `GroupTy.fnG`, for every grounding fresh above a `B` the
-caller picks after the run. One `FnWit` per member, in the reverse of the member order (the checker
+`inferFnGroup_sound`: a successful `inferFnGroup` under rules with a well-formed table, from a
+well-formed, named-free state and a closed environment, types the group by `GroupTy.fnG`, for
+every grounding fresh above a `B` the caller picks after the run. One `FnWit` per member, in the reverse of the member order (the checker
 conses `groupEnv` and `out`): `σ` is the member's skolem map, `τ` the grounded member type, `s` the
 scheme (the complete signature's, or what `generalize` built).
 
@@ -558,23 +558,24 @@ theorem Env.app_foldl (θ : Nat → Ty) : ∀ (params : List (String × Ty)) (en
     rw [Env.app_foldl θ ps]
     simp [bindParams, Env.app_cons, Bind.app]
 
-theorem checkBody_sound {Q : PUnit → CState → Prop} {s : CState} {env : Env}
+theorem checkBody_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : rules.tab.WF)
+    {Q : PUnit → CState → Prop} {s : CState} {env : Env}
     {params : List (String × Ty)} {ret : Ty} {eff : Eff} {body : Expr} (hs : s.WF) (hnf : s.NF)
     (he : Env.WF s.sz env) (hen : Env.NF env) (hp : ∀ p ∈ params, Ty.WF s.sz 0 p.2)
-    (hpn : ∀ p ∈ params, p.2.NF) (hr : Ty.WF s.sz 0 ret) (hrn : ret.NF) (hsrc : body.Src)
+    (hpn : ∀ p ∈ params, p.2.NF) (hret : Ty.WF s.sz 0 ret) (hrn : ret.NF)
     (hsurf : body.Surf)
     (h : ∀ s', Ext s s' → s'.WF →
-      (∀ θ, Solves θ s' → ∃ tb eb, HasType ({} : Table) (bindParams (Env.app θ env)
+      (∀ θ, Solves θ s' → ∃ tb eb, HasType rules.tab (bindParams (Env.app θ env)
           (params.map fun p => (p.1, Ty.app θ p.2))) body tb eb ∧
-          Flows ({} : Table).variance tb (Ty.app θ ret) ∧
+          Flows rules.tab.variance tb (Ty.app θ ret) ∧
         eb.le eff = true) → Q ⟨⟩ s') :
-    Wp (checkBody {} env params ret eff body) Q s := by
+    Wp (checkBody rules env params ret eff body) Q s := by
   unfold checkBody bindPat
   dsimp only
-  refine Wp.bind (infer_sound {} rfl body _ _ s hs hnf (foldl_wf params env he hp)
-    (foldl_nf params env hen hpn) hsrc hsurf ?_)
+  refine Wp.bind (infer_sound rules hr htab body _ _ s hs hnf (foldl_wf params env he hp)
+    (foldl_nf params env hen hpn) hsurf ?_)
   intro tb eb s1 e1 w1 wtb ntb hty
-  refine Wp.bind (flow_sound w1 (e1.nf hnf) wtb ntb (hr.mono e1.sz (Nat.le_refl _)) hrn ?_)
+  refine Wp.bind (flow_sound w1 (e1.nf hnf) wtb ntb (hret.mono e1.sz (Nat.le_refl _)) hrn ?_)
   intro s2 e2 w2 hfl
   split
   · rename_i hle
@@ -675,40 +676,40 @@ def BuiltT.entry (b : BuiltT) : String × Bind :=
     | none => Bind.fnMono b.f.params.length b.t)
 
 /-- What the first loop of `inferFnGroup` knows of a member. -/
-structure MemInv (s : CState) (b : BuiltT) (sks : List (String × Ty)) : Prop where
+structure MemInv (tab : Table) (s : CState) (b : BuiltT) (sks : List (String × Ty)) : Prop where
   keys : sks.map Prod.fst = b.f.writtenVars
   sk : ∀ q ∈ sks, ∃ k, q.2 = .skolem k
   ps_wf : ∀ x ∈ b.ps, Ty.WF s.sz 0 x ∧ x.NF
   r_wf : Ty.WF s.sz 0 b.r ∧ b.r.NF
   len : b.ps.length = b.f.params.length
   t_eq : b.t = mkArr b.ps b.r b.e
-  par : ∀ θ, Solves θ s → ParamsTy ({} : Table) (skMap sks) b.f.params (b.ps.map (Ty.app θ))
+  par : ∀ θ, Solves θ s → ParamsTy tab (skMap sks) b.f.params (b.ps.map (Ty.app θ))
   nodup : (paramNames b.f.params).Nodup
-  ret : RetB ({} : Table) (skMap sks) b.f.sig b.r b.e
+  ret : RetB tab (skMap sks) b.f.sig b.r b.e
   rok : b.f.sig.isSome = true → b.r.ok 0 = true
   comp : b.f.complete = true →
-    ParamsTy ({} : Table) (skMap sks) b.f.params b.ps ∧ ∀ x ∈ b.ps, x.ok 0 = true
+    ParamsTy tab (skMap sks) b.f.params b.ps ∧ ∀ x ∈ b.ps, x.ok 0 = true
   sch_some : b.sch.isSome = b.f.complete
   sch : ∀ n sc, b.sch = some (n, sc) → n = sks.length ∧ sc.ok n = true ∧ sc.noSk = true ∧
     Ty.inst (sks.map Prod.snd) sc = b.t
 
-theorem MemInv.mono {s s' : CState} {b : BuiltT} {sks : List (String × Ty)} (h : MemInv s b sks)
-    (e : Ext s s') : MemInv s' b sks :=
+theorem MemInv.mono {tab : Table} {s s' : CState} {b : BuiltT} {sks : List (String × Ty)}
+    (h : MemInv tab s b sks) (e : Ext s s') : MemInv tab s' b sks :=
   { h with
     ps_wf := fun x hx => ⟨(h.ps_wf x hx).1.mono e.sz (Nat.le_refl _), (h.ps_wf x hx).2⟩
     r_wf := ⟨h.r_wf.1.mono e.sz (Nat.le_refl _), h.r_wf.2⟩
     par := fun θ hθ => h.par θ (hθ.back e) }
 
 /-- The state of the first loop after `pre`. -/
-def GInv1 (s : CState) (pre : List FnInfo) (st : Env × List BuiltT) (s1 : CState) : Prop :=
+def GInv1 (tab : Table) (s : CState) (pre : List FnInfo) (st : Env × List BuiltT) (s1 : CState) : Prop :=
   Ext s s1 ∧ s1.WF ∧ st.2.map BuiltT.f = pre ∧
-    (∃ sksL : List (List (String × Ty)), All2 (MemInv s1) st.2 sksL ∧
+    (∃ sksL : List (List (String × Ty)), All2 (MemInv tab s1) st.2 sksL ∧
       (sksL.flatMap (fun l => l.map Prod.snd)).Nodup ∧
       ∀ l ∈ sksL, ∀ q ∈ l, ∃ k, q.2 = .skolem k ∧ k < s1.nextSk) ∧
     s.nextSk ≤ s1.nextSk ∧
     st.1 = (st.2.map BuiltT.entry).reverse ∧ Env.WF s1.sz st.1 ∧ Env.NF st.1
 
-theorem GInv1.init {s : CState} (hs : s.WF) : GInv1 s [] ([], []) s :=
+theorem GInv1.init {tab : Table} {s : CState} (hs : s.WF) : GInv1 tab s [] ([], []) s :=
   ⟨Ext.refl _, hs, rfl, ⟨[], All2.nil, by simp, by simp⟩, Nat.le_refl _, rfl, by simp [Env.WF],
     by simp [Env.NF]⟩
 
@@ -745,10 +746,10 @@ theorem All2.exists_right {α β : Type} {R : α → β → Prop} :
     · exact All2.exists_right hs a ha
 
 /-- A member's body, typed in the group's context under a grounding. -/
-def BodyOK (θ : Nat → Ty) (env : Env) (b : BuiltT) : Prop :=
-  ∃ tb eb, HasType ({} : Table) (bindParams (Env.app θ env)
+def BodyOK (tab : Table) (θ : Nat → Ty) (env : Env) (b : BuiltT) : Prop :=
+  ∃ tb eb, HasType tab (bindParams (Env.app θ env)
       ((b.f.params.map fun x => x.1).zip (b.ps.map (Ty.app θ)))) b.f.body tb eb ∧
-    Flows ({} : Table).variance tb (Ty.app θ b.r) ∧ eb.le b.e = true
+    Flows tab.variance tb (Ty.app θ b.r) ∧ eb.le b.e = true
 
 /-- What the third loop records for a member: its scheme, and for a member without a complete
 signature the zonked type it generalised. -/
@@ -840,23 +841,23 @@ theorem FnInfo.vars_eq (f : FnInfo) : f.toFnD.vars = f.writtenVars := by
   simp only [FnD.vars, FnInfo.writtenVars, FnInfo.toFnD, Ty.vars_eq_namedIn]
   rfl
 
-theorem BuiltT.ok_t {s : CState} {b : BuiltT} {sks} (mem : MemInv s b sks)
+theorem BuiltT.ok_t {tab : Table} {s : CState} {b : BuiltT} {sks} (mem : MemInv tab s b sks)
     (hc : b.f.complete = true) : b.t.ok 0 = true := by
   have hsig : b.f.sig.isSome = true := by
     simp only [FnInfo.complete, Bool.and_eq_true] at hc; exact hc.1
   rw [mem.t_eq]
   exact Ty.ok_mkArr (Ty.okList_iff.mpr (mem.comp hc).2) (mem.rok hsig)
 
-theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Solves θ s)
+theorem member_wit {tab : Table} {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Solves θ s)
     {b : BuiltT} {sks : List (String × Ty)} {o : Nat × Ty × Option Ty}
-    (mem : MemInv s b sks) (hndk : (sks.map Prod.snd).Nodup) (rel : OutRel s b o)
-    (hbody : BodyOK θ E b)
+    (mem : MemInv tab s b sks) (hndk : (sks.map Prod.snd).Nodup) (rel : OutRel s b o)
+    (hbody : BodyOK tab θ E b)
     (hz : ∀ zt, o.2.2 = some zt → zt.SkLt B ∧ ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) :
     ∃ w : FnWit, w.f.toDecl = b.f.toDecl ∧
       w.entryIn = (b.f.name, Bind.app θ b.entry.2) ∧
       w.entryOut = (b.f.name, Bind.app θ (outEntry b o).2) ∧ Generalises w.τ w.s ∧
       (∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧ w.f.vars.map w.σ = sks.map Prod.snd ∧
-      MemberOk ({} : Table) (Env.app θ E) w := by
+      MemberOk tab (Env.app θ E) w := by
   have hoksc : o.2.1.ok o.1 = true := by
     rcases rel with ⟨hb, _⟩ | ⟨_, zt, _, hok, _⟩
     · exact (mem.sch o.1 o.2.1 hb).2.1
@@ -903,7 +904,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
         rw [hsg] at hr
         obtain ⟨j, hj⟩ := hr
         have : (FnInfo.toFnD b.f).sig = none := hsg
-        show RetTy ({} : Table) (skMap sks) (FnInfo.toFnD b.f).sig _ _
+        show RetTy tab (skMap sks) (FnInfo.toFnD b.f).sig _ _
         rw [this]
         refine RetTy.omitted _ _ ?_
         rw [hj]
@@ -914,7 +915,7 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
         obtain ⟨a', hret, hel⟩ := hr
         have hok := mem.rok (by simp [hsg])
         have : (FnInfo.toFnD b.f).sig = some (p1, p2) := hsg
-        show RetTy ({} : Table) (skMap sks) (FnInfo.toFnD b.f).sig _ _
+        show RetTy tab (skMap sks) (FnInfo.toFnD b.f).sig _ _
         rw [this, Ty.app_of_ok_gen θ _ hok]
         rcases Ty.retSig_cases hret with ⟨h1, he, hno⟩ | ⟨harr, hio, hatt, he⟩
         · subst h1
@@ -926,17 +927,17 @@ theorem member_wit {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Sol
     · show Ty.app θ b.t = _
       rw [mem.t_eq, Ty.app_mkArr]
 
-theorem fnWitnesses {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Solves θ s) :
+theorem fnWitnesses {tab : Table} {s : CState} {θ : Nat → Ty} {B : Nat} {E : Env} (hθ : Solves θ s) :
     ∀ (bs : List BuiltT) (sksL : List (List (String × Ty))) (outS : List (Nat × Ty × Option Ty)),
-    All2 (MemInv s) bs sksL → All2 (OutRel s) bs outS →
-    (sksL.flatMap fun l => l.map Prod.snd).Nodup → (∀ b ∈ bs, BodyOK θ E b) →
+    All2 (MemInv tab s) bs sksL → All2 (OutRel s) bs outS →
+    (sksL.flatMap fun l => l.map Prod.snd).Nodup → (∀ b ∈ bs, BodyOK tab θ E b) →
     (∀ o ∈ outS, ∀ zt, o.2.2 = some zt → zt.SkLt B ∧ ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
     ∃ ws : List FnWit, ws.map (fun w => w.f.toDecl) = bs.map (fun b => b.f.toDecl) ∧
       ws.map FnWit.entryIn = Env.app θ (bs.map BuiltT.entry) ∧
       ws.map FnWit.entryOut = Env.app θ ((bs.zip outS).map fun p => outEntry p.1 p.2) ∧
       (∀ w ∈ ws, Generalises w.τ w.s) ∧ (∀ w ∈ ws, ∀ v ∈ w.f.vars, ∃ n, w.σ v = .skolem n) ∧
       (ws.flatMap fun w => w.f.vars.map w.σ) = sksL.flatMap (fun l => l.map Prod.snd) ∧
-      (∀ w ∈ ws, MemberOk ({} : Table) (Env.app θ E) w) := by
+      (∀ w ∈ ws, MemberOk tab (Env.app θ E) w) := by
   intro bs
   induction bs with
   | nil =>
@@ -983,16 +984,16 @@ theorem Env.app_append (θ : Nat → Ty) (a b : Env) :
 theorem Env.app_reverse (θ : Nat → Ty) (a : Env) :
     Env.app θ a.reverse = (Env.app θ a).reverse := List.map_reverse
 
-theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
+theorem group_assemble {tab : Table} {s : CState} {base : Env} {bs : List BuiltT}
     {sksL : List (List (String × Ty))} {outS : List (Nat × Ty × Option Ty)} {genv : Env}
     (hne : bs ≠ [])
-    (hall : All2 (MemInv s) bs sksL)
+    (hall : All2 (MemInv tab s) bs sksL)
     (hnd : (sksL.flatMap (fun l => l.map Prod.snd)).Nodup)
     (hout : All2 (OutRel s) bs outS) (hgenv : genv = (bs.map BuiltT.entry).reverse)
-    (hbody : ∀ b ∈ bs, ∀ θ, Solves θ s → BodyOK θ (genv ++ base) b) :
+    (hbody : ∀ b ∈ bs, ∀ θ, Solves θ s → BodyOK tab θ (genv ++ base) b) :
     ∀ B, (∀ zt ∈ outS.filterMap (fun o => o.2.2), zt.SkLt B) → ∀ θ, Solves θ s →
       (∀ zt ∈ outS.filterMap (fun o => o.2.2), ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-      GroupTy ({} : Table) (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
+      GroupTy tab (Env.app θ base) ((bs.map BuiltT.f).reverse.map FnInfo.toDecl)
         (Env.app θ (((bs.zip outS).map fun p => outEntry p.1 p.2).reverse ++ base)) := by
   intro B hB θ hθ hm
   obtain ⟨ws, e1, e2, e3, g1, g2, g3, g4⟩ := fnWitnesses (B := B) (E := genv ++ base) hθ bs sksL outS
@@ -1011,7 +1012,7 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
     rw [Env.app_append, hgenv, Env.app_reverse, ← e2, ← List.map_reverse]
   have hmem :
       ∀ w ∈ ws.reverse,
-        MemberOk ({} : Table) (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
+        MemberOk tab (ws.reverse.map FnWit.entryIn ++ Env.app θ base) w := by
     intro w hw
     rw [hΔ]
     exact g4 w (List.mem_reverse.mp hw)
@@ -1031,19 +1032,20 @@ theorem group_assemble {s : CState} {base : Env} {bs : List BuiltT}
   rw [d2]
   exact key
 
-theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : Env}
+theorem inferFnGroup_sound {rules : Rules} (hr : rules.localLetMono = true)
+    (htab : rules.tab.WF) {Q : Env → CState → Prop} {s : CState} {base : Env}
     {fns : List FnInfo} (hs : s.WF) (hnf : s.NF) (hbase : Env.Closed base) (hne : fns ≠ [])
     (hfns : ∀ f ∈ fns, f.Surf)
     (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
       (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
         ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
           (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          GroupTy ({} : Table) (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+          GroupTy rules.tab (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
         Q env' s') :
-    Wp (inferFnGroup {} base fns) Q s := by
+    Wp (inferFnGroup rules base fns) Q s := by
   unfold inferFnGroup
   dsimp only
-  refine Wp.bind (Wp.forIn_prefix (GInv1 s) fns ([], []) (GInv1.init hs) ?_ ?_)
+  refine Wp.bind (Wp.forIn_prefix (GInv1 rules.tab s) fns ([], []) (GInv1.init hs) ?_ ?_)
   · intro pre f post st s1 hpre ⟨e1, h1, hpf, ⟨sksL, hall, hnd, hrng⟩, hnk, hst, hwf, hnfe⟩
     have hfs : f.Surf := hfns f (by rw [← hpre]; simp)
     refine Wp.bind (skolemLoop_sound h1 ?_)
@@ -1056,11 +1058,11 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
     have fin : ∀ sch : Option (Nat × Ty), sch.isSome = f.complete →
         (∀ n sc, sch = some (n, sc) → n = sks.length ∧ sc.ok n = true ∧ sc.noSk = true ∧
           Ty.inst (sks.map Prod.snd) sc = t) →
-        GInv1 s (pre ++ [f]) (BuiltT.entry (f, ps, r, e, t, sch) :: st.1,
+        GInv1 rules.tab s (pre ++ [f]) (BuiltT.entry (f, ps, r, e, t, sch) :: st.1,
           st.2 ++ [((f, ps, r, e, t, sch) : BuiltT)]) s3 := by
       intro sch hsome hsch
       have e23 : Ext s2 s3 := e3
-      have hmem : MemInv s3 (f, ps, r, e, t, sch) sks :=
+      have hmem : MemInv rules.tab s3 (f, ps, r, e, t, sch) sks :=
         { keys := hkeys, sk := hsks, ps_wf := hps, r_wf := hr, len := hlen, t_eq := ht,
           par := hP1, ret := hRB, nodup := hnodup
           rok := fun hsome => by
@@ -1136,7 +1138,7 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
   · intro st s1 ⟨e1, h1, hpf, ⟨sksL, hall, hnd, hrng⟩, hnk, hst, hwf, hnfe⟩
     refine Wp.bind (Wp.forIn_prefix
       (fun (pre2 : List BuiltT) (_ : PUnit) s2 => Ext s1 s2 ∧ s2.WF ∧
-        ∀ b ∈ pre2, ∀ θ, Solves θ s2 → BodyOK θ (st.1 ++ base) b) st.2 PUnit.unit
+        ∀ b ∈ pre2, ∀ θ, Solves θ s2 → BodyOK rules.tab θ (st.1 ++ base) b) st.2 PUnit.unit
       ⟨Ext.refl _, h1, by simp⟩ ?_ ?_)
     · intro pre2 b post u s2 hpre2 ⟨e2, h2, hdone⟩
       have hbm : b ∈ st.2 := by rw [← hpre2]; simp
@@ -1144,8 +1146,8 @@ theorem inferFnGroup_sound {Q : Env → CState → Prop} {s : CState} {base : En
       have hmem2 := hmem.mono e2
       have hfs : b.f.Surf := hfns b.f (by rw [← hpf]; exact List.mem_map_of_mem hbm)
       have hnf2 : s2.NF := e2.nf (e1.nf hnf)
-      refine Wp.bind (checkBody_sound h2 hnf2 ?_ ?_ ?_ ?_ hmem2.r_wf.1 hmem2.r_wf.2
-        (Expr.src_of_surf _ hfs.2.2) hfs.2.2 ?_)
+      refine Wp.bind (checkBody_sound hr htab h2 hnf2 ?_ ?_ ?_ ?_ hmem2.r_wf.1 hmem2.r_wf.2
+        hfs.2.2 ?_)
       · exact (hwf.mono e2.sz).append (hbase.wf _)
       · intro p hp
         rcases List.mem_append.mp hp with hp | hp
@@ -1269,21 +1271,22 @@ theorem FnInfo.map_toDecl_withEos :
   | f :: fs, e :: es => by
     simp [FnInfo.withEos, FnInfo.toDecl, FnInfo.map_toDecl_withEos fs es]
 
-theorem inferFnGroupFix_sound {Q : Env → CState → Prop} {s : CState} {base : Env}
+theorem inferFnGroupFix_sound {rules : Rules} (hr : rules.localLetMono = true)
+    (htab : rules.tab.WF) {Q : Env → CState → Prop} {s : CState} {base : Env}
     {fns : List FnInfo} (hs : s.WF) (hnf : s.NF) (hbase : Env.Closed base) (hne : fns ≠ [])
     (hfns : ∀ f ∈ fns, f.Surf)
     (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
       (∃ zts : List Ty, (∀ zt ∈ zts, ∀ m ∈ metasOf zt, s'.Unbound m) ∧
         ∀ B, (∀ zt ∈ zts, zt.SkLt B) → ∀ θ, Solves θ s' →
           (∀ zt ∈ zts, ∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          GroupTy ({} : Table) (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
+          GroupTy rules.tab (Env.app θ base) (fns.reverse.map FnInfo.toDecl) (Env.app θ env')) →
         Q env' s') :
-    Wp (inferFnGroupFix {} base fns) Q s := by
+    Wp (inferFnGroupFix rules base fns) Q s := by
   unfold inferFnGroupFix
-  refine Wp.bind (Wp.mono (groupEffs_wp (rules := {}) (base := base) (fns := fns) _ _) ?_)
+  refine Wp.bind (Wp.mono (groupEffs_wp (rules := rules) (base := base) (fns := fns) _ _) ?_)
   intro effs s1 hs1
   subst hs1
-  refine inferFnGroup_sound hs hnf hbase ?_ (FnInfo.Surf_withEos hfns effs) ?_
+  refine inferFnGroup_sound hr htab hs hnf hbase ?_ (FnInfo.Surf_withEos hfns effs) ?_
   · intro h0
     apply hne
     have hl := FnInfo.length_withEos fns effs

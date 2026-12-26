@@ -6,10 +6,11 @@ import SproutCore.Ground
 * Facts about the judgment's `Ty.elab`, a written type read through a map `σ`: it keeps
   named-freeness and range, and commutes with grounding (the refusal of an `!{IO}` arrow with an
   arrow result is on the written type, so grounding the map cannot trip it).
-* `inferLet_sound`: a successful `inferLet` from a well-formed, named-free state and a closed
-  environment types the declaration by `GroupTy.letG`, for every grounding that is fresh above a
-  `B` the caller picks after the run. The annotation's written variables are fresh metavariables
-  (a top-level `let` generalises them, spec §5.2); the grounding supplies the `σ` of `LetAnn`.
+* `inferLet_sound`: a successful `inferLet` under a well-formed table, from a well-formed,
+  named-free state and a closed environment, types the declaration by `GroupTy.letG`, for every
+  grounding that is fresh above a `B` the caller picks after the run. The annotation's written
+  variables are fresh metavariables (a top-level `let` generalises them, spec §5.2); the grounding
+  supplies the `σ` of `LetAnn`.
 -/
 
 namespace SproutCore
@@ -236,18 +237,19 @@ theorem vr_of_or {v : Bool} {n : Nat} (h : (v || n == 0) = true) : v = true ∨ 
   simp only [Bool.or_eq_true, beq_iff_eq] at h
   exact h
 
-theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {name : String}
+theorem inferLet_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : rules.tab.WF)
+    {Q : Env → CState → Prop} {s : CState} {base : Env} {name : String}
     {ann : Option Ty} {init : Expr} (hs : s.WF) (hnf : s.NF) (hbase : Env.Closed base)
     (hann : ∀ a, ann = some a → Ty.surf a = true) (hsurf : init.Surf)
     (h : ∀ env' s', Ext s s' → s'.WF → Env.Closed env' →
       (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
         (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-        GroupTy ({} : Table) (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
-    Wp (inferLet {} base name ann init) Q s := by
+        GroupTy rules.tab (Env.app θ base) [.letD name ann init] (Env.app θ env')) → Q env' s') :
+    Wp (inferLet rules base name ann init) Q s := by
   unfold inferLet
   dsimp only
-  refine Wp.bind (infer_sound {} rfl init base _ s hs hnf (hbase.wf _) hbase.nf
-    (Expr.src_of_surf _ hsurf) hsurf ?_)
+  refine Wp.bind (infer_sound rules hr htab init base _ s hs hnf (hbase.wf _) hbase.nf
+    hsurf ?_)
   intro t ε s1 e1 w1 wt nt ht
   dsimp only
   split
@@ -259,7 +261,7 @@ theorem inferLet_sound {Q : Env → CState → Prop} {s : CState} {base : Env} {
         (init.isValue = true ∨ n = 0) →
         (∃ zt, (∀ m ∈ metasOf zt, s'.Unbound m) ∧ ∀ B, zt.SkLt B → ∀ θ, Solves θ s' →
           (∀ m ∈ metasOf zt, θ m = .skolem (B + m)) →
-          (∃ t0, HasType ({} : Table) (Env.app θ base) init t0 .pure ∧ LetAnn ({} : Table) ann t0 ∧
+          (∃ t0, HasType rules.tab (Env.app θ base) init t0 .pure ∧ LetAnn rules.tab ann t0 ∧
             Generalises t0 ⟨n, t'⟩)) →
         Q ((name, Bind.poly n t') :: base) s' := by
       intro n t' s' ex hw hok hv ⟨zt, hu, hz⟩

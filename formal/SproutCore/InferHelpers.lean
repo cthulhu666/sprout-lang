@@ -7,7 +7,7 @@ import SproutCore.FlowSound
 * `Ty.surf`, `Expr.Surf`: the annotations of a source term are surface types: no `.mv`, `.skolem`
   or `.gen`. `Expr.Src` (`CheckWF.lean`) only says no `.mv` and no `.gen`. The judgment's `Ty.elab`
   reads none of the three, so a lambda annotation holding a `.skolem` is accepted by the checker
-  and has no derivation. The parser never builds one. `Expr.src_of_surf` derives `Src` from `Surf`.
+  and has no derivation. The parser never builds one.
 * `elabTy_elab`: the checker's `elabTy` returns what the judgment's `Ty.elab` reads.
 * `lamParam_sound`, `arityCheck_sound`, `bindLocal_leaf`: the small checker functions.
 -/
@@ -58,8 +58,7 @@ def Ty.surf : Ty → Bool
   | .unit => true
   | .tup ts => Ty.surfList ts
   | .arr ps r _ => Ty.surfList ps && r.surf
-  -- stage 2a: T2 covers programs without ADTs until 2c
-  | .adt _ _ => false
+  | .adt _ ts => Ty.surfList ts
 
 def Ty.surfList : List Ty → Bool
   | [] => true
@@ -80,9 +79,8 @@ def Expr.Surf : Expr → Prop
   | .tup es => Expr.SurfList es
   | .notE e => e.Surf
   | .doB steps f => Step.SurfList steps ∧ f.Surf
-  -- stage 2a: T2 covers programs without constructors and `match` until 2c
-  | .ctor _ => False
-  | .matchE _ _ => False
+  | .ctor _ => True
+  | .matchE scrut arms => scrut.Surf ∧ Expr.SurfArms arms
 
 def Expr.SurfList : List Expr → Prop
   | [] => True
@@ -92,6 +90,10 @@ def Step.SurfList : List Step → Prop
   | [] => True
   | .letS _ r :: rest => r.Surf ∧ Step.SurfList rest
   | .exprS e :: rest => e.Surf ∧ Step.SurfList rest
+
+def Expr.SurfArms : List (Pat × Expr) → Prop
+  | [] => True
+  | (_, e) :: rest => e.Surf ∧ Expr.SurfArms rest
 end
 
 mutual
@@ -110,7 +112,9 @@ theorem Ty.wf_of_surf : ∀ t : Ty, t.surf = true → ∀ sz g, Ty.WF sz g t
   | .arr ps r e, h, sz, g => by
     simp only [Ty.surf, Bool.and_eq_true] at h
     exact Ty.WF_arr.mpr ⟨Ty.wfList_of_surf ps h.1 sz g, Ty.wf_of_surf r h.2 sz g⟩
-  | .adt _ _, h, _, _ => by simp [Ty.surf] at h
+  | .adt _ ts, h, sz, g => by
+    simp only [Ty.surf] at h
+    exact Ty.WF_adt.mpr (Ty.wfList_of_surf ts h sz g)
 
 theorem Ty.wfList_of_surf : ∀ ts : List Ty, Ty.surfList ts = true → ∀ sz g,
     ∀ t ∈ ts, Ty.WF sz g t
@@ -121,33 +125,6 @@ theorem Ty.wfList_of_surf : ∀ ts : List Ty, Ty.surfList ts = true → ∀ sz g
     rcases List.mem_cons.mp hu with e | hu
     · rw [e]; exact Ty.wf_of_surf t h.1 sz g
     · exact Ty.wfList_of_surf ts h.2 sz g u hu
-end
-
-mutual
-theorem Expr.src_of_surf : ∀ e : Expr, e.Surf → e.Src
-  | .var _, _ => trivial
-  | .int _, _ => trivial
-  | .bool _, _ => trivial
-  | .str _, _ => trivial
-  | .unit, _ => trivial
-  | .lam _ ann b, h => ⟨fun t ht => Ty.wf_of_surf t (h.1 t ht) 0 0, Expr.src_of_surf b h.2⟩
-  | .app f as, h => ⟨Expr.src_of_surf f h.1, Expr.srcList_of_surf as h.2⟩
-  | .letIn _ r b, h => ⟨Expr.src_of_surf r h.1, Expr.src_of_surf b h.2⟩
-  | .ite c t e, h => ⟨Expr.src_of_surf c h.1, Expr.src_of_surf t h.2.1, Expr.src_of_surf e h.2.2⟩
-  | .tup es, h => Expr.srcList_of_surf es h
-  | .notE e, h => Expr.src_of_surf e h
-  | .doB steps f, h => ⟨Expr.stepSrc_of_surf steps h.1, Expr.src_of_surf f h.2⟩
-  | .ctor _, h => h.elim
-  | .matchE _ _, h => h.elim
-
-theorem Expr.srcList_of_surf : ∀ es : List Expr, Expr.SurfList es → Expr.SrcList es
-  | [], _ => trivial
-  | e :: es, h => ⟨Expr.src_of_surf e h.1, Expr.srcList_of_surf es h.2⟩
-
-theorem Expr.stepSrc_of_surf : ∀ steps : List Step, Step.SurfList steps → Step.SrcList steps
-  | [], _ => trivial
-  | .letS _ r :: rest, h => ⟨Expr.src_of_surf r h.1, Expr.stepSrc_of_surf rest h.2⟩
-  | .exprS e :: rest, h => ⟨Expr.src_of_surf e h.1, Expr.stepSrc_of_surf rest h.2⟩
 end
 
 /-! ### Reading written types -/
@@ -266,7 +243,23 @@ theorem elabTy_elab (tab : Table) (f : String → Ty) : ∀ (t : Ty) (Q : Ty →
   | .bool, Q, s, _, h => by unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
   | .str, Q, s, _, h => by unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
   | .unit, Q, s, _, h => by unfold elabTy; exact Wp.pure' (h _ _ rfl (by simp [Ty.elab]))
-  | .adt _ _, Q, s, hsf, h => by simp [Ty.surf] at hsf
+  | .adt n ts, Q, s, hsf, h => by
+    unfold elabTy
+    split
+    · exact Wp.throw' _
+    · rename_i u hu
+      refine Wp.bind (elabTyList_elab tab f ts _ s (by simpa [Ty.surf] using hsf) ?_)
+      intro bs s1 e1 hb
+      subst e1
+      simp only [adtArity] at hu
+      split at hu
+      · simp at hu
+      · rename_i ti hti
+        split at hu
+        · simp at hu
+        · rename_i hlen
+          refine Wp.pure' (h _ _ rfl ?_)
+          simp [Ty.elab, hti, hb, by simpa using hlen]
 
 theorem elabTyList_elab (tab : Table) (f : String → Ty) :
     ∀ (ts : List Ty) (Q : List Ty → CState → Prop) (s : CState), Ty.surfList ts = true →

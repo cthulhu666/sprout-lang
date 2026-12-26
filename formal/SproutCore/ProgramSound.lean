@@ -9,7 +9,8 @@ theorem checkProgram_sound : p.Surf → checkProgram {} p fuel = .ok () → p.Ty
 ```
 `p.Surf`: every written type of a `fn` signature or a top-level `let` annotation, and every lambda
 annotation, is a surface type (`Ty.surf`: no `.mv`, `.skolem`, `.gen`), and every term is a surface
-term (`Expr.Surf`). The parser builds nothing else. `Expr.Src` follows from `Expr.Surf`.
+term (`Expr.Surf`). The parser builds nothing else. Type declarations, constructors and `match`
+are covered: the table is the program's own (`checkTypes_table`, `checkTypes_wf`).
 
 `runPlan_sound` walks the plan's groups in order. After each group the environment holds only
 closed schemes, so `Env.app θ` of it does not depend on `θ` (`Env.app_closed`); the loop keeps one
@@ -27,14 +28,13 @@ set_option linter.unusedVariables false
 
 /-! ### Source conditions -/
 
-/-- A declaration's written types are surface types and its terms are source terms (the parser
+/-- A declaration's written types are surface types and its terms are surface terms (the parser
 builds no metavariable, skolem or `gen`). -/
 def Decl.Surf : Decl → Prop
   | .fn n ps sg b => FnInfo.Surf { name := n, params := ps, sig := sg, body := b }
   | .letD _ a i => (∀ t, a = some t → t.surf = true) ∧ i.Surf
   | .mainFn _ b => b.Surf
-  -- stage 2a: T2 covers programs without type declarations until 2c
-  | .typeD .. => False
+  | .typeD .. => True
 
 def Program.Surf (p : Program) : Prop := ∀ d ∈ p.decls, Decl.Surf d
 
@@ -47,9 +47,9 @@ theorem Env.app_prelude (θ : Nat → Ty) : Env.app θ preludeEnv = Ctx.prelude 
 
 /-! ### Building `Groups` -/
 
-theorem Groups.snoc_perm {Γ0 Γ1 Γ2 : Ctx} {ds g' gd : List Decl} (h : Groups ({} : Table) Γ0 ds Γ1)
-    (hg : GroupTy ({} : Table) Γ1 g' Γ2) (hp : gd.Perm g') :
-    Groups ({} : Table) Γ0 (ds ++ gd) Γ2 := by
+theorem Groups.snoc_perm {T : Table} {Γ0 Γ1 Γ2 : Ctx} {ds g' gd : List Decl}
+    (h : Groups T Γ0 ds Γ1) (hg : GroupTy T Γ1 g' Γ2) (hp : gd.Perm g') :
+    Groups T Γ0 (ds ++ gd) Γ2 := by
   induction h with
   | nil Γ =>
     exact Groups.step Γ Γ2 Γ2 gd g' [] (by simpa using hp) hg (Groups.nil _)
@@ -122,9 +122,10 @@ theorem declAt_range {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) :
     have hi : i < pl.nodes.size := by simpa using h2
     simp [hi]
 
-theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.Surf) :
-    Wp (runPlan {} pl) (fun _ _ => ∃ Γ, Groups ({} : Table) Ctx.prelude p.nodes Γ ∧
-      ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk ({} : Table) Γ sg body) {} := by
+theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : rules.tab.WF)
+    {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.Surf) :
+    Wp (runPlan rules pl) (fun _ _ => ∃ Γ, Groups rules.tab Ctx.prelude p.nodes Γ ∧
+      ∀ sg body, Decl.mainFn sg body ∈ p.decls → MainOk rules.tab Γ sg body) {} := by
   have hord : ∀ g ∈ pl.order, ∀ i ∈ g, Decl.Surf (pl.declAt i) := fun g hg i hi =>
     hp _ (Plan.declAt_mem hinv (hinv.order_lt g hg i hi))
   unfold runPlan
@@ -132,7 +133,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
   refine Wp.bind (Wp.forIn_prefix
     (fun (pre : List (List Nat)) (env : Env) s1 => Ext {} s1 ∧ s1.WF ∧ Env.Closed env ∧
       ∃ Γ, (∀ θ, Env.app θ env = Γ) ∧
-        Groups ({} : Table) Ctx.prelude (pre.flatMap fun g => g.map pl.declAt) Γ)
+        Groups rules.tab Ctx.prelude (pre.flatMap fun g => g.map pl.declAt) Γ)
     pl.order preludeEnv ⟨Ext.refl _, CState.WF.init, Env.Closed.prelude, Ctx.prelude,
       Env.app_prelude, Groups.nil _⟩ ?_ ?_)
   · intro pre g post env s1 hpre ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
@@ -154,12 +155,12 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         have hsurf : Decl.Surf (Decl.letD nm a i) := by
           have := hord [i0] hgm i0 (by simp)
           simpa [Plan.declAt, hnode, Node.toDecl] using this
-        refine Wp.bind (inferLet_sound h1 hnf1 hcl hsurf.1 hsurf.2 ?_)
+        refine Wp.bind (inferLet_sound hr htab h1 hnf1 hcl hsurf.1 hsurf.2 ?_)
         intro env' s' ex w hcl' ⟨zt, hu, hz⟩
         refine Wp.pure' ⟨_, rfl, e1.trans ex, w, hcl', ?_⟩
         have hnf' : s'.NF := ex.nf hnf1
         obtain ⟨θ, hθg⟩ := pick_grounding (zts := [zt]) w hnf' (by simpa using hu)
-          (P := fun θ => GroupTy ({} : Table) (Env.app θ env) [Decl.letD nm a i] (Env.app θ env'))
+          (P := fun θ => GroupTy rules.tab (Env.app θ env) [Decl.letD nm a i] (Env.app θ env'))
           (fun B hB θ hθ hm => hz B (hB zt (by simp)) θ hθ (hm zt (by simp)))
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
@@ -194,12 +195,12 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
             have h2 : Decl.Surf (Node.toDecl (Node.fnN f')) := by
               simpa [Plan.declAt, hnd'] using hs1
             exact h2
-        refine Wp.bind (inferFnGroupFix_sound h1 hnf1 hcl hne hfsurf ?_)
+        refine Wp.bind (inferFnGroupFix_sound hr htab h1 hnf1 hcl hne hfsurf ?_)
         intro env' s' ex w hcl' ⟨zts, hu, hz⟩
         refine Wp.pure' ⟨_, rfl, e1.trans ex, w, hcl', ?_⟩
         have hnf' : s'.NF := ex.nf hnf1
         obtain ⟨θ, hθg⟩ := pick_grounding (zts := zts) w hnf' hu
-          (P := fun θ => GroupTy ({} : Table) (Env.app θ env) _ (Env.app θ env')) hz
+          (P := fun θ => GroupTy rules.tab (Env.app θ env) _ (Env.app θ env')) hz
         refine ⟨Env.app θ env', fun θ' => Env.app_closed hcl' θ' θ, ?_⟩
         rw [hΓ θ] at hθg
         have hperm : (g.map pl.declAt).Perm (List.map FnInfo.toDecl (List.filterMap
@@ -218,7 +219,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         simpa [List.flatMap_append] using this
   · intro env s1 ⟨e1, h1, hcl, Γ, hΓ, hgr⟩
     have hnf1 : s1.NF := e1.nf CState.NF.init
-    have hgr' : Groups ({} : Table) Ctx.prelude p.nodes Γ := by
+    have hgr' : Groups rules.tab Ctx.prelude p.nodes Γ := by
       refine hgr.perm ?_
       rw [flatMap_map_decl, ← declAt_range hinv]
       exact hinv.order_perm.map _
@@ -229,7 +230,7 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
       exact this
     refine Wp.bind (Wp.forIn_prefix
       (fun (pre2 : List (Nat × Option (Ty × Eff) × Expr)) (_ : PUnit) s2 => Ext s1 s2 ∧ s2.WF ∧
-        ∀ m ∈ pre2, MainOk ({} : Table) Γ m.2.1 m.2.2) pl.mains PUnit.unit ⟨Ext.refl _, h1, by simp⟩
+        ∀ m ∈ pre2, MainOk rules.tab Γ m.2.1 m.2.2) pl.mains PUnit.unit ⟨Ext.refl _, h1, by simp⟩
         ?_ ?_)
     · intro pre2 m post u s2 hpre2 ⟨e2, h2, hdone⟩
       have hmm : m ∈ pl.mains := by rw [← hpre2]; simp
@@ -242,18 +243,18 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
         obtain ⟨r, e⟩ := re
         dsimp only
         split
-        · rename_i hr
+        · rename_i hrty
           split
           · rename_i he
             have hr' : r = Ty.unit ∨ r = Ty.int := by
-              simp only [Bool.or_eq_true] at hr
-              rcases hr with h | h
+              simp only [Bool.or_eq_true] at hrty
+              rcases hrty with h | h
               · exact Or.inl (eq_of_beq h)
               · exact Or.inr (eq_of_beq h)
             have he' : e = Eff.io := Eff.eq_of_beq he
-            refine Wp.bind (checkBody_sound (params := []) h2 hnf2 (hcl.wf _) hcl.nf
+            refine Wp.bind (checkBody_sound (params := []) hr htab h2 hnf2 (hcl.wf _) hcl.nf
               (fun p hp => by cases hp) (fun p hp => by cases hp) ?_ ?_
-              (Expr.src_of_surf _ hbs) hbs ?_)
+              hbs ?_)
             · rcases hr' with rfl | rfl <;> simp
             · rcases hr' with rfl | rfl <;> simp
             · intro s' ex w hty
@@ -281,33 +282,6 @@ theorem runPlan_sound {p : Program} {pl : Plan} (hinv : Plan.Inv p pl) (hp : p.S
       obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
       exact hdone _ hpos
 
-theorem Program.typeDecls_of_surf {p : Program} (hp : p.Surf) : p.typeDecls = [] := by
-  unfold Program.typeDecls
-  rw [List.filterMap_eq_nil_iff]
-  intro d hd
-  have := hp d hd
-  cases d <;> simp_all [Decl.Surf]
-
-/-- A program without type declarations has the empty table. -/
-theorem checkTypes_of_surf {p : Program} (hp : p.Surf) : checkTypes p = .ok {} := by
-  unfold checkTypes
-  simp [Program.typeDecls_of_surf hp]
-  rfl
-
-/-- A program without type declarations reads every parameter as invariant, as the checker's empty
-table does. Such a program names no declared type, so no derivation reaches `Flows.adt` and the
-table is never read. -/
-theorem Program.variance_of_surf {p : Program} (hp : p.Surf) : p.variance = VTab.inv := by
-  have hd := Program.typeDecls_of_surf hp
-  have hm : ∀ k, p.marksFrom [] k = [] := by
-    intro k; cases k <;> simp [Program.marksFrom, hd]
-  funext n i
-  simp [Program.variance, hd, hm, VTab.inv]
-
-/-- A program without type declarations has the empty table, so the judgment reads no type. -/
-theorem Program.table_of_surf {p : Program} (hp : p.Surf) : p.table = {} := by
-  exact Program.table_of_noTypes (Program.typeDecls_of_surf hp)
-
 /-- **T2 for whole programs.** If the checker accepts a program whose written types are surface
 types and whose terms are surface terms (what the parser builds: no metavariable, skolem or `gen`),
 the declarative judgment types it. -/
@@ -315,24 +289,30 @@ theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     (h : checkProgram {} p fuel = .ok ()) : p.Typed := by
   unfold checkProgram at h
   rw [bind_ok_iff] at h
-  obtain ⟨tab, htab, h⟩ := h
-  rw [checkTypes_of_surf hp] at htab
-  cases htab
+  obtain ⟨tab, htc, h⟩ := h
+  have hwf := checkTypes_wf htc
+  have htp := checkTypes_table p tab htc
+  obtain ⟨_, _, hfs, _⟩ := checkTypes_inv htc
   change (do
       let pl ← checkPlan p
-      match ((runPlan {} pl).run fuel).run {} with
+      match ((runPlan { ({} : Rules) with tab := tab } pl).run fuel).run {} with
       | .ok _ => pure ()
       | .error e => throw e) = Except.ok () at h
   rw [bind_ok_iff] at h
   obtain ⟨pl, hpl, h⟩ := h
   have hinv := checkPlan_inv hpl
-  cases hrun : ((runPlan {} pl).run fuel).run {} with
+  cases hrun : ((runPlan { ({} : Rules) with tab := tab } pl).run fuel).run {} with
   | error e => simp [hrun] at h
   | ok a =>
     obtain ⟨u, s'⟩ := a
     unfold Program.Typed
-    rw [Program.table_of_surf hp]
-    exact ⟨Program.fieldsOk_of_noTypes (Program.typeDecls_of_surf hp),
-      runPlan_sound hinv hp fuel u s' hrun⟩
+    have hrp := runPlan_sound (rules := { ({} : Rules) with tab := tab }) rfl hwf hinv hp
+      fuel u s' hrun
+    rw [← htp]
+    refine ⟨?_, hrp⟩
+    intro n ps cs hd c fs hc
+    obtain ⟨fs', hfs'⟩ := hfs (n, ps, cs) hd (c, fs) hc
+    rw [Program.ctorFields_of_fieldTys p ps fs fs' hfs']
+    rfl
 
 end SproutCore

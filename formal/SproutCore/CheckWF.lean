@@ -1803,7 +1803,7 @@ def Expr.Src : Expr → Prop
   | .tup es => Expr.SrcList es
   | .notE e => e.Src
   | .doB steps f => Step.SrcList steps ∧ f.Src
-  -- stage 2a: the invariants cover programs without constructors and `match` until 2c
+  -- the invariants (`infer_wp`) still exclude constructors and `match`; T2 (`infer_sound`) does not
   | .ctor _ => False
   | .matchE _ _ => False
 
