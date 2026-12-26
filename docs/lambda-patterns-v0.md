@@ -1,8 +1,8 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **proposed, decision pending** (§13). The §8 tuple-slot diagnostic is built on its
-own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda parameter is a name;
-option A would change that rule.
+Status: **approved: A'' (§13), 2026-12-26; stage 0 first.** The §8 tuple-slot diagnostic
+is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda
+parameter is a name; option A changes that rule.
 
 §1 describes the language before that diagnostic, which now rejects the `list_map` case
 at the lambda when the callee is a named function.
