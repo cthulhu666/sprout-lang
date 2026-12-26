@@ -1203,9 +1203,10 @@ Lambda expressions are anonymous functions.
   (below) to partially apply. A function whose declared return type is itself a
   function (e.g. `-> Int -> Int`) is not under-application: it is saturated at its own
   parameter count and returns that function. A call to a function **value** — a
-  `let`-bound lambda, say — is not checked against its arity: too few arguments compile
-  and stop at run time (`runtime error: this function value expects N arguments, got
-  M`), too many are a type error.
+  `let`-bound lambda, say — is not checked against its arity: a count other than the
+  value's arity, more or fewer, compiles and stops at run time (`runtime error: this
+  function value expects N arguments, got M`). More arguments than the value's type
+  takes, counting every arrow, is a type error.
 - A **data constructor is a function value when named without parentheses**, and
   under-applying one is the same compile error as under-applying a function. A
   constructor `C` of arity N>0 mentioned in value position denotes exactly
@@ -3067,10 +3068,11 @@ rationale and open questions.
 1. Function application: evaluate callee, then args left-to-right.
    A call to a known function must supply exactly its parameters: supplying fewer is a
    compile error (`'f' expects N arguments, got M`, §5.3), and so is supplying more.
-   A call to a function **value** (a `let`-bound lambda, for one) is not counted
-   at compile time when it supplies too few arguments: it compiles and stops at run
-   time with `runtime error: this function value expects N arguments, got M`; too
-   many is a type error. To bind some arguments now, use a `_` placeholder (§5.3),
+   A call to a function **value** (a `let`-bound lambda, for one) is counted at run
+   time, after its arguments are evaluated: a count other than the value's arity, more
+   or fewer, stops with `runtime error: this function value expects N arguments, got M`.
+   More arguments than the value's type takes, counting every arrow, is a type error.
+   To bind some arguments now, use a `_` placeholder (§5.3),
    which builds a closure that captures the supplied ones.
 2. Lambda expression: evaluating a lambda produces a closure that captures the current lexical environment.
 3. Function-local `where` bindings evaluate in source order after function parameters are bound, with each binding extending the environment for later bindings and the final body.

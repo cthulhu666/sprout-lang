@@ -33,3 +33,5 @@ import SproutCore.TableBridge
 import SproutCore.TableWF
 import SproutCore.MatchSound
 import SproutCore.VarianceSound
+import SproutCore.Eval
+import SproutCore.TestsEval
