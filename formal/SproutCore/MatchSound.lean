@@ -8,11 +8,11 @@ import SproutCore.InferHelpers
 What `infer_sound`'s constructor, constructor-call and `match` cases (2c-4b) need, proved as
 standalone lemmas. This file sits below `InferSound.lean`, whose cases call into it.
 
-* `InferOkAt rules e`: `infer_sound`'s conclusion at `e`, without the `Src` and `Surf` premises.
+* `InferOkAt rules e`: `infer_sound`'s conclusion at `e`, without its `Surf` premise.
   `inferArms_sound` and `matchE_sound` take it for the scrutinee and each branch body;
   `infer_sound` discharges it from its induction.
-* `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`: the empty table is well formed, a closed
-  canonical type is fixed by every grounding, and the constructor case gives `HasType.ctor`.
+* `Ty.app_of_field`, `infer_ctor_sound`: a closed canonical type is fixed by every grounding, and
+  the constructor case gives `HasType.ctor`.
 * `ctorArity_good` (`InferHelpers.lean`), `arityOk_full`: a constructor call's arity, and the full
   `ArityOk`, constructor half included.
 * `checkPat_sound`, `checkPats_sound`: every `θ` that solves the state after a pattern gives
@@ -62,22 +62,11 @@ set_option linter.unusedVariables false
 state left open, and without the `Src` and `Surf` premises: `inferArms_sound` and `matchE_sound`
 take this for the scrutinee and for each branch body. -/
 abbrev InferOkAt (rules : Rules) (e : Expr) : Prop :=
-  ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState}, s.WF → s.NF → Env.WF s.sz env →
-    Env.NF env →
-    (∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF →
-      (∀ θ, Solves θ s' → HasType rules.tab (Env.app θ env) e (Ty.app θ t) ε) → Q (t, ε) s') →
+  ∀ {env : Env} {Q : Ty × Eff → CState → Prop} {s : CState} (hs : s.WF) (hnf : s.NF)
+    (he : Env.WF s.sz env) (hen : Env.NF env)
+    (h : ∀ t ε s', Ext s s' → s'.WF → Ty.WF s'.sz 0 t → t.NF →
+      (∀ θ, Solves θ s' → HasType rules.tab (Env.app θ env) e (Ty.app θ t) ε) → Q (t, ε) s'),
     Wp (infer rules env e) Q s
-
-/-! ### The empty table -/
-
-/-- The table of a program with no `type` declaration, and `Rules`' default. -/
-theorem Table.WF.empty : ({} : Table).WF := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro n ti h; simp [Table.type?] at h
-  · intro ci h; simp at h
-  · intro ci h; simp at h
-  · intro n ti h; simp [Table.type?] at h
-  · intro n ti h; simp [Table.type?] at h
 
 /-! ### Constructors -/
 

@@ -163,8 +163,9 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
   use commits"); writing them declaratively is part of the work and may show gaps in the text.
   T2 serves G3: it makes the model's accepts trustworthy, so an accept-side disagreement points at
   the compiler or the spec. It says nothing about the spec unless the judgment rejects what the
-  spec rejects, so the judgment lands with proofs that it does (§9 1b). It covers the default
-  rules (`rules := {}`); its effect half is rewritten when stage 4 adds effect variables.
+  spec rejects, so the judgment lands with proofs that it does (§9 1b). It covers the rules
+  `checkProgram {}` runs (`localLetMono`, the program's own table); its effect half is rewritten
+  when stage 4 adds effect variables.
 - **T3 Effect soundness, outside the variable channel.** A term typed pure, from which no function
   with an effect variable in its signature is reachable through calls, takes no `print_str` step.
   Direct callees are not enough: a pure `f` may call `g : … !{e}` at purity, and `g` may print.
@@ -236,11 +237,11 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
   `Ty.elab`, which `Program.ctorFields` and every signature and annotation rule read through.
   Patterns, constructors and `match` have judgment rules (`PatOk`, `HasType.ctor`,
   `HasType.matchE` over `ArmsTy`; 2c-1), and the soundness proof T2 covers them (2c-4b), but a
-  lambda takes one parameter in the model. An unknown
-  type name in a signature is refused by the bundler, though §5.6 calls that position
-  unvalidated, so the generator never writes one. It is a `BACKLOG.md` entry. Written types are
-  kind-checked on both sides (spec §8.5.1): a field, signature, `let` or lambda annotation that
-  applies a type to the wrong number of arguments is rejected.
+  lambda takes one parameter in the model. An unknown type name in a signature is refused by the
+  bundler, though §5.6 calls that position unvalidated, so the generator never writes one. It is
+  a `BACKLOG.md` entry. Written types are kind-checked on both sides (spec §8.5.1): a field,
+  signature, `let` or lambda annotation that applies a type to the wrong number of arguments is
+  rejected.
 
   Variance shapes: spec §7 rule 8 reads each parameter's variance from the fields, and the compiler
   does the same (`stdlib/compiler/variance.sprout`), so the allowlist holds no `variance-*` entry
@@ -362,26 +363,28 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        edge list, an index out of range is an `internal` rejection, not a default node. 3b proved
        the index invariants (`PlanInv.lean`). `runPlan` has no index guard.
      - ~~**3a.**~~ Landed. `infer_sound_run` (`formal/SproutCore/InferSound.lean`): a successful
-       `infer {} env e` (any `rules` with a well-formed table since 2c-4b) from a well-formed,
-       named-free state and environment, on a source expression, gives a type and effect that
-       every grounding `θ` solving the final state turns into `HasType (Env.app θ env) e (Ty.app θ t) ε`. The state stays well formed and named-free
-       and the type is named-free. The layers: `Subst.lean` (`Ty.app`, `Solves`), `Ext`
-       (`CheckWF.lean`), `FlowsLemmas.lean` and `FlowSound.lean` (the curried-level bridge, then
-       `flow`, `joinTy`, `peel`, `expectBool`), `InferHelpers.lean`, `SolvesExists.lean` (a
-       well-formed, named-free state has a solving `θ`, so the quantifier is not empty).
+       `infer rules env e` from a well-formed, named-free state and environment, on a source
+       expression, gives a type and effect that every grounding `θ` solving the final state turns
+       into `HasType (Env.app θ env) e (Ty.app θ t) ε`. The state stays well formed and
+       named-free and the type is named-free. It was stated at `rules := {}` until 2c-4b. The
+       layers: `Subst.lean` (`Ty.app`, `Solves`), `Ext` (`CheckWF.lean`), `FlowsLemmas.lean` and
+       `FlowSound.lean` (the curried-level bridge, then `flow`, `joinTy`, `peel`, `expectBool`),
+       `InferHelpers.lean`, `SolvesExists.lean` (a well-formed, named-free state has a solving
+       `θ`, so the quantifier is not empty).
        `infer_sound_exists` combines the two: an accepted expression has some `θ` with a
        `HasType` derivation. No counterexample: every case derives. `Ty.app` keeps a `.named`,
        which has no solved grounding, so two distinct written names never ground alike. The side
        conditions were `CState.NF` and `Env.NF` of the start state and environment (3b proved
        them for `{}` and for every environment `runPlan` builds), `Expr.Surf` on every lambda
-       annotation, and `rules.localLetMono = true`.
+       annotation, and `rules.localLetMono = true`; 2c-4b added `rules.tab.WF`.
      - ~~**3b.**~~ Landed. `checkProgram_sound` (`formal/SproutCore/ProgramSound.lean`):
        `p.Surf → checkProgram {} p fuel = .ok () → p.Typed`. `p.Surf` says every written type of
        a `fn` signature or a top-level `let` annotation is a surface type (`Ty.surf`: no `.mv`,
        `.skolem`, `.gen`; the parser builds none) and every term is a surface term (`Expr.Surf`);
        `Expr.Src` followed until 2c-4b. No counterexample beyond the one below: every case
        derives. The layers: `PlanInv.lean` (`checkPlan` gives edges of the right size, `p.nodes`,
-       the `main`s, and a group order that is a permutation; it proves the Warshall loop computes the transitive closure),
+       the `main`s, and a group order that is a permutation; it proves the Warshall loop computes
+       the transitive closure),
        `Ground.lean` (a grounding that sends each unsolved metavariable to its own fresh skolem makes
        `generalize`'s scheme `Generalises`; the bound `B` is picked after the run from the finitely
        many zonked types, so no skolem-range invariant on the state; closed environments do not
@@ -496,7 +499,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `Surf` are unchanged.
      - ~~**2c-4a.**~~ Landed (`MatchSound.lean`, below `InferSound`; `Src`, `Surf` and
        `infer_sound` unchanged). `InferOkAt` (`infer_sound`'s conclusion without the `Src` and
-       `Surf` premises), `Table.WF.empty`, `Ty.app_of_field`, `infer_ctor_sound`,
+       `Surf` premises), `Ty.app_of_field`, `infer_ctor_sound`,
        `ctorArity_good` and `arityOk_full`, `checkPat_sound` (`PatOk` at every solving `θ`,
        distinct binder names), `inferArms_sound` (`ArmsTy`), `matchE_sound` (`HasType.matchE`).
        Grounding stability: `covers` and `unreachableAt` run on the zonked scrutinee type `st`,
@@ -518,7 +521,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        `{}`. `checkProgram_sound` runs at `p.table`: `checkTypes_table` gives `tab = p.table`,
        `checkTypes_wf` `tab.WF`, and `checkTypes_inv` with `Program.ctorFields_of_fieldTys`
        `p.FieldsOk`. `Expr.src_of_surf` and its siblings, and the four `_of_surf` "no types"
-       lemmas, are deleted. `Expr.Src` stays the ADT-free premise of `infer_wp`.
+       lemmas, are deleted. `Expr.Src` stays the ADT-free premise of `infer_wp`. Stage 2c is
+       complete.
    - **2d: T1.** A small-step semantics for Core, with progress and preservation. The checker's
      per-column rule lets a run get stuck on a match; the full check of 2b rules it out. CakeML's
      type soundness also keeps a failed match as an allowed outcome [15]. Spec §7 rule 8 now reads

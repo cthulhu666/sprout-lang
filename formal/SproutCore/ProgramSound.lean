@@ -28,8 +28,9 @@ set_option linter.unusedVariables false
 
 /-! ### Source conditions -/
 
-/-- A declaration's written types are surface types and its terms are surface terms (the parser
-builds no metavariable, skolem or `gen`). -/
+/-- A declaration's signature and annotations are surface types and its terms are surface terms
+(the parser builds no metavariable, skolem or `gen`). A type declaration's fields are not
+constrained: `checkTypes` reads them, and `checkTypes_wf` covers what it accepts. -/
 def Decl.Surf : Decl → Prop
   | .fn n ps sg b => FnInfo.Surf { name := n, params := ps, sig := sg, body := b }
   | .letD _ a i => (∀ t, a = some t → t.surf = true) ∧ i.Surf
@@ -282,9 +283,9 @@ theorem runPlan_sound {rules : Rules} (hr : rules.localLetMono = true) (htab : r
       obtain ⟨pos, hpos⟩ := (hinv.mains_eq sg body).mp hm
       exact hdone _ hpos
 
-/-- **T2 for whole programs.** If the checker accepts a program whose written types are surface
-types and whose terms are surface terms (what the parser builds: no metavariable, skolem or `gen`),
-the declarative judgment types it. -/
+/-- **T2 for whole programs.** If the checker accepts a program whose signatures and annotations
+are surface types and whose terms are surface terms (what the parser builds: no metavariable,
+skolem or `gen`), the declarative judgment types it. Type declarations are unconstrained. -/
 theorem checkProgram_sound {p : Program} {fuel : Nat} (hp : p.Surf)
     (h : checkProgram {} p fuel = .ok ()) : p.Typed := by
   unfold checkProgram at h
