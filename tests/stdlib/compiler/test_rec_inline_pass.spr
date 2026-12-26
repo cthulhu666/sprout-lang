@@ -598,6 +598,126 @@ let local_sink_src =
   "     | Fun probe -> probe(v)\n" ++
   "fn main() -> Unit !{IO} = ()\n"
 
+# Not bundled, so a binder can be named like a callee (`Ctx.special`: the scans read `locals` for the
+# name). The bundler renames such a local, so only an unbundled program holds one. A chain of record
+# lets walks in one pass, but a record let whose variable is special: its own scan runs alone, since the
+# batched one sees the variable in `locals` below its let and `split_expected` does not (`addb` reads
+# the top-level `base`: a local `base` makes a copy of it read the local, so the call stays).
+# `dot` and `addb` are field-only callees, `mk` a builder, and `keep` is not field-only.
+let special_src =
+  "type Pair = (x: Int, y: Int)\n" ++
+  "let base: Int = 3\n" ++
+  "fn dot(p: Pair) -> Int = p.x + p.y\n" ++
+  "fn addb(p: Pair) -> Int = p.x + base\n" ++
+  "fn mk(a: Int) -> Pair = Pair(x = a, y = a + 1)\n" ++
+  "fn keep(p: Pair) -> Pair = p\n" ++
+  "fn sb_plain(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = n, y = 2) in\n" ++
+  "  let c = mk(n) in\n" ++
+  "  a.x + b.y + c.x\n" ++
+  "fn sb_start(n: Int) -> Int =\n" ++
+  "  let dot = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = n, y = 2) in\n" ++
+  "  let c = mk(n) in\n" ++
+  "  dot.x + dot.y + b.y + c.x\n" ++
+  "fn sb_mid(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let mk = Pair(x = n, y = 3) in\n" ++
+  "  let c = Pair(x = n, y = 4) in\n" ++
+  "  a.x + mk.y + c.x\n" ++
+  "fn sb_end(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let b = Pair(x = n, y = 2) in\n" ++
+  "  let dot = Pair(x = n, y = 3) in\n" ++
+  "  a.x + b.y + dot.y\n" ++
+  "fn sb_two(n: Int) -> Int =\n" ++
+  "  let dot = Pair(x = n, y = 1) in\n" ++
+  "  let a = Pair(x = n, y = 2) in\n" ++
+  "  let mk = Pair(x = n, y = 3) in\n" ++
+  "  let c = Pair(x = n, y = 4) in\n" ++
+  "  dot.x + a.y + mk.x + c.y\n" ++
+  "fn sb_scalar(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let mk = n + 1 in\n" ++
+  "  let b = Pair(x = mk, y = 2) in\n" ++
+  "  a.x + mk + b.y\n" ++
+  "fn sb_bare(n: Int) -> Int =\n" ++
+  "  let dot = Pair(x = n, y = 1) in\n" ++
+  "  let a = Pair(x = n, y = 2) in\n" ++
+  "  keep(dot).x + a.y\n" ++
+  "fn sb_arg(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let mk = Pair(x = n, y = 2) in\n" ++
+  "  dot(a) + dot(mk)\n" ++
+  "fn sb_capture(n: Int) -> Int =\n" ++
+  "  let base = Pair(x = n, y = 1) in\n" ++
+  "  addb(base)\n" ++
+  "fn sb_capture_mid(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let base = Pair(x = n, y = 2) in\n" ++
+  "  let c = Pair(x = n, y = 3) in\n" ++
+  "  addb(a) + addb(base) + c.y\n" ++
+  "fn sb_capture_builder(n: Int) -> Int =\n" ++
+  "  let a = Pair(x = n, y = 1) in\n" ++
+  "  let base = mk(n) in\n" ++
+  "  let c = Pair(x = n, y = 3) in\n" ++
+  "  a.x + addb(base) + c.y\n" ++
+  "fn sb_nested(n: Int) -> Int =\n" ++
+  "  let dot = Pair(x = mk(n).x, y = 1) in\n" ++
+  "  let a = mk(dot.x) in\n" ++
+  "  a.y + dot.y\n" ++
+  "fn sb_do_start(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let dot = Pair(x = n, y = 1)\n" ++
+  "    let b = Pair(x = n, y = 2)\n" ++
+  "    let c = mk(n)\n" ++
+  "    dot.x + b.y + c.x\n" ++
+  "fn sb_do_mid(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let mk = Pair(x = n, y = 3)\n" ++
+  "    let c = Pair(x = n, y = 4)\n" ++
+  "    a.x + mk.y + c.x\n" ++
+  "fn sb_do_end(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let b = Pair(x = n, y = 2)\n" ++
+  "    let dot = Pair(x = n, y = 3)\n" ++
+  "    a.x + b.y + dot.y\n" ++
+  "fn sb_do_two(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let dot = Pair(x = n, y = 1)\n" ++
+  "    let a = Pair(x = n, y = 2)\n" ++
+  "    let mk = Pair(x = n, y = 3)\n" ++
+  "    let c = Pair(x = n, y = 4)\n" ++
+  "    dot.x + a.y + mk.x + c.y\n" ++
+  "fn sb_do_scalar(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let mk = n + 1\n" ++
+  "    let b = Pair(x = mk, y = 2)\n" ++
+  "    a.x + mk + b.y\n" ++
+  "fn sb_do_bare(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let dot = Pair(x = n, y = 2)\n" ++
+  "    let c = Pair(x = n, y = 3)\n" ++
+  "    keep(dot).x + a.y + c.y\n" ++
+  "fn sb_do_capture(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let base = Pair(x = n, y = 2)\n" ++
+  "    let c = Pair(x = n, y = 3)\n" ++
+  "    addb(a) + addb(base) + c.y\n" ++
+  "fn sb_do_capture_builder(n: Int) -> Int !{IO} =\n" ++
+  "  do\n" ++
+  "    let a = Pair(x = n, y = 1)\n" ++
+  "    let base = mk(n)\n" ++
+  "    let c = Pair(x = n, y = 3)\n" ++
+  "    a.x + addb(base) + c.y\n" ++
+  "fn main() -> Unit !{IO} = ()\n"
+
 let sra_externs: List String = ["probe", "probe_w", "probe_mix", "probe_ks", "probe_out", "probe_ov", "probe_b"]
 
 # A Sprout `fn` of a struct extern's name (c-structs premise 7): a call reaches it, not the extern.
@@ -790,6 +910,48 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "a match arm named like the extern: built", built_in(prog, ["probe"], "ls_arm"), 1)
           assert_eq(state, "the call keeps the variable", arg_kinds(prog, "ls_arm", "probe", 0), ["var"])
 
+    # A binder named like a callee, at the start, middle and end of a chain, and two of them. Not bundled.
+    special <- typed_unbundled(special_src)
+    match special with
+    | Failed -> assert_true(state, "the special-binder source compiles", false)
+    | Typed prog0 ->
+        do
+          let prog = expand(prog0)
+          let split = \f -> assert_eq(state, f ++ ": every record let splits", records_in(prog, f), 0)
+          assert_eq(state, "before the pass: sb_plain binds two records", binds_in(prog0, "sb_plain"), 2)
+          split("sb_plain")
+          assert_eq(state, "no special binder: the builder inlines", calls_in(prog, "sb_plain", "mk"), 0)
+          split("sb_start")
+          assert_eq(state, "a record let named like a callee at the start: the builder after it inlines", calls_in(prog, "sb_start", "mk"), 0)
+          split("sb_mid")
+          split("sb_end")
+          split("sb_two")
+          split("sb_scalar")
+          assert_eq(state, "a scalar let named like a builder in the middle: the pass walks the chain whole", calls_in(prog, "sb_scalar", "mk"), 0)
+          assert_eq(state, "the whole record at a parameter that is not field-only stays built: sb_bare keeps `dot`", records_in(prog, "sb_bare"), 1)
+          assert_eq(state, "and the let after it splits (one literal left)", binds_in(prog, "sb_bare"), 1)
+          assert_eq(state, "a special record let passed to a field-only callee: both split", records_in(prog, "sb_arg"), 0)
+          assert_eq(state, "and dot inlines at both", calls_in(prog, "sb_arg", "dot"), 0)
+          assert_eq(state, "a record let named like a top-level a callee reads: the copy would read the record, so addb stays", calls_in(prog, "sb_capture", "addb"), 1)
+          assert_eq(state, "and the record is built", records_in(prog, "sb_capture"), 1)
+          assert_eq(state, "the same in the middle of a chain: both addb calls stay", calls_in(prog, "sb_capture_mid", "addb"), 2)
+          assert_eq(state, "a and base stay built, c splits", records_in(prog, "sb_capture_mid"), 2)
+          assert_eq(state, "the value of a variable expected to split is walked as fields even when the split is refused: mk inlines",
+                    calls_in(prog, "sb_capture_builder", "mk"), 0)
+          assert_eq(state, "and addb stays, so the inlined record stays built", records_in(prog, "sb_capture_builder"), 1)
+          split("sb_nested")
+          split("sb_do_start")
+          assert_eq(state, "a special do step at the start: the builder after it inlines", calls_in(prog, "sb_do_start", "mk"), 0)
+          split("sb_do_mid")
+          split("sb_do_end")
+          split("sb_do_two")
+          split("sb_do_scalar")
+          assert_eq(state, "do: a whole record at a parameter that is not field-only stays built", records_in(prog, "sb_do_bare"), 1)
+          assert_eq(state, "do: the builder of a refused split still inlines", calls_in(prog, "sb_do_capture_builder", "mk"), 0)
+          assert_eq(state, "do: and the record stays built", records_in(prog, "sb_do_capture_builder"), 1)
+          assert_eq(state, "do: the same, both addb calls stay", calls_in(prog, "sb_do_capture", "addb"), 2)
+          assert_eq(state, "a and base stay built, c splits", records_in(prog, "sb_do_capture"), 2)
+
     # Do-step lets and struct extern arguments (docs/record-sra-v0.md §10), bundled.
     sra <- typed_bundled(sra_src, stdlib_root)
     match sra with
@@ -818,7 +980,7 @@ fn main() -> Unit !{IO} =
           assert_eq(state, "and its builder inlines", calls_in(prog, e("ch_do"), e("mk_pair")), 0)
           assert_eq(state, "a chain that rebinds a name: both lets split", records_in(prog, e("ch_shadow")), 0)
           assert_eq(state, "a bare use in the middle of a chain stays built, the others split", records_in(prog, e("ch_bare_middle")), 2)
-          assert_eq(state, "a chain binder named like a callee is walked one let at a time: still splits", records_in(prog, e("ch_callee_name")), 0)
+          assert_eq(state, "a chain binder named like a function (a callee unbundled): still splits", records_in(prog, e("ch_callee_name")), 0)
           assert_eq(state, "before the pass: sk_let builds its V2", built_in(prog0, ext, e("sk_let")), 1)
           assert_eq(state, "a let-bound record at a struct position is not built", built_in(prog, ext, e("sk_let")), 0)
           assert_eq(state, "the call gets the fields as a literal", arg_kinds(prog, e("sk_let"), "probe", 0), ["lit"])

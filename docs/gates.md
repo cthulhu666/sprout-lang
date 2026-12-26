@@ -1421,21 +1421,35 @@ front end and the passes after `rec_inline` are not linear in a long block (BACK
 so a gate on the whole compile would bound them, not this pass. It builds with stage-1: the pass is
 in the probe's source, so the seed's age does not matter.
 
-**Two families**, each N = 100, 200 and 400 record lets of `P(x, y)` read only by field: a `do` block
-with a read after each let, and a `let..in` chain read all at once at the bottom (every variable is read
-beyond all the lets after it, the worst case for a rescan). Per record let, between sizes: ceilings of
-660 objects and 28,000 arena bytes (`do`), 600 and 26,000 (`let`); floors about a quarter of the
-ceilings; growth at 2x length at most 110/100. The probe prints the nodes it ended with, and the gate fails
-if the pass left no fewer than the baseline had, so it cannot price a pass that split nothing.
+**Three families**, each N = 100, 200 and 400 record lets of `P(x, y)` read only by field: a `do` block
+with a read after each let, a `let..in` chain read all at once at the bottom (every variable is read
+beyond all the lets after it, the worst case for a rescan), and `special`, that chain with two record
+lets named like callees, one at the top and one at the bottom. Per record let, between sizes: ceilings of
+660 objects and 28,000 arena bytes (`do`), 600 and 26,000 (`let`), 800 and 36,000 (`special`); floors about a
+quarter of the ceilings; growth at 2x length at most 110/100. The probe prints the nodes it ended with, and
+the gate fails if the pass left no fewer than the baseline had, so it cannot price a pass that split nothing.
+
+**Why `special` is its own probe.** A binder named like a callee is a name `Ctx.special` holds, and the
+batched scans decide such a record let alone ([record-sra-v0.md §10.7](record-sra-v0.md)). The bundler
+renames a local named like a prelude value or an extern and a program's own functions are dotted, so the
+bundled probe cannot make one: `tests/cost/rec_inline_unbundled.sprout` runs the front end without it
+(lexer, parser, `checker.typecheck_typed`, `lowering.lower_program`), as the tests of `test_rec_inline_pass.spr`
+do, and the fixture's callees `scale` and `sum_p` are the names. That probe also counts the calls of those two
+left in `main`: the gate fails unless the baseline has some and the pass leaves none, so a fixture whose
+names stopped being callees (a size cap, a changed eligibility rule) cannot price a pass that never saw a
+special binder.
 
 **Evidence** (2026-12-26). Chain walk: 316 objects and 13,667 bytes per `do` let, growth 104/100 on
 both counters; 287 and 12,339 per `let..in` let, growth 104/100 and 105/100 (the sets and dicts it reads
 are trees). The one-let walk, on the same fixtures: 156,311 objects and 5.3 MB per `do` let at the
 first size, growth 380/100 and 372/100; 83,320 objects, growth 369/100 and 358/100 for `let..in`. Both
-fail the ceilings and the growth arm.
+fail the ceilings and the growth arm. The `special` chain: 398 objects and 18,205 bytes per let, growth
+103/100. The same chain on the code before special lets were decided alone (a chain with any special
+binder walked one let at a time): 25,148 objects and 1.24 MB per let at the first size, growth 205/100;
+it fails all three arms.
 
-`ci-fast-gates` runs it as its own entry: it builds its own probe and shares nothing with the
-stage-2 entry.
+`ci-fast-gates` runs it as its own entry: it builds its own probes (bundled and unbundled) and shares
+nothing with the stage-2 entry.
 
 ## Root verifier — `just verify-roots`
 

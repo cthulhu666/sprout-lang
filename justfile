@@ -5798,7 +5798,8 @@ scc-cost-gate: bootstrap-from-seed build-stage2
   SPROUT_SCC_COST_STDLIB="{{stdlib_root}}" bash scripts/scc_cost_gate.sh
 
 # Prices `rec_inline` per record let: a `do` block and a `let..in` chain of N record lets at three
-# doubling sizes. The probe (tests/cost/rec_inline_pass.sprout) is a compiled program that runs the
+# doubling sizes, and an unbundled chain with binders named like callees. The probes
+# (tests/cost/rec_inline_pass.sprout, rec_inline_unbundled.sprout) are compiled programs that run the
 # pass or not, so, as in json-cost-gate, the budget is on the difference; the working tree's pass is
 # in the probe's own source, so stage-1 is enough (docs/gates.md §Splitting record lets).
 rec-inline-cost-gate: bootstrap-from-seed
@@ -5807,7 +5808,11 @@ rec-inline-cost-gate: bootstrap-from-seed
   SRC="tests/cost/rec_inline_pass.sprout"
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$SRC" > "{{build_dir}}/rec_inline_cost.ll"
   clang "{{build_dir}}/rec_inline_cost.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/rec_inline_cost"
+  # The same pass on a program nobody bundled, where a binder can be named like a callee.
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/cost/rec_inline_unbundled.sprout > "{{build_dir}}/rec_inline_unbundled.ll"
+  clang "{{build_dir}}/rec_inline_unbundled.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/rec_inline_unbundled"
   SPROUT_REC_INLINE_COST_BIN="{{build_dir}}/rec_inline_cost" \
+  SPROUT_REC_INLINE_UNB_BIN="{{build_dir}}/rec_inline_unbundled" \
   SPROUT_REC_INLINE_COST_STDLIB="{{stdlib_root}}" bash scripts/rec_inline_cost_gate.sh
 
 # Post-rooting root verifier (stdlib/compiler/ir_verify.sprout): with

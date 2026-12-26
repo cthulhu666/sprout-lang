@@ -60,11 +60,12 @@ import stdlib.string as string
 # `let..in` does: the steps are one chain (`walk_do`), each `let x = e` a link whose body is the steps
 # after it, and the lets that come out are steps again. A chain of lets, or of steps, is walked in one
 # pass over its spine (`walk_spine`), so a block of N record lets costs N scans, not N^2 (§10.7);
-# `walk_let` and `walk_steps` are the one-let walk it falls back on. A struct extern's argument
-# position (`Sinks`, `sink_positions`) reads its record by field, as a field-only parameter does: `x`
-# passed there whole counts as a field read, and the split rewrites it to the literal of its fields' variables
-# (`sub_sink_arg`), which `ast_to_ir` passes on as leaves without building a record. A builder call
-# at such a position has its arguments let-bound in order (`walk_sink_call`), so its let splits too.
+# `walk_let` and `walk_steps` are the one-let walk, kept for the walk of a callee's body, where
+# `Ctx.special` is not known yet. A struct extern's argument position (`Sinks`, `sink_positions`) reads
+# its record by field, as a field-only parameter does: `x` passed there whole counts as a field read,
+# and the split rewrites it to the literal of its fields' variables (`sub_sink_arg`), which `ast_to_ir`
+# passes on as leaves without building a record. A builder call at such a position has its arguments
+# let-bound in order (`walk_sink_call`), so its let splits too.
 #
 # Fields are bound in DECLARATION order, which is the order lowering evaluates a literal in, not
 # the order the source wrote them, so traps and effects happen in the same order. A field no one
@@ -171,9 +172,11 @@ type Build = BuildLit String | BuildBranch String | BuildNone
 # above the current point binds: a copy of a callee that reads a top-level of such a name would
 # read the local instead, so that call stays (`captures`). `pure` is the top-level functions
 # with no effect row. `special` is every name whose presence in `locals` changes a decision of the
-# occurrence scans (`occ`): a callee, a free name of one, a struct extern (`special_names`); a
-# chain of lets one of whose binders is such a name is walked one let at a time (`walk_chain_let`).
-# `Nothing` means every name is, as while the callees are being prepared.
+# occurrence scans (`occ`): a callee, a free name of one, a struct extern (`special_names`); a record
+# let of a chain named so is decided alone (`prescan_go`, `back_barrier`). The bundler renames a local
+# named like a prelude value or an extern, and a program's own functions are dotted, so only an
+# unbundled program has such a binder. `Nothing` means every name is, as while the callees are being
+# prepared: chains are walked one let at a time.
 type Ctx = (recs: Dict String (List String), callees: Dict String Callee, flat: Set String, locals: Set String, pure: Set String, sinks: Sinks, special: Maybe (Set String))
 
 # The names a binder above a site can change the scans' answer at: every callee, every top-level a
@@ -961,10 +964,15 @@ fn record_source(scrut: typed_ast.TypedExpr, cx: Ctx) -> Maybe String =
 #      old way (`back_barrier`): the part after it is assembled, the let is split by `split_let` and
 #      walked again by `rewalk_split` as before, and the result is the tail of the links before it.
 #
-# What a chain needs of the names it binds: that none is a name the scans read `locals` for
-# (`Ctx.special`). A scan of one variable then gives the same answer with the chain's other binders in
-# `locals` as without them, which the batched scans cannot tell. Else the chain is walked one let at a
-# time.
+# What the batched scans cannot tell is the binder of a record let whose name the scans read `locals`
+# for (`Ctx.special`). They run with every binder above in `locals`, so a scan of one variable
+# gives `split_expected`'s answer, which has the variable's own binder out of `locals`, unless the
+# variable's name is special: the call it heads, or a callee that reads a top-level of that name,
+# is then read differently. Such a record let is `ExAlone`: its `split_expected` is one scan of
+# the body, made alone and once (`prescan_go`), and the link goes through step 4 whatever it holds.
+# Any other binder, special or not, is in `locals` in the batched scan where it is in the
+# one-let walk. A chain with a bounded number of special record lets costs a bounded number of
+# scans more.
 # ---------------------------------------------------------------------------
 
 # What the chain is made of: the lets of a `let..in` chain (the demand its tail is walked with), or the
@@ -975,8 +983,10 @@ type Spine = LetSpine Demand | DoSpine types.Type source.SourcePos
 type Shape = ShLet String source.SourcePos types.Type source.SourcePos | ShStep typed_ast.TypedDoStep
 
 # A link before its value is walked. `value` is what the let binds or the step evaluates, `last` a step
-# with none after it, `from` the steps from this one on (a `do` only).
-type Raw = (shape: Shape, value: typed_ast.TypedExpr, last: Bool, from: List typed_ast.TypedDoStep)
+# with none after it, `from` the steps from this one on (a `do` only), `body` what a let of a chain
+# scopes over, as the source wrote it (a `let..in` chain only: a `do`'s is made of `from`).
+type Raw = (shape: Shape, value: typed_ast.TypedExpr, last: Bool, from: List typed_ast.TypedDoStep,
+            body: Maybe typed_ast.TypedExpr)
 
 # The parts of a let that `split_let` reads: its variable, the position of its pattern, and the type and
 # position of the let, which are the `do` block's for a step.
@@ -1036,7 +1046,7 @@ fn let_info(spine: Spine, r: Raw) -> Maybe LetInfo =
 fn let_links(e: typed_ast.TypedExpr, acc: List Raw) -> (List Raw, typed_ast.TypedExpr) =
   match e with
   | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] t p ->
-      let_links(body, Cons (Raw(shape = ShLet(x, vp, t, p), value = scrut, last = false, from = []), acc))
+      let_links(body, Cons (Raw(shape = ShLet(x, vp, t, p), value = scrut, last = false, from = [], body = Just(body)), acc))
   | _ -> (list_reverse(acc), e)
 
 fn do_links(steps: List typed_ast.TypedDoStep, acc: List Raw) -> List Raw =
@@ -1046,7 +1056,7 @@ fn do_links(steps: List typed_ast.TypedDoStep, acc: List Raw) -> List Raw =
       let last = match rest with
                  | [] -> true
                  | _ -> false
-      in do_links(rest, Cons (Raw(shape = ShStep(s), value = typed_ast.step_value(s), last = last, from = steps), acc))
+      in do_links(rest, Cons (Raw(shape = ShStep(s), value = typed_ast.step_value(s), last = last, from = steps, body = Nothing), acc))
 
 fn is_let_shape(sh: Shape) -> Bool =
   match sh with
@@ -1057,25 +1067,56 @@ fn is_let_shape(sh: Shape) -> Bool =
       | typed_ast.TDoBindStep _ _ _ -> false
       | typed_ast.TDoExprStep _ -> false
 
-# For each link, whether `split_expected` says yes to it, and whether any link is a record source (a
-# chain with none has no decision to batch). One scan of the chain, for every record let's variable.
-fn prescan(raws: List Raw, tail: Maybe typed_ast.TypedExpr, cx: Ctx) -> (List Bool, Bool) =
-  let (cands, env, cx1, bad) = prescan_go(raws, cx, dict_empty(), 0, [], set_empty())
+# What the batched walk does with a link, as `split_expected` decides it: `ExNo` (the let does not split,
+# or is no record let), `ExBatch` (it splits when the walk finds it can), `ExAlone` (the same, but the
+# variable is a name the scans read `locals` for, so `back_barrier` decides it alone).
+type Ex = ExNo | ExBatch | ExAlone
+
+# What the scan says of a link before the answers are read: no record let, a candidate whose use is
+# found by the scan of the whole chain, or one whose answer was found alone (`Bool`).
+type Pre = PreNo | PreBatch | PreAlone Bool
+
+# For each link, what `split_expected` says of it. One scan of the chain, for every record let's
+# variable but a special one, which is asked alone (`alone_expected`): the scan reads `cx.locals`, and
+# the batched one has a variable's own binder in it below its let, which `split_expected` does not.
+fn prescan(spine: Spine, raws: List Raw, tail: Maybe typed_ast.TypedExpr, sp: Set String, cx: Ctx) -> List Ex =
+  let (pres, env, cx1, bad) = prescan_go(spine, sp, raws, cx, dict_empty(), 0, [], set_empty())
       bad1 = match tail with
              | Just e -> occ(Expect, env, cx1, e, bad)
              | Nothing -> bad
-  in (expected_flags(list_reverse(cands), bad1, 0, []), any(\c -> c, cands))
+  in expected_flags(list_reverse(pres), bad1, 0, [])
 
-fn prescan_go(raws: List Raw, cx: Ctx, env: Dict String Cand, id: Int, cands: List Bool, bad: Set Int) ->
-    (List Bool, Dict String Cand, Ctx, Set Int) =
+fn prescan_go(spine: Spine, sp: Set String, raws: List Raw, cx: Ctx, env: Dict String Cand, id: Int,
+              pres: List Pre, bad: Set Int) -> (List Pre, Dict String Cand, Ctx, Set Int) =
   match raws with
-  | [] -> (cands, env, cx, bad)
+  | [] -> (pres, env, cx, bad)
   | [r | rest] ->
       let bad1 = occ(Expect, env, cx, r.value, bad)
           names = shape_binders(r.shape)
           cand = is_let_shape(r.shape) && !r.last && source_record(r.value, cx)
-          env1 = if cand then env_with(names, Cand(id = id, sx = no_sx()), env) else env_without(env, names)
-      in prescan_go(rest, cx_bind_locals(cx, names), env1, id + 1, Cons(cand, cands), bad1)
+          special = cand && any(\n -> set_member(n, sp), names)
+          pre = if !cand then PreNo
+                else if special then PreAlone(alone_expected(spine, r, names, cx))
+                else PreBatch
+          env1 = if cand && !special then env_with(names, Cand(id = id, sx = no_sx()), env) else env_without(env, names)
+      in prescan_go(spine, sp, rest, cx_bind_locals(cx, names), env1, id + 1, Cons(pre, pres), bad1)
+
+# `split_expected` of a record let whose variable is special: its variable in `x`'s scan, over the
+# body as the source wrote it, in the context where the let stands. The cost is one scan of what
+# follows, once per such let.
+fn alone_expected(spine: Spine, r: Raw, names: List String, cx: Ctx) -> Bool =
+  match (names, own_body(spine, r)) with
+  | ([x | _], Just body) -> splittable(x, cx, body)
+  | _ -> false
+
+# What the let of `r` scopes over.
+fn own_body(spine: Spine, r: Raw) -> Maybe typed_ast.TypedExpr =
+  match r.body with
+  | Just b -> Just(b)
+  | Nothing ->
+      match (spine, r.from) with
+      | (DoSpine t p, [_ | rest]) -> Just(typed_ast.TDo(rest, t, p))
+      | _ -> Nothing
 
 # `cand` for the variable of a let, over what is bound before.
 fn env_with(names: List String, c: Cand, env: Dict String Cand) -> Dict String Cand =
@@ -1083,18 +1124,19 @@ fn env_with(names: List String, c: Cand, env: Dict String Cand) -> Dict String C
   | [x | _] -> dict_set(x, c, env)
   | [] -> env
 
-fn expected_flags(cands: List Bool, bad: Set Int, id: Int, acc: List Bool) -> List Bool =
-  match cands with
+fn expected_flags(pres: List Pre, bad: Set Int, id: Int, acc: List Ex) -> List Ex =
+  match pres with
   | [] -> list_reverse(acc)
-  | [c | rest] -> expected_flags(rest, bad, id + 1, Cons(c && !set_member(id, bad), acc))
-
-# No name the chain binds is one the scans read `locals` for.
-fn chain_safe(raws: List Raw, sp: Set String) -> Bool =
-  all(\r -> all(\n -> !set_member(n, sp), shape_binders(r.shape)), raws)
+  | [c | rest] ->
+      let ex = match c with
+               | PreNo -> ExNo
+               | PreBatch -> if set_member(id, bad) then ExNo else ExBatch
+               | PreAlone yes -> if yes then ExAlone else ExNo
+      in expected_flags(rest, bad, id + 1, Cons(ex, acc))
 
 # The walk of the links, in order, as `walk_let` does it for each. Links come back innermost first, with
 # the context, state and candidates after the last.
-fn forward(spine: Spine, raws: List Raw, exs: List Bool, cx: Ctx, g: Gen, env: Dict String Cand, id: Int,
+fn forward(spine: Spine, raws: List Raw, exs: List Ex, cx: Ctx, g: Gen, env: Dict String Cand, id: Int,
            acc: List Link) -> (List Link, Ctx, Gen, Dict String Cand) =
   match raws with
   | [] -> (acc, cx, g, env)
@@ -1102,13 +1144,18 @@ fn forward(spine: Spine, raws: List Raw, exs: List Bool, cx: Ctx, g: Gen, env: D
       match exs with
       | [] -> (acc, cx, g, env)
       | [ex | exrest] ->
-          let (s, ch1, g1) = walk(r.value, if ex then OnlyFields else AsValue, cx, g)
-              (flat, held) = match (if ex then split_value_cost(s, cx) else Nothing) with
+          let expected = is_expected(ex)
+              (s, ch1, g1) = walk(r.value, if expected then OnlyFields else AsValue, cx, g)
+              (flat, held) = match (if expected then split_value_cost(s, cx) else Nothing) with
                              | Just k -> if k <= g1.budget then (true, k) else (false, 0)
                              | Nothing -> (false, 0)
               info = let_info(spine, r)
               names = shape_binders(r.shape)
-              role = if flat then link_role(s, cx) else RPlain
+              role = if !flat then RPlain
+                     else
+                       match ex with
+                       | ExAlone -> RBarrier
+                       | _ -> link_role(s, cx)
               cx1 = match info with
                     | Just i -> bind_flat(cx, i.x, flat)
                     | Nothing -> cx_bind_names(cx, names)
@@ -1119,6 +1166,12 @@ fn forward(spine: Spine, raws: List Raw, exs: List Bool, cx: Ctx, g: Gen, env: D
               link = Link(shape = r.shape, info = info, value = s, ch1 = ch1, role = role, held = held, cx = cx,
                           env = env, id = id, from = r.from)
           in forward(spine, rest, exrest, cx1, g1 with (budget = g1.budget - held), env1, id + 1, Cons(link, acc))
+
+fn is_expected(ex: Ex) -> Bool =
+  match ex with
+  | ExNo -> false
+  | ExBatch -> true
+  | ExAlone -> true
 
 # What `split_let` does with the walked value of a flat let. A literal whose fields are not record sources
 # in turn splits as `split_literal` does; branches, or such a field, only `split_let` handles.
@@ -1240,22 +1293,20 @@ fn wrap_layer(inner: Blob, l: Layer) -> Blob =
       | BlobE _ -> inner
       | BlobS steps -> BlobS(Cons(s, steps))
 
-# `raws` walked in one pass. `Nothing` when a name the chain binds is one the scans read (`chain_safe`):
-# the caller walks it one let at a time. Else the chain as it comes out, whether it changed, and the state.
+# `raws` walked in one pass: the chain as it comes out, whether it changed, and the state. `sp` is
+# `Ctx.special`.
 fn walk_spine(spine: Spine, raws: List Raw, tail0: Maybe typed_ast.TypedExpr, sp: Set String, cx: Ctx, g: Gen) ->
-    Maybe(Blob, Bool, Gen) =
-  let (exs, any_cand) = prescan(raws, tail0, cx)
-  in if any_cand && !chain_safe(raws, sp) then Nothing
-     else
-       let (links, cx1, g1, env1) = forward(spine, raws, exs, cx, g, dict_empty(), 0, [])
-           (tail, ch_tail, g2) = match tail0 with
-                                 | Just t ->
-                                     let (t1, c, gg) = walk(t, dm_of(spine), cx1, g1)
-                                     in (BlobE(t1), c, gg)
-                                 | Nothing -> (BlobS([]), false, g1)
-           st = backward(spine, links,
-                         Back(frames = [], tail = tail, bad = occ_blob(env1, cx1, tail, set_empty()), chg = ch_tail, g = g2))
-       in Just((if st.chg then assemble(st.frames, st.tail, cx) else st.tail, st.chg, st.g))
+    (Blob, Bool, Gen) =
+  let exs = prescan(spine, raws, tail0, sp, cx)
+      (links, cx1, g1, env1) = forward(spine, raws, exs, cx, g, dict_empty(), 0, [])
+      (tail, ch_tail, g2) = match tail0 with
+                            | Just t ->
+                                let (t1, c, gg) = walk(t, dm_of(spine), cx1, g1)
+                                in (BlobE(t1), c, gg)
+                            | Nothing -> (BlobS([]), false, g1)
+      st = backward(spine, links,
+                    Back(frames = [], tail = tail, bad = occ_blob(env1, cx1, tail, set_empty()), chg = ch_tail, g = g2))
+  in (if st.chg then assemble(st.frames, st.tail, cx) else st.tail, st.chg, st.g)
 
 # A let, with the lets in its body, walked as one chain.
 fn walk_chain_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String, vp: source.SourcePos,
@@ -1265,13 +1316,10 @@ fn walk_chain_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String,
   | Nothing -> walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
   | Just sp ->
       let (raws, tail) = let_links(e, [])
-      in match walk_spine(LetSpine(dm), raws, Just(tail), sp, cx, g) with
-         | Nothing -> walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
-         | Just res ->
-             let (blob, ch, g1) = res
-             in match blob with
-                | BlobE r -> if ch then (r, true, g1) else (e, false, g1)
-                | BlobS _ -> (e, false, g1)
+          (blob, ch, g1) = walk_spine(LetSpine(dm), raws, Just(tail), sp, cx, g)
+      in match blob with
+         | BlobE r -> if ch then (r, true, g1) else (e, false, g1)
+         | BlobS _ -> (e, false, g1)
 
 # The steps of a `do`, walked as one chain.
 fn walk_do(steps: List typed_ast.TypedDoStep, t: types.Type, p: source.SourcePos, cx: Ctx, g: Gen) ->
@@ -1279,13 +1327,10 @@ fn walk_do(steps: List typed_ast.TypedDoStep, t: types.Type, p: source.SourcePos
   match cx.special with
   | Nothing -> walk_steps(steps, t, p, cx, g, [], false)
   | Just sp ->
-      match walk_spine(DoSpine(t, p), do_links(steps, []), Nothing, sp, cx, g) with
-      | Nothing -> walk_steps(steps, t, p, cx, g, [], false)
-      | Just res ->
-          let (blob, ch, g1) = res
-          in match blob with
-             | BlobS ss -> if ch then (ss, true, g1) else (steps, false, g1)
-             | BlobE _ -> (steps, false, g1)
+      let (blob, ch, g1) = walk_spine(DoSpine(t, p), do_links(steps, []), Nothing, sp, cx, g)
+      in match blob with
+         | BlobS ss -> if ch then (ss, true, g1) else (steps, false, g1)
+         | BlobE _ -> (steps, false, g1)
 
 # ---------------------------------------------------------------------------
 # Branches that build a record (docs/record-sra-v0.md §9).

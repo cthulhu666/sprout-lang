@@ -1,0 +1,59 @@
+module main
+
+import stdlib.argv as argv
+import stdlib.fs as fs
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.checker as checker
+import stdlib.compiler.lowering as lowering
+import stdlib.compiler.rec_inline as rec_inline
+import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.typed_ast as typed_ast
+
+# `scripts/rec_inline_cost_gate.sh` prices `rec_inline.expand_program` on a program nobody bundled with
+# this, as tests/cost/rec_inline_pass.sprout does on a bundled one: argument 0 is the file, 2 `baseline`
+# skips the pass (argument 1, the stdlib root, is unused: the front end here has no prelude). The
+# bundler renames a local that has the name of a prelude value or an extern, and a program's own
+# functions are dotted, so only an unbundled program has a binder named like a callee. It also prints
+# how many calls to `sum_p` and `scale` the body of `main` holds: the fixture has callees by those names,
+# and a pass that inlined none would price nothing.
+
+fn count_calls(e: typed_ast.TypedExpr) -> Int =
+  let here = match e with
+             | typed_ast.TCall (typed_ast.TVar f _ _) _ _ _ -> if f == "sum_p" || f == "scale" then 1 else 0
+             | _ -> 0
+  in list_fold(\ (acc, x) -> acc + count_calls(x), here, typed_ast.children(e))
+
+fn decl_calls(d: typed_ast.TypedDecl) -> Int =
+  match d with
+  | typed_ast.TFnDecl "main" _ _ _ _ body -> count_calls(body)
+  | _ -> 0
+
+fn calls_in_main(prog: typed_ast.TypedProgram) -> Int =
+  match prog with
+  | typed_ast.TypedProgram decls -> list_fold(\ (acc, d) -> acc + decl_calls(d), 0, decls)
+
+fn expand(prog: typed_ast.TypedProgram) -> typed_ast.TypedProgram =
+  match prog with
+  | typed_ast.TypedProgram decls -> rec_inline.expand_program(prog, c_layout.struct_externs(decls))
+
+fn run(src: String, baseline: Bool) -> Unit !{IO} =
+  let Ok toks = lexer.tokenize(src) else print("cost-probe error: lex")
+      Ok prog = parser.parse_program(toks) else print("cost-probe error: parse")
+  in
+    do
+      tc <- checker.typecheck_typed(prog, Nil)
+      match tc with
+      | typed_ast.TypedErr _ msg -> print(`cost-probe error: ${msg}`)
+      | typed_ast.TypedOk typed_prog env ->
+          let lowered = lowering.lower_program(typed_prog, env)
+              out = if baseline then lowered else expand(lowered)
+          in print(`cost-probe nodes=${int_to_string(typed_ast.node_count(out))} calls=${int_to_string(calls_in_main(out))}`)
+
+fn main() -> Unit !{IO} =
+  match (argv.get(0), argv.get(2)) with
+  | (Ok (Just path), Ok mode) ->
+      match fs.read_text(path) with
+      | Ok src -> run(src, mode == Just("baseline"))
+      | Err _ -> print("cost-probe error: read")
+  | _ -> print("usage: rec_inline_unbundled <file> <unused> [baseline]")

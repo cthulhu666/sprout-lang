@@ -281,8 +281,8 @@ Then smoke shape, golden IR (read the diff), GC stress, reseed, `just dod`, benc
    self-compile time does not move outside noise (4.1–4.3 s either way; IR +0.15%). The gap is
    repeated `q.v` loads: `sprout_field` was an opaque call, so LLVM could not merge them.
    Declaring it `memory(read)` in the emitted IR gave 87.6 ms for both.
-3. ~~`if`/`match` in callee bodies, branch builders, the re-split of a record field~~ (§9). The
-   rest, `do`-let and `with` updates, is the BACKLOG entry **`rec_inline` gaps**.
+3. ~~`if`/`match` in callee bodies, branch builders, the re-split of a record field~~ (§9),
+   ~~`do`-let~~ (§10). The rest, `with` updates, is the BACKLOG entry **`rec_inline` gaps**.
    The `q.v` reload gap is closed: field reads lower to an inline load, which LLVM merges. Same
    bench: 126/128 → 62/64 ms with the pass, hand-expanded 104/106 → 62/64 ms.
 
@@ -603,14 +603,30 @@ measures, with the later passes left out.
    (`back_barrier`): the part after it is rebuilt, the let is split by `split_let` and `rewalk_split`
    walks the result.
 
-A chain whose binders include a name the scans read `locals` for (a callee, a free name of one, a struct
-extern: `Ctx.special`) is walked one let at a time, because a batched scan cannot tell what such a binder
-changes. `Ctx.flat` is a `Set`, so a binder removes its name in log time. The output is the one-let walk's:
-all of `tests/stdlib/compiler/test_rec_inline_pass.spr` and `tests/stdlib/test_rec_*.spr` pass unchanged,
-and the compiler's self-compile, all `examples/` and the corpus of §10.5 emit byte-identical IR.
+**Special binders.** The scans read `locals` for a name that heads a call (a callee, a struct extern) and
+for the top-levels a callee reads (`captures`): `Ctx.special` holds those names. The batched scan of a
+record let's variable `x` has `x` itself in `locals` below the let, which `split_expected` does not, so the
+two disagree when `x` is special (`let base = mk(n) in addb(base)`, where `addb` reads the top-level `base`:
+`split_expected` says yes, the batched scan no, and the answer decides whether `mk(n)` is walked as fields).
+Every other binder is in `locals` in both at the same places, a special one that binds no record let too.
+So a record let with a special variable is decided alone: `prescan_go` asks `splittable` of its body once,
+keeps it out of the batched scan's variables, and `forward` gives the link `RBarrier`, which `back_barrier`
+does as the one-let walk does (assemble what follows, `split_let`, `rewalk_split`). A chain with S such lets
+costs S scans and assemblies of the rest of the block more, so linear for a bounded S. Before this, one
+special binder anywhere in a chain sent the whole chain to the one-let walk, quadratic in the lets before
+the last of them. The bundler renames a local named like a prelude value or an extern (`$l_` prefix) and a
+program's own functions are dotted, so a bundled program has no special binder; only an unbundled one does
+(the typed ASTs of `test_rec_inline_pass.spr`, `tests/stdlib/compiler/test_unbundled_main.spr`).
+
+`Ctx.flat` is a `Set`, so a binder removes its name in log time. The output is the one-let walk's: all of
+`tests/stdlib/compiler/test_rec_inline_pass.spr` and `tests/stdlib/test_rec_*.spr` pass unchanged, and the
+compiler's self-compile, all `examples/` and the corpus of §10.5 emit byte-identical IR. The special-binder
+cases (record lets named like a callee at the start, middle and end of a chain, two of them, a scalar one) are
+the `sb_*` functions of `test_rec_inline_pass.spr`, with the results of the one-let walk.
 
 **Guard.** `just rec-inline-cost-gate` ([gates.md](gates.md) §Splitting record lets): the pass alone,
-over a `do` block and a `let..in` chain of N record lets at N = 100, 200, 400. Per record let: 316 / 287
-objects and 13.7 / 12.3 KB of arena (`do` / `let`), growth 104/100 at 2N. The same gate on the code before
-this change reads 156 K objects per let at the first size and 380/100 growth. Real code is far from
+over a `do` block and a `let..in` chain of N record lets at N = 100, 200, 400, and an unbundled chain with
+two special record lets. Per record let: 316 / 287 / 398 objects and 13.7 / 12.3 / 18.2 KB of arena (`do` /
+`let` / special), growth 104/100 at 2N. The same gate on the one-let walk reads 156 K objects per let at the
+first size and 380/100 growth, and 25 K and 205/100 on the special chain. Real code is far from
 this: the 98 examples and the compiler show no change in compile time (§10.6).

@@ -9,7 +9,13 @@
 # The chain walk (`rec_inline.walk_chain_let`, `walk_do`) does all the scans and rewrites of a
 # block in one pass each.
 #
-# The fixtures are two blocks at three doubling sizes (scripts/gen_rec_inline_cost.py): a `do`
+# The chain walk batches the scans, which is exact unless a binder is a record let named like a callee
+# (a name `Ctx.special` holds: the scans read `locals` for it). The bundler renames a local named like
+# a prelude value or an extern, and a program's own functions are dotted, so only an unbundled program
+# has one, and a third family prices that (`special`, over tests/cost/rec_inline_unbundled.sprout):
+# such a chain used to be walked one let at a time, quadratic, and now only its special lets are.
+#
+# The fixtures are blocks at three doubling sizes (scripts/gen_rec_inline_cost.py): a `do`
 # with a read after each let, and a `let..in` chain read all at once at the bottom. The gate counts
 # ALLOCATIONS (`SPROUT_DEBUG_ALLOC=1`), which repeat exactly from run to run and across platforms.
 # It does not compile them. tests/cost/rec_inline_pass.sprout checks a fixture and then runs the
@@ -19,12 +25,15 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="${SPROUT_REC_INLINE_COST_BIN:-$ROOT/build/rec_inline_cost}"
 STDLIB="${SPROUT_REC_INLINE_COST_STDLIB:-$ROOT/stdlib}"
+UNB_BIN="${SPROUT_REC_INLINE_UNB_BIN:-$ROOT/build/rec_inline_unbundled}"
 GEN="$ROOT/scripts/gen_rec_inline_cost.py"
 
-if [ ! -x "$BIN" ]; then
-  echo "ERROR: $BIN not found; run: just rec-inline-cost-gate" >&2
-  exit 1
-fi
+for b in "$BIN" "$UNB_BIN"; do
+  if [ ! -x "$b" ]; then
+    echo "ERROR: $b not found; run: just rec-inline-cost-gate" >&2
+    exit 1
+  fi
+done
 
 work=$(mktemp -d /tmp/sprout_rec_inline_cost_XXXXXX)
 trap 'rm -rf "$work"' EXIT
@@ -41,33 +50,41 @@ require_unique() {
   exit 1
 }
 
-# probe <fixture> <expand|baseline> <prefix>: the counters of one run, in <prefix>_obj, <prefix>_bytes
-# and <prefix>_nodes. A run that fails still prints a report, of a run that stopped early, so the
-# exit status and the probe's own line are what say it worked.
+# probe <fixture> <expand|baseline> <prefix>: the counters of one run, in <prefix>_obj, <prefix>_bytes,
+# <prefix>_nodes and, for the unbundled probe, <prefix>_calls. A run that fails still prints a report,
+# of a run that stopped early, so the exit status and the probe's own line are what say it worked.
+# $PROBE_BIN is the probe in use.
 probe() {
-  local fixture="$1" mode="$2" prefix="$3" out="$work/$3.out" err="$work/$3.err" status nodes
-  SPROUT_DEBUG_ALLOC=1 "$BIN" "$fixture" "$STDLIB" "$mode" > "$out" 2> "$err"
+  local fixture="$1" mode="$2" prefix="$3" out="$work/$3.out" err="$work/$3.err" status nodes calls
+  SPROUT_DEBUG_ALLOC=1 "$PROBE_BIN" "$fixture" "$STDLIB" "$mode" > "$out" 2> "$err"
   status=$?
-  nodes=$(sed -n 's/^cost-probe nodes=\([0-9]*\)$/\1/p' "$out")
+  nodes=$(sed -n 's/^cost-probe nodes=\([0-9]*\)\( calls=[0-9]*\)\{0,1\}$/\1/p' "$out")
+  calls=$(sed -n 's/^cost-probe nodes=[0-9]* calls=\([0-9]*\)$/\1/p' "$out")
   if [ "$status" -ne 0 ] || [ -z "$nodes" ]; then
-    echo "FAIL: $BIN $fixture $mode exited $status, said: $(cat "$out")" >&2
+    echo "FAIL: $PROBE_BIN $fixture $mode exited $status, said: $(cat "$out")" >&2
     cat "$err" >&2
     exit 1
   fi
   require_unique "$err" sprout_obj
   require_unique "$err" arena_bytes
-  eval "${prefix}_obj=$(counter "$err" sprout_obj) ${prefix}_bytes=$(counter "$err" arena_bytes) ${prefix}_nodes=$nodes"
+  eval "${prefix}_obj=$(counter "$err" sprout_obj) ${prefix}_bytes=$(counter "$err" arena_bytes) ${prefix}_nodes=$nodes ${prefix}_calls=${calls:--1}"
 }
 
 # Hundredths. Chain walk: 104/100 and 105/100 (the sets and dicts it reads are logarithmic), which is
-# why the budget has 5 to spare. One let at a time: 380/100 on the `do`, 369/100 on the `let`.
+# why the budget has 5 to spare. One let at a time: 380/100 on the `do`, 369/100 on the `let`, 420/100
+# with special binders.
 MAX_GROWTH_PCT=110
 over=0
 
-# price_family <name> <shape> <n> <max objects> <max bytes> <min objects> <min bytes>
-# <n> is the smallest size; the others are 2n and 4n. The costs are per record let.
+# price_family <name> <shape> <n> <max objects> <max bytes> <min objects> <min bytes> [probe]
+# <n> is the smallest size; the others are 2n and 4n. The costs are per record let. `unbundled` as
+# the last argument runs the unbundled probe, which also says how many calls of the fixture's callees
+# `main` holds: the special binders mean nothing unless those are callees, so the pass must inline
+# all of them and the baseline have some.
 price_family() {
   local name="$1" shape="$2" n="$3" max_obj="$4" max_bytes="$5" min_obj="$6" min_bytes="$7"
+  PROBE_BIN="$BIN"
+  if [ "${8:-}" = unbundled ]; then PROBE_BIN="$UNB_BIN"; fi
   local size cost_obj=() cost_bytes=() i=0
   for size in "$n" $((2 * n)) $((4 * n)); do
     python3 "$GEN" "$shape" "$size" > "$work/fixture_$size.spr" || { echo "FAIL: generator" >&2; exit 1; }
@@ -76,6 +93,13 @@ price_family() {
     if [ "$run_nodes" -ge "$base_nodes" ]; then
       echo "FAIL: the pass left $run_nodes nodes of $base_nodes at size $size ($name): it split nothing," >&2
       echo "      so the costs below would price a pass that did not run." >&2
+      exit 1
+    fi
+    if [ "${8:-}" = unbundled ] && { [ "$run_calls" -ne 0 ] || [ "$base_calls" -le 0 ]; }; then
+      echo "FAIL: $name at size $size: main holds $base_calls calls of sum_p and scale before the pass and" >&2
+      echo "      $run_calls after; expected some, then none. Neither is a callee now, so the fixture's special" >&2
+      echo "      binders are not special and the costs below price nothing (rec_inline.callee_of," >&2
+      echo "      rec_inline.special_names)." >&2
       exit 1
     fi
     cost_obj[$i]=$((run_obj - base_obj))
@@ -127,5 +151,6 @@ price_family() {
 
 price_family "do block" do 100 660 28000 160 6800
 price_family "let chain" let 100 600 26000 140 6100
+price_family "special-binder let chain (unbundled)" special 100 800 36000 100 4500 unbundled
 if [ "$over" -ne 0 ]; then exit 1; fi
 echo "==> rec-inline-cost-gate: within budget"
