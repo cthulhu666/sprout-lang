@@ -74,7 +74,8 @@ about, to show the two agree.
   ones. A name is bound at most once in a pattern, a condition of the branch (`ArmsTy`).
 * **`match`.** `HasType.matchE` has the branches as a fold, `ArmsTy`, in the order of
   `Check.inferArms`: the first branch's type seeds the result and each later one is joined to it
-  (spec §7 rule 8), so no transitivity lemma for `Flows` is needed. A branch's body sees its
+  (spec §7 rule 8), so the rule needs no transitivity of `Flows` (`Flows.trans`,
+  `FlowsTrans.lean`, is for the run-time typing). A branch's body sees its
   pattern's names as locals, in `Check.bindPat`'s order (`bindParams`).
 * **`Join a b r`** holds when `r` is an upper bound of both branch types: both flow into `r`
   ("judged against a fresh result type that neither branch owns, so both are compared as values").
@@ -489,7 +490,8 @@ inductive HasType (T : Table) : Ctx → Expr → Ty → Eff → Prop
 `ArmsTy T Γ ts arms acc eff r ε`: the branches `arms`, after the branches before them gave the
 type `acc` (none before the first) and the effect `eff`, end at the result type `r` and the effect
 `ε`. The first branch's type seeds `acc`; each later one is joined to it as a peer (spec §7 rule 8:
-"A peer join is covered too"). Folding keeps the rule free of a transitivity lemma for `Flows`. -/
+"A peer join is covered too"). Folding keeps the rule free of transitivity of `Flows`
+(`Flows.trans`, `FlowsTrans.lean`, is for the run-time typing). -/
 inductive ArmsTy (T : Table) : Ctx → Ty → List (Pat × Expr) → Option Ty → Eff → Ty → Eff → Prop
   -- structural: no branches left, the fold's result
   | nil (Γ : Ctx) (ts : Ty) (r : Ty) (ε : Eff) : ArmsTy T Γ ts [] (some r) ε r ε

@@ -570,10 +570,16 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        reversed, as `runPlan` types it; a `let` group has one member, and the run reads `fn`s
        by name. `checkProgram_sound` follows from it. The checker accepts a user `print_str`,
        which shadows the prelude's; the semantics follows (`RtEnv.isPrint`).
-     - **2d-4: runtime typing.** `HasType` into the runtime judgment; `Flows` transitivity (by
-       the middle type's size: a parameter and a contravariant argument reverse direction);
-       every type in a derivation `Solved`; value and skolem substitution, under
-       `Program.NoAt` (a value inserted under a binder `@g` is captured without it).
+     - **2d-4: runtime typing**, in three PRs:
+       - ~~**2d-4a: type lemmas.**~~ Landed (`FlowsTrans.lean`, `SkolemSubst.lean`).
+         `Flows.trans` (induction on the size of the middle type: a parameter and a contravariant
+         argument reverse direction; no `Solved` premise), the inversions of `Flows`, `Peel`
+         through a flow (`Peel.of_flows`; both types `Solved`, `b` for the `rest` case's `mkArr`),
+         and `Ty.skSubst`, which keeps a type `Solved` and preserves `Flows` and `Peel`.
+       - **2d-4b:** the runtime judgment `HasTypeR`: `HasType` into it under `Expr.resolve`, and
+         regularity (every type in a derivation `Solved`).
+       - **2d-4c:** value and skolem substitution for `HasTypeR`, under `Program.NoAt` (a value
+         inserted under a binder `@g` is captured without it).
      - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
