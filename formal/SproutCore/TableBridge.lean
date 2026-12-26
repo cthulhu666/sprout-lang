@@ -786,6 +786,7 @@ theorem Program.step_conv (p : Program) (hnd : (p.typeDecls.map (·.1)).Nodup)
   have hctors : p.table.ctors = p.typeDecls.flatMap p.declCtors := rfl
   have hc : ∀ n j, Judgment.marksAt (List.map (fun x => (x.fst, List.map Marks.toPair x.snd)) mt)
       n j = (mt.get n j).toPair := marksAt_conv mt
+  unfold TypeInfo.fieldsOf
   rw [hctors, hflds]
   congr 1
   apply List.ext_getElem (by simp)
@@ -805,46 +806,64 @@ def fixG {α : Type} [BEq α] (F : α → α) : Nat → α → α
   | 0, x => x
   | k + 1, x => if F x == x then x else fixG F k (F x)
 
+/-- A pass that climbs a measure bounded by `N` stops within `N - c x` passes: the bounded fixed
+point is some iterate that `F` leaves fixed. `P` says where `F` climbs strictly. -/
+theorem fixG_reaches {α : Type} [BEq α] [LawfulBEq α] (F : α → α) (P : α → Prop)
+    (c : α → Nat) (N : Nat) (hP : ∀ x, P x → P (F x)) (hb : ∀ x, c x ≤ N)
+    (hstep : ∀ x, P x → F x ≠ x → c x < c (F x)) :
+    ∀ (d : Nat) (x : α), P x → N - c x ≤ d → ∀ f, d ≤ f →
+      ∃ t, t ≤ d ∧ F (iterN F t x) = iterN F t x ∧ fixG F (f + 1) x = iterN F t x := by
+  intro d
+  induction d with
+  | zero =>
+    intro x hx hd f _
+    by_cases hFx : F x = x
+    · refine ⟨0, Nat.le_refl _, hFx, ?_⟩
+      simp [fixG, hFx, iterN]
+    · have := hstep x hx hFx
+      have := hb (F x)
+      have := hb x
+      omega
+  | succ d ih =>
+    intro x hx hd f hf
+    by_cases hFx : F x = x
+    · refine ⟨0, Nat.zero_le _, hFx, ?_⟩
+      simp [fixG, hFx, iterN]
+    · have h1 := hstep x hx hFx
+      have h2 := hb (F x)
+      obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+      obtain ⟨t, ht, hfix, heq⟩ := ih (F x) (hP x hx) (by omega) f' (by omega)
+      refine ⟨t + 1, by omega, hfix, ?_⟩
+      have hne : ¬ (F x == x) = true := by simpa using hFx
+      show fixG F (f' + 1 + 1) x = iterN F t (F x)
+      simp only [fixG, hne]
+      exact heq
+
 /-- A pass that only climbs a measure bounded by `N` reaches a fixed point within `N` passes, so
 `N + 1` passes with early exit give exactly `N` passes. `P` says where `F` climbs strictly. -/
 theorem fixG_eq_iterN {α : Type} [BEq α] [LawfulBEq α] (F : α → α) (P : α → Prop)
     (c : α → Nat) (N : Nat) (hP : ∀ x, P x → P (F x)) (hb : ∀ x, c x ≤ N)
     (hstep : ∀ x, P x → F x ≠ x → c x < c (F x)) :
     ∀ x, P x → fixG F (N + 1) x = iterN F N x := by
-  have key : ∀ (d : Nat) (x : α), P x → N - c x ≤ d → ∀ f, d ≤ f →
-      ∃ t, t ≤ d ∧ F (iterN F t x) = iterN F t x ∧ fixG F (f + 1) x = iterN F t x := by
-    intro d
-    induction d with
-    | zero =>
-      intro x hx hd f _
-      by_cases hFx : F x = x
-      · refine ⟨0, Nat.le_refl _, hFx, ?_⟩
-        simp [fixG, hFx, iterN]
-      · have := hstep x hx hFx
-        have := hb (F x)
-        have := hb x
-        omega
-    | succ d ih =>
-      intro x hx hd f hf
-      by_cases hFx : F x = x
-      · refine ⟨0, Nat.zero_le _, hFx, ?_⟩
-        simp [fixG, hFx, iterN]
-      · have h1 := hstep x hx hFx
-        have h2 := hb (F x)
-        obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-        obtain ⟨t, ht, hfix, heq⟩ := ih (F x) (hP x hx) (by omega) f' (by omega)
-        refine ⟨t + 1, by omega, hfix, ?_⟩
-        have hne : ¬ (F x == x) = true := by simpa using hFx
-        show fixG F (f' + 1 + 1) x = iterN F t (F x)
-        simp only [fixG, hne]
-        exact heq
   intro x hx
-  obtain ⟨t, ht, hfix, heq⟩ := key N x hx (Nat.sub_le _ _) N (Nat.le_refl _)
+  obtain ⟨t, ht, hfix, heq⟩ := fixG_reaches F P c N hP hb hstep N x hx (Nat.sub_le _ _) N
+    (Nat.le_refl _)
   have hN : iterN F N x = iterN F t x := by
     have h := iterN_add F t (N - t) x
     rw [Nat.add_sub_of_le ht] at h
     rw [h, iterN_fixed F _ hfix]
   rw [heq, hN]
+
+/-- `fixG_eq_iterN`'s companion: the result of the bounded fixed point is a fixed point. -/
+theorem fixG_fixed {α : Type} [BEq α] [LawfulBEq α] (F : α → α) (P : α → Prop)
+    (c : α → Nat) (N : Nat) (hP : ∀ x, P x → P (F x)) (hb : ∀ x, c x ≤ N)
+    (hstep : ∀ x, P x → F x ≠ x → c x < c (F x)) :
+    ∀ x, P x → F (fixG F (N + 1) x) = fixG F (N + 1) x := by
+  intro x hx
+  obtain ⟨t, -, hfix, heq⟩ := fixG_reaches F P c N hP hb hstep N x hx (Nat.sub_le _ _) N
+    (Nat.le_refl _)
+  rw [heq]
+  exact hfix
 
 theorem MarkTab.fix_eq (types : List TypeInfo) (ctors : List CtorInfo) :
     ∀ (k : Nat) (mt : MarkTab),
@@ -951,18 +970,17 @@ def MarkTab.Canon (types : List TypeInfo) (x : MarkTab) : Prop :=
 
 theorem MarkTab.step_eq (types : List TypeInfo) (ctors : List CtorInfo) (x : MarkTab) :
     MarkTab.step types ctors x = types.map fun ti => (ti.name, (List.range ti.nparams).map fun i =>
-      (x.get ti.name i).join (genMarksList x.get i true
-        ((ctors.filter (·.ty == ti.name)).flatMap (·.fields)))) := rfl
+      (x.get ti.name i).join (genMarksList x.get i true (TypeInfo.fieldsOf ctors ti))) := rfl
 
 theorem MarkTab.get_step {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
     (ctors : List CtorInfo) (x : MarkTab) {ti : TypeInfo} (hti : ti ∈ types) {i : Nat}
     (hi : i < ti.nparams) :
-    (MarkTab.step types ctors x).get ti.name i = (x.get ti.name i).join (genMarksList x.get i true
-        ((ctors.filter (·.ty == ti.name)).flatMap (·.fields))) := by
+    (MarkTab.step types ctors x).get ti.name i =
+      (x.get ti.name i).join (genMarksList x.get i true (TypeInfo.fieldsOf ctors ti)) := by
   rw [MarkTab.step_eq]
   rw [MarkTab.get_mapPair hnd (fun ti => (List.range ti.nparams).map fun i =>
-      (x.get ti.name i).join (genMarksList x.get i true
-        ((ctors.filter (·.ty == ti.name)).flatMap (·.fields)))) hti i (by simpa using hi)]
+      (x.get ti.name i).join (genMarksList x.get i true (TypeInfo.fieldsOf ctors ti))) hti i
+    (by simpa using hi)]
   simp
 
 theorem MarkTab.canon_step {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
@@ -1019,6 +1037,22 @@ theorem MarkTab.fix_eq_iterN {types : List TypeInfo} (hnd : (types.map (·.name)
     (fun y => MarkTab.cnt_le types y)
     (fun y hy hne => MarkTab.step_climb hnd ctors y hy hne) x hx
 
+/-- A canonical table's entry for a declared type is its parameters' marks. -/
+theorem MarkTab.Canon.lookup {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
+    {x : MarkTab} (hx : MarkTab.Canon types x) {ti : TypeInfo} (hti : ti ∈ types) :
+    x.lookup ti.name = some ((List.range ti.nparams).map fun i => x.get ti.name i) :=
+  (congrArg (fun y : MarkTab => y.lookup ti.name) hx).trans
+    (lookup_of_mapPair hnd (fun ti => (List.range ti.nparams).map fun i => x.get ti.name i) hti)
+
+/-- Relabelling a canonical table's marks relabels each one `get` reads. -/
+theorem MarkTab.get_relabel {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
+    (h : Marks → Marks) {x : MarkTab} (hx : MarkTab.Canon types x) {ti : TypeInfo}
+    (hti : ti ∈ types) {i : Nat} (hi : i < ti.nparams) :
+    MarkTab.get (x.map fun (n, ms) => (n, ms.map h)) ti.name i = h (x.get ti.name i) := by
+  unfold MarkTab.get
+  rw [lookup_relabel h ti.name x, hx.lookup hnd hti]
+  simp [hi]
+
 theorem MarkTab.canon_relabel {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
     (h : Marks → Marks) (x : MarkTab) (hx : MarkTab.Canon types x) :
     MarkTab.Canon types (x.map fun (n, ms) => (n, ms.map h)) := by
@@ -1032,13 +1066,7 @@ theorem MarkTab.canon_relabel {types : List TypeInfo} (hnd : (types.map (·.name
   rw [List.map_map]
   apply List.map_congr_left
   intro i hi
-  have hl : x.lookup ti.name = some ((List.range ti.nparams).map fun i => x.get ti.name i) :=
-    (congrArg (fun y : MarkTab => y.lookup ti.name) hx).trans
-      (lookup_of_mapPair hnd (fun ti => (List.range ti.nparams).map fun i => x.get ti.name i) hti)
-  have hi' : i < ti.nparams := by simpa using hi
-  unfold MarkTab.get
-  rw [lookup_relabel h ti.name x, hl]
-  simp [hi']
+  exact (MarkTab.get_relabel hnd h hx hti (by simpa using hi)).symm
 
 /-- `withVariance`'s start: no parameter marked. -/
 def MarkTab.start (types : List TypeInfo) : MarkTab :=
@@ -1047,6 +1075,10 @@ def MarkTab.start (types : List TypeInfo) : MarkTab :=
 /-- `withVariance`'s second phase: every parameter still unmarked is marked both ways. -/
 def MarkTab.fill (mt : MarkTab) : MarkTab :=
   mt.map fun (n, ms) => (n, ms.map fun m => if m == {} then ⟨true, true⟩ else m)
+
+theorem MarkTab.canon_fill {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
+    {x : MarkTab} (hx : MarkTab.Canon types x) : MarkTab.Canon types (MarkTab.fill x) :=
+  MarkTab.canon_relabel hnd _ x hx
 
 theorem MarkTab.canon_start {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup) :
     MarkTab.Canon types (MarkTab.start types) := by
@@ -1147,9 +1179,7 @@ theorem Program.variance_eq (p : Program) (hnd : (p.typeDecls.map (·.1)).Nodup)
   have e1 := MarkTab.fix_eq_iterN hn p.table.ctors _ (MarkTab.canon_start hn)
   have c1 := MarkTab.canon_iterN hn p.table.ctors _ (MarkTab.canon_start hn)
     (2 * (p.kinds.types.map (·.nparams)).sum)
-  have c2 : MarkTab.Canon p.kinds.types (MarkTab.fill _) :=
-    MarkTab.canon_relabel hn (fun m => if m == {} then ⟨true, true⟩ else m) _ c1
-  have e2 := MarkTab.fix_eq_iterN hn p.table.ctors _ c2
+  have e2 := MarkTab.fix_eq_iterN hn p.table.ctors _ (MarkTab.canon_fill hn c1)
   have hfinal : MarkTab.final p.kinds.types p.table.ctors =
       iterN (MarkTab.step p.kinds.types p.table.ctors) (2 * (p.kinds.types.map (·.nparams)).sum)
         (MarkTab.fill (iterN (MarkTab.step p.kinds.types p.table.ctors)

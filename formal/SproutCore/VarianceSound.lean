@@ -42,9 +42,6 @@ theorem Marks.sub_join_left (a b : Marks) : a.Sub (a.join b) :=
 theorem Marks.sub_join_right (a b : Marks) : b.Sub (a.join b) :=
   ⟨fun h => by simp [Marks.join, h], fun h => by simp [Marks.join, h]⟩
 
-theorem Marks.sub_empty (a : Marks) : Marks.Sub {} a := by
-  simp [Marks.Sub]
-
 theorem genMarks_sub_list (M : String → Nat → Marks) (i : Nat) (pos : Bool) :
     ∀ (ts : List Ty) (t : Ty), t ∈ ts → (genMarks M i pos t).Sub (genMarksList M i pos ts)
   | [], t, h => by simp at h
@@ -121,6 +118,20 @@ theorem argVars_get {V : VTab} {n : String} :
       have e : j0 + (k + 1) = j0 + 1 + k := by omega
       simp [e]
 
+theorem argVars_mem {V : VTab} {n : String} :
+    ∀ (as bs : List Ty) (j0 k : Nat) (hk : k < as.length) (hk' : k < bs.length),
+      (V n (j0 + k), as[k], bs[k]) ∈ argVars V n j0 as bs
+  | [], _, _, _, hk, _ => by simp at hk
+  | _ :: _, [], _, _, _, hk' => by simp at hk'
+  | a :: as, b :: bs, j0, k, hk, hk' => by
+    cases k with
+    | zero => simp [argVars]
+    | succ k =>
+      have e : j0 + (k + 1) = j0 + 1 + k := by omega
+      rw [e]
+      simp only [argVars, List.getElem_cons_succ, List.mem_cons]
+      exact Or.inr (argVars_mem as bs (j0 + 1) k (by simpa using hk) (by simpa using hk'))
+
 /-- spec §7 rule 8: a flow between two instances of a declared type, argument by argument. -/
 theorem flows_adt_of_args {V : VTab} {n : String} {as bs : List Ty} (hl : as.length = bs.length)
     (h : ∀ (k : Nat) (hk : k < as.length) (hk' : k < bs.length),
@@ -143,25 +154,7 @@ theorem flows_of_adt {V : VTab} {n : String} {as bs : List Ty}
     refine hp p ?_
     simp only [argPairs, List.mem_flatMap]
     refine ⟨(V n k, as[k], bs[k]), ?_, hpm⟩
-    clear hp hpm
-    have : ∀ (as bs : List Ty) (j0 k : Nat) (hk : k < as.length) (hk' : k < bs.length),
-        (V n (j0 + k), as[k], bs[k]) ∈ argVars V n j0 as bs := by
-      intro as
-      induction as with
-      | nil => intro bs j0 k hk; simp at hk
-      | cons a as ih =>
-        intro bs j0 k hk hk'
-        cases bs with
-        | nil => simp at hk'
-        | cons b bs =>
-          cases k with
-          | zero => simp [argVars]
-          | succ k =>
-            have e : j0 + (k + 1) = j0 + 1 + k := by omega
-            rw [e]
-            simp only [argVars, List.getElem_cons_succ, List.mem_cons]
-            exact Or.inr (ih bs (j0 + 1) k (by simpa using hk) (by simpa using hk'))
-    simpa using this as bs 0 k hk hk'
+    simpa using argVars_mem as bs 0 k hk hk'
   | _ => simp [Ty.uncons] at *
 
 /-! ### A field instantiated at two argument lists -/
@@ -186,14 +179,6 @@ theorem Ty.VariedList_iff {V : VTab} {M : String → Nat → Marks} :
     ∀ {ts : List Ty}, Ty.VariedList V M ts ↔ ∀ t ∈ ts, Ty.Varied V M t
   | [] => by simp [Ty.VariedList]
   | _ :: ts => by simp [Ty.VariedList, Ty.VariedList_iff (ts := ts)]
-
-theorem Ty.instList_length (X : List Ty) : ∀ ts : List Ty, (Ty.instList X ts).length = ts.length
-  | [] => rfl
-  | t :: ts => by simp [Ty.instList, Ty.instList_length X ts]
-
-theorem Ty.instList_getElem (X ts : List Ty) (k : Nat) (hk : k < (Ty.instList X ts).length) :
-    (Ty.instList X ts)[k] = (ts[k]'(by simpa [Ty.instList_length] using hk)).inst X := by
-  simp [Ty.instList_eq_map]
 
 theorem flowsAll_inst {V : VTab} {X Y : List Ty} :
     ∀ {ts : List Ty}, (∀ t ∈ ts, Flows V (t.inst X) (t.inst Y)) →
@@ -225,13 +210,7 @@ theorem flows_adt_inst {V : VTab} {M : String → Nat → Marks} {X Y : List Ty}
       exact Marks.Sat.of_sub this (hs i hi)
     · have := (genMarksArgs_sub M i pos n us 0 k hk).2 (by simpa using hn)
       exact Marks.Sat.of_sub this (hs i hi)
-  cases pos
-  · refine flows_adt_of_args (by simp [Ty.instList_length]) fun k hk hk' p hp => ?_
-    have hk0 : k < us.length := by simpa [Ty.instList_length] using hk
-    have := key k hk0
-    simp only [orient] at this
-    rw [Ty.instList_getElem, Ty.instList_getElem] at hp
-    exact this p hp
+  cases pos <;>
   · refine flows_adt_of_args (by simp [Ty.instList_length]) fun k hk hk' p hp => ?_
     have hk0 : k < us.length := by simpa [Ty.instList_length] using hk
     have := key k hk0
@@ -266,9 +245,7 @@ theorem flows_inst_marks (V : VTab) (M : String → Nat → Marks) (X Y : List T
       ih t ht pos (Ty.WF_tup.mp hw t ht) (Ty.NF_tup.mp hn t ht)
         (Ty.VariedList_iff.mp hv t ht) fun i hi =>
           Marks.Sat.of_sub (genMarks_sub_list M i pos ts t ht) (hs i hi)
-    cases pos
-    · exact Flows.tup _ _ (flowsAll_inst h1)
-    · exact Flows.tup _ _ (flowsAll_inst h1)
+    cases pos <;> exact Flows.tup _ _ (flowsAll_inst h1)
   | .arr ps r e, pos, hw, hn, hv, hs => by
     have ih := fun t ht pos hw hn hv hs =>
       flows_inst_marks_list V M X Y g hX hY ps t ht pos hw hn hv hs
@@ -322,32 +299,6 @@ theorem fixG_inv {α : Type} [BEq α] (F : α → α) (P : α → Prop) (hP : �
     · exact h
     · exact fixG_inv F P hP k (F x) (hP x h)
 
-/-- `fixG_eq_iterN`'s companion: the result of the bounded fixed point is a fixed point, as long
-as the pass climbs a measure bounded by `N` and gets `N + 1` passes. -/
-theorem fixG_fixed {α : Type} [BEq α] [LawfulBEq α] (F : α → α) (P : α → Prop) (c : α → Nat)
-    (N : Nat) (hP : ∀ x, P x → P (F x)) (hb : ∀ x, c x ≤ N)
-    (hstep : ∀ x, P x → F x ≠ x → c x < c (F x)) :
-    ∀ (d : Nat) (x : α), P x → N - c x ≤ d → ∀ f, d ≤ f →
-      F (fixG F (f + 1) x) = fixG F (f + 1) x
-  | 0, x, hx, hd, f, _ => by
-    by_cases hFx : F x = x
-    · simp [fixG, hFx]
-    · have := hstep x hx hFx
-      have := hb (F x)
-      have := hb x
-      omega
-  | d + 1, x, hx, hd, f, hf => by
-    by_cases hFx : F x = x
-    · simp [fixG, hFx]
-    · have h1 := hstep x hx hFx
-      have h2 := hb (F x)
-      obtain ⟨f', rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
-      have hne : ¬ (F x == x) = true := by simpa using hFx
-      have := fixG_fixed F P c N hP hb hstep d (F x) (hP x hx) (by omega) f' (by omega)
-      have e : fixG F (f' + 1 + 1) x = fixG F (f' + 1) (F x) := by simp [fixG, hne]
-      rw [e]
-      exact this
-
 theorem MarkTab.fix_fixed {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
     (ctors : List CtorInfo) (x : MarkTab) (hx : MarkTab.Canon types x) :
     MarkTab.step types ctors
@@ -357,7 +308,7 @@ theorem MarkTab.fix_fixed {types : List TypeInfo} (hnd : (types.map (·.name)).N
   exact fixG_fixed (MarkTab.step types ctors) (MarkTab.Canon types) (MarkTab.cnt types)
     (2 * (types.map (·.nparams)).sum) (fun y _ => MarkTab.canon_step hnd ctors y)
     (fun y => MarkTab.cnt_le types y) (fun y hy hne => MarkTab.step_climb hnd ctors y hy hne)
-    _ x hx (Nat.sub_le _ _) _ (Nat.le_refl _)
+    x hx
 
 theorem MarkTab.canon_fix {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
     (ctors : List CtorInfo) (k : Nat) (x : MarkTab) (hx : MarkTab.Canon types x) :
@@ -370,12 +321,7 @@ theorem MarkTab.canon_filled {types : List TypeInfo} (hnd : (types.map (·.name)
     (ctors : List CtorInfo) :
     MarkTab.Canon types (MarkTab.fill (MarkTab.fix types ctors
       (2 * (types.map (·.nparams)).sum + 1) (MarkTab.start types))) :=
-  MarkTab.canon_relabel hnd (fun m => if m == {} then ⟨true, true⟩ else m) _
-    (MarkTab.canon_fix hnd ctors _ _ (MarkTab.canon_start hnd))
-
-theorem MarkTab.canon_final {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
-    (ctors : List CtorInfo) : MarkTab.Canon types (MarkTab.final types ctors) :=
-  MarkTab.canon_fix hnd ctors _ _ (MarkTab.canon_filled hnd ctors)
+  MarkTab.canon_fill hnd (MarkTab.canon_fix hnd ctors _ _ (MarkTab.canon_start hnd))
 
 /-- A pass over the marks `withVariance` ends with changes nothing: the fuel of `MarkTab.fix`
 reaches the fixed point (spec §7 rule 8: "repeat until no mark changes"). -/
@@ -384,9 +330,10 @@ theorem MarkTab.final_fixed {types : List TypeInfo} (hnd : (types.map (·.name))
     MarkTab.step types ctors (MarkTab.final types ctors) = MarkTab.final types ctors :=
   MarkTab.fix_fixed hnd ctors _ (MarkTab.canon_filled hnd ctors)
 
-/-- The fields of the type `ti`, over all its constructors: what a pass reads. -/
-def TypeInfo.fieldsOf (ctors : List CtorInfo) (ti : TypeInfo) : List Ty :=
-  (ctors.filter (·.ty == ti.name)).flatMap (·.fields)
+theorem TypeInfo.mem_fieldsOf {ctors : List CtorInfo} {ti : TypeInfo} {c : CtorInfo}
+    (hc : c ∈ ctors) (hty : c.ty = ti.name) {f : Ty} (hf : f ∈ c.fields) :
+    f ∈ TypeInfo.fieldsOf ctors ti :=
+  List.mem_flatMap.mpr ⟨c, List.mem_filter.mpr ⟨hc, by simp [hty]⟩, hf⟩
 
 /-- Each parameter has every mark its type's fields give it, read at the final marks. -/
 theorem MarkTab.final_genMarks {types : List TypeInfo} (hnd : (types.map (·.name)).Nodup)
@@ -405,12 +352,8 @@ theorem MarkTab.get_fill {types : List TypeInfo} (hnd : (types.map (·.name)).No
     (hi : i < ti.nparams) :
     (MarkTab.fill x).get ti.name i =
       if x.get ti.name i == {} then ⟨true, true⟩ else x.get ti.name i := by
-  have hl : x.lookup ti.name = some ((List.range ti.nparams).map fun i => x.get ti.name i) :=
-    (congrArg (fun y : MarkTab => y.lookup ti.name) hx).trans
-      (lookup_of_mapPair hnd (fun ti => (List.range ti.nparams).map fun i => x.get ti.name i) hti)
-  unfold MarkTab.fill MarkTab.get
-  rw [lookup_relabel _ ti.name x, hl]
-  simp [hi]
+  unfold MarkTab.fill
+  exact MarkTab.get_relabel hnd _ hx hti hi
 
 /-- Every declared type's parameter is marked, at least one way, once `withVariance` is done:
 the second phase marks every unmarked one both ways, and a mark once set stays. -/
@@ -603,10 +546,8 @@ theorem checkTypes_flows_field {p : Program} {tab : Table} (h : checkTypes p = .
   refine flows_inst_marks V M as bs ps.length hlen' hbs f true (hfF f hfm).wf (hfF f hfm).nf
     (hvar f hfm) ?_
   intro i hi
-  have hmem : f ∈ TypeInfo.fieldsOf p.table.ctors ⟨n, ps.length, cs.map (·.1), []⟩ := by
-    unfold TypeInfo.fieldsOf
-    rw [List.mem_flatMap]
-    exact ⟨⟨c.1, n, ps.length, fs'⟩, List.mem_filter.mpr ⟨hci0, by simp⟩, hfm⟩
+  have hmem : f ∈ TypeInfo.fieldsOf p.table.ctors ⟨n, ps.length, cs.map (·.1), []⟩ :=
+    TypeInfo.mem_fieldsOf (c := ⟨c.1, n, ps.length, fs'⟩) hci0 rfl hfm
   have hsub := MarkTab.final_genMarks hn p.table.ctors hti hi hmem
   have hset := MarkTab.final_set hn p.table.ctors hti hi
   have hvr : V n i = ((MarkTab.final p.kinds.types p.table.ctors).get n i).variance := by
