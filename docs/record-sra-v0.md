@@ -173,6 +173,10 @@ rewrites each `TGetField x f` to `TVar x$f$N$ri` at the field's type. A lambda t
 captures the scalar; closure conversion handles it like any local. User lets split too
 (`q_rot`'s `t`).
 
+A chain of lets (or the steps of a `do`) is walked in one pass, not one let at a time: one scan for
+every record let's variable, the walk of the values, then the decisions innermost first and one
+substitution (§10.7). The decisions are the ones above.
+
 ### 4.5 Order and budget
 
 Callee bodies are prepared callee-first (their own eligible calls processed) and cached. A callee
@@ -556,28 +560,57 @@ the same object and arena-byte counts. The cases are the fixtures of §10.5.
 
 ### 10.7 Compile cost of the split on a long block
 
-`walk_let` (and `walk_steps`, which calls it per `let` step) asks `split_expected` over the whole rest
-of the block for each record let, then `subst` copies the rest. A block of N record lets, each read only
-by field costs more than linear. Stage 1 `--emit-ir`, user seconds (median of 3) and allocation
-counts from `SPROUT_DEBUG_ALLOC=1` (`sprout_obj`, `arena_bytes`: exact repeats), one program per row:
-A is a `do` block of N `let v_i = P(x = i, y = i + 1)` steps, each followed by `print` of its fields;
-B is N nested `let v_i = P(..) in`, read by field at the end; C is A with `SPROUT_OPT_OFF=rec_inline`.
+`walk_let` asked `split_expected` over the whole rest of the block for each record let, then `subst`
+copied the rest: a block of N record lets, each read only by field, cost N^2 scans and copies. Each
+binder also filtered `Ctx.flat`, a list, so the scans paid that per binder too: cubic. Profile (stage 1,
+`sample`): 82% of a block of A's shape in `flat_without`, 7% in `cx_bind_names`, which the scans call at
+every binder. Stage 1 `--emit-ir`, user seconds (median of 3) and allocation counts from
+`SPROUT_DEBUG_ALLOC=1` (`sprout_obj`: exact repeats), one program per row: A is a `do` block of N
+`let v_i = P(x = i, y = i + 1)` steps, each followed by `print` of its fields; B is N nested `let v_i =
+P(..) in` read by field in a tail sum; C is A with `SPROUT_OPT_OFF=rec_inline`.
 
-| shape | N | user s | sprout_obj | arena_bytes |
-|---|---:|---:|---:|---:|
-| A do-block | 250 | 0.99 | 37.3 M | 1.27 G |
-| A | 500 | 6.72 | 267.6 M | 8.82 G |
-| A | 1000 | 48.11 | 2065 M | 67.0 G |
-| B `let..in` | 250 | 1.03 | 31.4 M | 1.08 G |
-| B | 500 | 6.11 | 181.1 M | 6.01 G |
-| B | 1000 | 33.28 | 1217 M | 39.7 G |
-| C pass off | 250 / 500 / 1000 | 0.18 / 0.24 / 0.51 | 2.7 M / 3.5 M / 5.6 M | 0.11 / 0.15 / 0.24 G |
+| shape | N | before s | before sprout_obj | after s | after sprout_obj |
+|---|---:|---:|---:|---:|---:|
+| A do-block | 250 | 0.99 | 37.3 M | 0.30 | 2.75 M |
+| A | 500 | 6.72 | 267.6 M | 0.44 | 3.61 M |
+| A | 1000 | 48.11 | 2065 M | 0.88 | 5.75 M |
+| B `let..in` | 250 | 1.03 | 31.4 M | 0.88 | 13.1 M |
+| B | 500 | 6.11 | 181.1 M | 2.37 | 44.7 M |
+| B | 1000 | 33.28 | 1217 M | 11.45 | 169.6 M |
+| C pass off (A) | 250 / 500 / 1000 | 0.18 / 0.24 / 0.51 | 2.7 M / 3.5 M / 5.6 M | same | same |
+| B with the pass off | 250 / 500 / 1000 | 0.56 / 1.7 / 6.3 | 8.4 M / 26.0 M / 95.1 M | same | same |
 
-Cost per element, as the cost gates read it (`docs/gates.md` §Compiling one long block), ratio of the
-per-element figure at 2N to that at N (`sprout_obj`): A 3.59 (250 to 500), 3.86 (500 to 1000); B 2.88,
-3.36. A linear pass reads 1.0; these double or more with N, so the cost is cubic in N. The pass off is
-flat (0.65, 0.79). A and B are the same shape at the same order: the do-step form reuses the `let..in`
-split's `walk_let`, so the rescan is that split's, not one the do-step form adds (A, with twice the steps
-of B per record, is 1.4x B's seconds at 1000). Not changed here; the rescan is on the backlog (`rec_inline`
-split rescans the rest of the block). Real code is far from this: the 98 examples and the compiler show
-no change in compile time (§10.6).
+On A the pass now costs what it costs off: 2.75 M against 2.71 M objects at 250, 5.75 M against 5.56 M at
+1000. B is still above linear, and that is not this pass: with `rec_inline` off B allocates 8.4 / 26.0 /
+95.1 M, quadratic from the passes after it (the BACKLOG entry for chained `let`s), and the split only
+adds the scalar lets they then walk. The pass's own share of B is what `just rec-inline-cost-gate`
+measures, with the later passes left out.
+
+**The chain walk** (`walk_chain_let` for a `let..in` chain, `walk_do` for the steps of a `do`, both over
+`walk_spine`) takes the same decisions, in the same order, as the one-let walk, and rewrites once:
+
+1. One scan of the chain (`occ`, rule `Expect`) says, for every record let's variable at once, whether
+   `split_expected` would say yes. `occ` carries an environment of the candidate variables in scope and
+   shadows a name where it is rebound, as `splittable` did for one.
+2. Forward, each link's value is walked with the same `Gen`, `flat` and held budget as `walk_let`
+   gives it.
+3. Backward, innermost first, each link is decided as `split_let` decides it. A literal splits when
+   nothing after it holds a use of its variable that `subst` would refuse (`occ`, rule `Walked`; the
+   refusals accumulate as the walk passes each link). A split is not rewritten then: it leaves its field
+   lets and the variable they replace, and one scan of the finished chain (`sub_all`, which replaces
+   every split variable at once) applies all the rewrites.
+4. A link that splits through branches, or whose fields are record sources in turn, is done the old way
+   (`back_barrier`): the part after it is rebuilt, the let is split by `split_let` and `rewalk_split`
+   walks the result.
+
+A chain whose binders include a name the scans read `locals` for (a callee, a free name of one, a struct
+extern: `Ctx.special`) is walked one let at a time, because a batched scan cannot tell what such a binder
+changes. `Ctx.flat` is a `Set`, so a binder removes its name in log time. The output is the one-let walk's:
+all of `tests/stdlib/compiler/test_rec_inline_pass.spr` and `tests/stdlib/test_rec_*.spr` pass unchanged,
+and the compiler's self-compile, all `examples/` and the corpus of §10.5 emit byte-identical IR.
+
+**Guard.** `just rec-inline-cost-gate` ([gates.md](gates.md) §Splitting record lets): the pass alone,
+over a `do` block and a `let..in` chain of N record lets at N = 100, 200, 400. Per record let: 316 / 287
+objects and 13.7 / 12.3 KB of arena (`do` / `let`), growth 104/100 at 2N. The same gate on the code before
+this change reads 156 K objects per let at the first size and 380/100 growth. Real code is far from
+this: the 98 examples and the compiler show no change in compile time (§10.6).

@@ -57,11 +57,13 @@ import stdlib.string as string
 # let's (in the first field's copy, before its field); else the first field's in declaration order.
 #
 # Do steps and struct externs (docs/record-sra-v0.md §10). A `do` step `let x = e` splits like a
-# `let..in` does: `walk_steps` treats it as `let x = e in <the steps after it>` (`walk_let_step`) and
-# turns the lets that come out back into steps. A struct extern's argument position (`Sinks`,
-# `sink_positions`) reads its record by field, as a field-only parameter does: `x` passed there
-# whole counts as a field read, and the split rewrites it to the literal of its fields' variables
-# (`subst_sink_arg`), which `ast_to_ir` passes on as leaves without building a record. A builder call
+# `let..in` does: the steps are one chain (`walk_do`), each `let x = e` a link whose body is the steps
+# after it, and the lets that come out are steps again. A chain of lets, or of steps, is walked in one
+# pass over its spine (`walk_spine`), so a block of N record lets costs N scans, not N^2 (§10.7);
+# `walk_let` and `walk_steps` are the one-let walk it falls back on. A struct extern's argument
+# position (`Sinks`, `sink_positions`) reads its record by field, as a field-only parameter does: `x`
+# passed there whole counts as a field read, and the split rewrites it to the literal of its fields' variables
+# (`sub_sink_arg`), which `ast_to_ir` passes on as leaves without building a record. A builder call
 # at such a position has its arguments let-bound in order (`walk_sink_call`), so its let splits too.
 #
 # Fields are bound in DECLARATION order, which is the order lowering evaluates a literal in, not
@@ -111,8 +113,8 @@ export fn expand_program(prog: typed_ast.TypedProgram, structs: Dict String Stri
               sinks = sinks_of(decls, structs)
               (callees, n) = prepare_callees(decls, recs, pure, sinks)
           in expand_decls(prog, decls,
-                          Ctx(recs = recs, callees = callees, flat = [], locals = set_empty(), pure = pure,
-                              sinks = sinks),
+                          Ctx(recs = recs, callees = callees, flat = set_empty(), locals = set_empty(), pure = pure,
+                              sinks = sinks, special = Just(special_names(callees, sinks))),
                           Gen(n = n, budget = inline_budget))
 
 fn expand_decls(prog: typed_ast.TypedProgram, decls: List typed_ast.TypedDecl, cx: Ctx, g: Gen) ->
@@ -164,12 +166,24 @@ type Callee = (params: List String, field_only: List Bool, body: typed_ast.Typed
 # `OnlyFields`, and a let that reads its result by field splits.
 type Build = BuildLit String | BuildBranch String | BuildNone
 
-# `flat` lists the variables bound by a let that is about to split. A binder that rebinds one of
+# `flat` holds the variables bound by a let that is about to split. A binder that rebinds one of
 # them removes it, so a name in `flat` is always the let's own. `locals` is every name a binder
 # above the current point binds: a copy of a callee that reads a top-level of such a name would
 # read the local instead, so that call stays (`captures`). `pure` is the top-level functions
-# with no effect row.
-type Ctx = (recs: Dict String (List String), callees: Dict String Callee, flat: List String, locals: Set String, pure: Set String, sinks: Sinks)
+# with no effect row. `special` is every name whose presence in `locals` changes a decision of the
+# occurrence scans (`occ`): a callee, a free name of one, a struct extern (`special_names`); a
+# chain of lets one of whose binders is such a name is walked one let at a time (`walk_chain_let`).
+# `Nothing` means every name is, as while the callees are being prepared.
+type Ctx = (recs: Dict String (List String), callees: Dict String Callee, flat: Set String, locals: Set String, pure: Set String, sinks: Sinks, special: Maybe (Set String))
+
+# The names a binder above a site can change the scans' answer at: every callee, every top-level a
+# callee reads (`captures`) and every struct extern (`sink_positions_of`).
+fn special_names(callees: Dict String Callee, sinks: Sinks) -> Set String =
+  let reads = list_fold(\ (acc, c) -> list_fold(\ (a, n) -> set_insert(n, a), acc, c.free), set_empty(),
+                        vec_to_list(dict_values(callees)))
+  in list_fold(\ (acc, n) -> set_insert(n, acc),
+               list_fold(\ (acc, n) -> set_insert(n, acc), reads, vec_to_list(dict_keys(callees))),
+               vec_to_list(dict_keys(sinks.pos)))
 
 # What makes a struct extern's argument a field-only consumer (docs/record-sra-v0.md §10). `pos`: for
 # each struct extern (`c_layout.struct_externs`), the extern type each parameter takes by value, in
@@ -221,13 +235,12 @@ fn fresh_budget(g: Gen) -> Gen = g with (budget = inline_budget)
 
 # `cx` under a binder of `names`: they leave `flat` (they rebind a flat variable) and join `locals`.
 fn cx_bind_names(cx: Ctx, names: List String) -> Ctx =
-  cx with (flat = flat_without(cx.flat, names),
+  cx with (flat = list_fold(\ (acc, n) -> set_remove(n, acc), cx.flat, names),
            locals = list_fold(\ (acc, n) -> set_insert(n, acc), cx.locals, names))
 
-fn flat_without(flat: List String, names: List String) -> List String =
-  match flat with
-  | [] -> []
-  | _ -> list_filter(\v -> !list_member(v, names), flat)
+# `cx` under a binder of `names`, for the occurrence scans, which read `locals` alone.
+fn cx_bind_locals(cx: Ctx, names: List String) -> Ctx =
+  cx with (locals = list_fold(\ (acc, n) -> set_insert(n, acc), cx.locals, names))
 
 # `cx` under the binder of `item`, whose names are `names_of(item)`.
 fn cx_bind(cx: Ctx, names_of: a -> List String, item: a) -> Ctx = cx_bind_names(cx, names_of(item))
@@ -294,8 +307,8 @@ fn prepare_fn(d: typed_ast.TypedDecl, pe: PrepEnv, st: (Dict String Callee, Int)
       in
         if raw_size > 2 * inline_limit then st
         else
-          let cx = cx_bind(Ctx(recs = pe.recs, callees = callees, flat = [], locals = set_empty(), pure = pe.pure,
-                               sinks = pe.sinks),
+          let cx = cx_bind(Ctx(recs = pe.recs, callees = callees, flat = set_empty(), locals = set_empty(), pure = pe.pure,
+                               sinks = pe.sinks, special = Nothing),
                            ast.param_names, params)
               (b, _, g1) = walk(body, tail_demand(ret, pe.recs), cx, Gen(n = n, budget = inline_budget))
           in match callee_of(params, b, cx, pe.top) with
@@ -492,7 +505,7 @@ fn walk(e: typed_ast.TypedExpr, dm: Demand, cx: Ctx, g: Gen) -> (typed_ast.Typed
   match e with
   | typed_ast.TCall (typed_ast.TVar f _ _) args t p -> walk_call(e, f, args, t, p, dm, cx, g)
   | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] t p ->
-      walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
+      walk_chain_let(e, scrut, x, vp, body, t, p, dm, cx, g)
   | typed_ast.TIf cond then_e else_e t p -> walk_if(e, cond, then_e, else_e, t, p, dm, cx, g)
   | typed_ast.TMatch scrut branches t p -> walk_match(e, scrut, branches, t, p, dm, cx, g)
   | _ -> walk_children(e, cx, g)
@@ -605,7 +618,7 @@ fn has_flat_arg(flags: List Bool, args: List typed_ast.TypedExpr, cx: Ctx) -> Bo
 # variable bound by a let that will split. Inlining let-binds a literal, which `walk_let` then splits.
 fn flat_arg(a: typed_ast.TypedExpr, cx: Ctx) -> Bool =
   match a with
-  | typed_ast.TVar v _ _ -> list_member(v, cx.flat)
+  | typed_ast.TVar v _ _ -> set_member(v, cx.flat)
   | typed_ast.TRecord rname _ _ _ -> dict_member(rname, cx.recs)
   | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ -> is_just(builder_call(g, gargs, cx))
   | _ -> false
@@ -905,14 +918,18 @@ fn split_spend(decl_names: List String, tail: typed_ast.TypedExpr) -> Int =
 # shadows an outer variable of the same name.
 fn bind_flat(cx: Ctx, x: String, is_flat: Bool) -> Ctx =
   let outer = cx_bind_names(cx, [x])
-  in if is_flat then outer with (flat = Cons(x, outer.flat)) else outer
+  in if is_flat then outer with (flat = set_insert(x, outer.flat)) else outer
 
 # Whether the let will split: its value is a record literal, a builder call or a branching
 # expression, and every use of `x` in the body allows it.
 fn split_expected(scrut: typed_ast.TypedExpr, x: String, body: typed_ast.TypedExpr, cx: Ctx) -> Bool =
+  source_record(scrut, cx) && splittable(x, cx, body)
+
+# Whether `scrut` is a source of a record that may split (`record_source`, a record `recs` knows).
+fn source_record(scrut: typed_ast.TypedExpr, cx: Ctx) -> Bool =
   let Just rname = record_source(scrut, cx) else false
       Just _ = dict_get(rname, cx.recs) else false
-  in splittable(x, cx, body)
+  in true
 
 # Past its leading pass-made lets, which an inlined call puts before its body and `split_let`
 # floats out: a literal, a builder call, or branches of them.
@@ -922,6 +939,353 @@ fn record_source(scrut: typed_ast.TypedExpr, cx: Ctx) -> Maybe String =
      | typed_ast.TRecord rname _ _ _ -> Just(rname)
      | typed_ast.TCall (typed_ast.TVar g _ _) gargs _ _ -> builder_call(g, gargs, cx)
      | _ -> if is_branch(tail) then branch_record(tail, cx, true) else Nothing
+
+# ---------------------------------------------------------------------------
+# A chain of lets, or the steps of a `do`, walked in one pass (docs/record-sra-v0.md §10.7).
+#
+# `walk_let` walks one let and splits it, which is a scan of what follows it for its variable
+# (`split_expected`) and a copy of it with the variable replaced (`subst`): once per record let, so a
+# block of N record lets cost N^2 scans and copies, and N^3 while each binder also copied `flat`. The
+# chain does the same work in one pass over the spine, and the same decisions, in the same order:
+#
+#   1. One scan of the source for every record let's variable (`occ` under `Expect`) says which
+#      lets `split_expected` would say yes to.
+#   2. Forward, each link's value is walked as `walk_let` walks it, with the same `Gen`, `flat` and
+#      held budget. The links are kept (`Link`), innermost first.
+#   3. Backward, innermost first, each link is decided as `split_let` decides it: a literal splits
+#      when the walked links and tail after it hold no use of its variable `subst` would refuse (`occ`
+#      under `Walked`, accumulated in `Back.bad` as each piece is passed). The rewrite is not done
+#      then: a split link leaves its lets and the variable it was bound to (`FLets`), and one scan of
+#      the finished chain applies every rewrite (`assemble`).
+#   4. A link that splits through branches, or whose fields are record sources in turn, is done the
+#      old way (`back_barrier`): the part after it is assembled, the let is split by `split_let` and
+#      walked again by `rewalk_split` as before, and the result is the tail of the links before it.
+#
+# What a chain needs of the names it binds: that none is a name the scans read `locals` for
+# (`Ctx.special`). A scan of one variable then gives the same answer with the chain's other binders in
+# `locals` as without them, which the batched scans cannot tell. Else the chain is walked one let at a
+# time.
+# ---------------------------------------------------------------------------
+
+# What the chain is made of: the lets of a `let..in` chain (the demand its tail is walked with), or the
+# steps of a `do` (its type and position).
+type Spine = LetSpine Demand | DoSpine types.Type source.SourcePos
+
+# A link: a let of a chain (its variable, the position of its pattern, its type and position), or a step.
+type Shape = ShLet String source.SourcePos types.Type source.SourcePos | ShStep typed_ast.TypedDoStep
+
+# A link before its value is walked. `value` is what the let binds or the step evaluates, `last` a step
+# with none after it, `from` the steps from this one on (a `do` only).
+type Raw = (shape: Shape, value: typed_ast.TypedExpr, last: Bool, from: List typed_ast.TypedDoStep)
+
+# The parts of a let that `split_let` reads: its variable, the position of its pattern, and the type and
+# position of the let, which are the `do` block's for a step.
+type LetInfo = (x: String, vp: source.SourcePos, t: types.Type, p: source.SourcePos)
+
+# What `walk_let` will do with the walked link: nothing (`RPlain`), split a literal (`RLit`), or something
+# only `split_let` knows (`RBarrier`: branches, or a field that is a record source in turn).
+type Role = RPlain | RLit Lit | RBarrier
+
+# A literal to split: the lets the value floats out, its record, the fields of the record in declaration
+# order and the values of them.
+type Lit = (floated: List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos), rname: String,
+            decls: List String, values: List typed_ast.TypedExpr)
+
+# A link once walked. `cx` is the context where it sits; `env` the literals before it that may split
+# (`Walked` scans read it), `id` its place in the chain, `held` the budget its split holds out of the walk
+# after it.
+type Link = (shape: Shape, info: Maybe LetInfo, value: typed_ast.TypedExpr, ch1: Bool, role: Role, held: Int,
+             cx: Ctx, env: Dict String Cand, id: Int, from: List typed_ast.TypedDoStep)
+
+# The part of the chain a decision looks at, as what it is: an expression, or the steps of a `do`.
+type Blob = BlobE typed_ast.TypedExpr | BlobS (List typed_ast.TypedDoStep)
+
+# A link as the finished chain has it: its value as walked, or the lets of a split.
+type Frame = FKeep Shape typed_ast.TypedExpr
+           | FLets (List (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos)) String Cand types.Type
+
+type Layer = LLet String source.SourcePos typed_ast.TypedExpr types.Type source.SourcePos | LStep typed_ast.TypedDoStep
+
+# The state of the backward pass: the frames of the links after the current one (outermost first), what
+# follows them, the ids a later link's use refuses, whether anything changed, and the state.
+type Back = (frames: List Frame, tail: Blob, bad: Set Int, chg: Bool, g: Gen)
+
+fn dm_of(spine: Spine) -> Demand =
+  match spine with
+  | LetSpine dm -> dm
+  | DoSpine _ _ -> AsValue
+
+fn shape_binders(sh: Shape) -> List String =
+  match sh with
+  | ShLet x _ _ _ -> [x]
+  | ShStep s -> step_binders(s)
+
+fn let_info(spine: Spine, r: Raw) -> Maybe LetInfo =
+  match r.shape with
+  | ShLet x vp t p -> Just (LetInfo(x = x, vp = vp, t = t, p = p))
+  | ShStep s ->
+      match s with
+      | typed_ast.TDoLetStep x _ ->
+          match spine with
+          | DoSpine t p -> Just (LetInfo(x = x, vp = typed_ast.typed_expr_pos(r.value), t = t, p = p))
+          | LetSpine _ -> Nothing
+      | typed_ast.TDoBindStep _ _ _ -> Nothing
+      | typed_ast.TDoExprStep _ -> Nothing
+
+# The links of the chain of lets at `e`, outermost first, and the expression that ends it.
+fn let_links(e: typed_ast.TypedExpr, acc: List Raw) -> (List Raw, typed_ast.TypedExpr) =
+  match e with
+  | typed_ast.TMatch scrut [typed_ast.TypedMatchBranch(ast.VarPattern x vp) body] t p ->
+      let_links(body, Cons (Raw(shape = ShLet(x, vp, t, p), value = scrut, last = false, from = []), acc))
+  | _ -> (list_reverse(acc), e)
+
+fn do_links(steps: List typed_ast.TypedDoStep, acc: List Raw) -> List Raw =
+  match steps with
+  | [] -> list_reverse(acc)
+  | [s | rest] ->
+      let last = match rest with
+                 | [] -> true
+                 | _ -> false
+      in do_links(rest, Cons (Raw(shape = ShStep(s), value = typed_ast.step_value(s), last = last, from = steps), acc))
+
+fn is_let_shape(sh: Shape) -> Bool =
+  match sh with
+  | ShLet _ _ _ _ -> true
+  | ShStep s ->
+      match s with
+      | typed_ast.TDoLetStep _ _ -> true
+      | typed_ast.TDoBindStep _ _ _ -> false
+      | typed_ast.TDoExprStep _ -> false
+
+# For each link, whether `split_expected` says yes to it, and whether any link is a record source (a
+# chain with none has no decision to batch). One scan of the chain, for every record let's variable.
+fn prescan(raws: List Raw, tail: Maybe typed_ast.TypedExpr, cx: Ctx) -> (List Bool, Bool) =
+  let (cands, env, cx1, bad) = prescan_go(raws, cx, dict_empty(), 0, [], set_empty())
+      bad1 = match tail with
+             | Just e -> occ(Expect, env, cx1, e, bad)
+             | Nothing -> bad
+  in (expected_flags(list_reverse(cands), bad1, 0, []), any(\c -> c, cands))
+
+fn prescan_go(raws: List Raw, cx: Ctx, env: Dict String Cand, id: Int, cands: List Bool, bad: Set Int) ->
+    (List Bool, Dict String Cand, Ctx, Set Int) =
+  match raws with
+  | [] -> (cands, env, cx, bad)
+  | [r | rest] ->
+      let bad1 = occ(Expect, env, cx, r.value, bad)
+          names = shape_binders(r.shape)
+          cand = is_let_shape(r.shape) && !r.last && source_record(r.value, cx)
+          env1 = if cand then env_with(names, Cand(id = id, sx = no_sx()), env) else env_without(env, names)
+      in prescan_go(rest, cx_bind_locals(cx, names), env1, id + 1, Cons(cand, cands), bad1)
+
+# `cand` for the variable of a let, over what is bound before.
+fn env_with(names: List String, c: Cand, env: Dict String Cand) -> Dict String Cand =
+  match names with
+  | [x | _] -> dict_set(x, c, env)
+  | [] -> env
+
+fn expected_flags(cands: List Bool, bad: Set Int, id: Int, acc: List Bool) -> List Bool =
+  match cands with
+  | [] -> list_reverse(acc)
+  | [c | rest] -> expected_flags(rest, bad, id + 1, Cons(c && !set_member(id, bad), acc))
+
+# No name the chain binds is one the scans read `locals` for.
+fn chain_safe(raws: List Raw, sp: Set String) -> Bool =
+  all(\r -> all(\n -> !set_member(n, sp), shape_binders(r.shape)), raws)
+
+# The walk of the links, in order, as `walk_let` does it for each. Links come back innermost first, with
+# the context, state and candidates after the last.
+fn forward(spine: Spine, raws: List Raw, exs: List Bool, cx: Ctx, g: Gen, env: Dict String Cand, id: Int,
+           acc: List Link) -> (List Link, Ctx, Gen, Dict String Cand) =
+  match raws with
+  | [] -> (acc, cx, g, env)
+  | [r | rest] ->
+      match exs with
+      | [] -> (acc, cx, g, env)
+      | [ex | exrest] ->
+          let (s, ch1, g1) = walk(r.value, if ex then OnlyFields else AsValue, cx, g)
+              (flat, held) = match (if ex then split_value_cost(s, cx) else Nothing) with
+                             | Just k -> if k <= g1.budget then (true, k) else (false, 0)
+                             | Nothing -> (false, 0)
+              info = let_info(spine, r)
+              names = shape_binders(r.shape)
+              role = if flat then link_role(s, cx) else RPlain
+              cx1 = match info with
+                    | Just i -> bind_flat(cx, i.x, flat)
+                    | Nothing -> cx_bind_names(cx, names)
+              env1 = match role with
+                     | RLit lit -> env_with(names, Cand(id = id, sx = flag_sx(lit)), env)
+                     | RPlain -> env_without(env, names)
+                     | RBarrier -> env_without(env, names)
+              link = Link(shape = r.shape, info = info, value = s, ch1 = ch1, role = role, held = held, cx = cx,
+                          env = env, id = id, from = r.from)
+          in forward(spine, rest, exrest, cx1, g1 with (budget = g1.budget - held), env1, id + 1, Cons(link, acc))
+
+# What `split_let` does with the walked value of a flat let. A literal whose fields are not record sources
+# in turn splits as `split_literal` does; branches, or such a field, only `split_let` handles.
+fn link_role(s: typed_ast.TypedExpr, cx: Ctx) -> Role =
+  let (floated, tail) = peel_lets(s, [])
+  in match tail with
+     | typed_ast.TRecord rname fields _ _ ->
+         let Just decls = dict_get(rname, cx.recs) else RPlain
+             Just values = in_decl_order(decls, fields) else RPlain
+         in if any_source(values, cx) then RBarrier
+            else RLit(Lit(floated = floated, rname = rname, decls = decls, values = values))
+     | _ -> RBarrier
+
+# What an occurrence check of a literal's variable needs of it before the split is made.
+fn flag_sx(lit: Lit) -> Sx = Sx(names = dict_from_list(zip(lit.decls, lit.decls)), rname = lit.rname, fields = [])
+
+# The links, innermost first, each decided from what the links inside it left.
+fn backward(spine: Spine, links: List Link, st: Back) -> Back =
+  match links with
+  | [] -> st
+  | [l | rest] -> backward(spine, rest, back_step(spine, l, st))
+
+fn back_step(spine: Spine, l: Link, st: Back) -> Back =
+  let g3 = st.g with (budget = st.g.budget + l.held)
+      ch_here = l.ch1 || st.chg
+  in match l.role with
+     | RPlain -> back_keep(l, st, g3, ch_here)
+     | RBarrier -> back_barrier(spine, l, st, g3, ch_here)
+     | RLit lit ->
+         match l.info with
+         | Just info ->
+             if set_member(l.id, st.bad) then back_keep(l, st, g3, ch_here) else back_split(l, info, lit, st, g3)
+         | Nothing -> back_keep(l, st, g3, ch_here)
+
+# The link stays as it is. What its value uses of the variables before it is noted.
+fn back_keep(l: Link, st: Back, g3: Gen, ch_here: Bool) -> Back =
+  Back(frames = Cons(FKeep(l.shape, l.value), st.frames), tail = st.tail,
+       bad = occ(Walked, l.env, l.cx, l.value, st.bad), chg = ch_here, g = g3)
+
+# The literal splits (`split_literal`): its lets, and its variable to rewrite in what follows.
+fn back_split(l: Link, info: LetInfo, lit: Lit, st: Back, g3: Gen) -> Back =
+  let n = g3.n
+      fresh = list_map(fresh_name(info.x, n, _), lit.decls)
+      sx = make_sx(lit.rname, lit.decls, fresh, list_map(typed_ast.typed_expr_type, lit.values))
+      lets = lit.floated ++ list_map(field_binding(info.vp, info.p, _), zip(fresh, lit.values))
+  in Back(frames = Cons(FLets(lets, info.x, Cand(id = l.id, sx = sx), info.t), st.frames), tail = st.tail,
+          bad = occ(Walked, l.env, l.cx, l.value, st.bad), chg = true, g = g3 with (n = n + 1))
+
+# A link `split_let` decides alone: what follows it is assembled, and the let is split and walked again
+# as `walk_let` does. What comes out is what the links before it follow.
+fn back_barrier(spine: Spine, l: Link, st: Back, g3: Gen, ch_here: Bool) -> Back =
+  match l.info with
+  | Nothing -> back_keep(l, st, g3, ch_here)
+  | Just info ->
+      let region = assemble(st.frames, st.tail, cx_bind_locals(l.cx, shape_binders(l.shape)))
+          body = match region with
+                 | BlobE b -> b
+                 | BlobS ss -> typed_ast.TDo(ss, info.t, info.p)
+          rebuilt = typed_ast.TMatch(l.value, [typed_ast.TypedMatchBranch(ast.VarPattern(info.x, info.vp), body)],
+                                     info.t, info.p)
+          (r, ch, g4) = match split_let(rebuilt, l.cx, g3) with
+                        | Just sp ->
+                            if sp.nested then rewalk_split(sp, info.t, dm_of(spine), l.cx)
+                            else (let_chain(sp.floated, sp.inner, info.t), true, sp.g)
+                        | Nothing -> (rebuilt, ch_here, g3)
+          blob = match spine with
+                 | LetSpine _ -> BlobE(r)
+                 | DoSpine _ _ -> BlobS(maybe_with_default(l.from, steps_of_lets(r)))
+      in Back(frames = [], tail = blob, bad = occ_blob(l.env, l.cx, blob, set_empty()), chg = ch, g = g4)
+
+fn occ_blob(env: Dict String Cand, cx: Ctx, blob: Blob, bad: Set Int) -> Set Int =
+  match blob with
+  | BlobE e -> occ(Walked, env, cx, e, bad)
+  | BlobS ss -> occ_steps(Walked, env, cx, ss, bad)
+
+fn apply_blob(env: Dict String Cand, cx: Ctx, blob: Blob) -> Blob =
+  match blob with
+  | BlobE e -> BlobE(maybe_with_default(e, sub_all(env, cx, e)))
+  | BlobS ss -> BlobS(maybe_with_default(ss, sub_steps(env, cx, ss)))
+
+# The chain as the links left it: each link's value, the lets of each split, and the variable of each split
+# rewritten in all that follows it, in one scan. `cx` is the context where the chain begins.
+fn assemble(frames: List Frame, tail: Blob, cx: Ctx) -> Blob = assemble_go(frames, tail, cx, dict_empty(), [])
+
+fn assemble_go(frames: List Frame, tail: Blob, cx: Ctx, env: Dict String Cand, layers: List Layer) -> Blob =
+  match frames with
+  | [] -> list_fold(wrap_layer, apply_blob(env, cx, tail), layers)
+  | [f | rest] ->
+      match f with
+      | FKeep sh value ->
+          let names = shape_binders(sh)
+              layer = keep_layer(sh, maybe_with_default(value, sub_all(env, cx, value)))
+          in assemble_go(rest, tail, cx_bind_locals(cx, names), env_without(env, names), Cons(layer, layers))
+      | FLets lets x cand t ->
+          let (layers1, cx1) = list_fold(\ (st, b) -> let_layer(env, t, st, b), (layers, cx), lets)
+          in assemble_go(rest, tail, cx1, dict_set(x, cand, env), layers1)
+
+fn keep_layer(sh: Shape, v: typed_ast.TypedExpr) -> Layer =
+  match sh with
+  | ShLet x vp t p -> LLet(x, vp, v, t, p)
+  | ShStep s -> LStep(step_with(s, v))
+
+fn let_layer(env: Dict String Cand, t: types.Type, st: (List Layer, Ctx),
+             b: (String, source.SourcePos, typed_ast.TypedExpr, source.SourcePos)) -> (List Layer, Ctx) =
+  let (layers, cx) = st
+      (name, vp, value, p) = b
+  in (Cons (LLet(name, vp, maybe_with_default(value, sub_all(env, cx, value)), t, p), layers),
+      cx_bind_locals(cx, [name]))
+
+# One layer around what it wraps: a let of a let chain, or a step before the steps that follow.
+fn wrap_layer(inner: Blob, l: Layer) -> Blob =
+  match l with
+  | LLet name vp value t p ->
+      match inner with
+      | BlobE body -> BlobE(typed_ast.TMatch(value, [typed_ast.TypedMatchBranch(ast.VarPattern(name, vp), body)], t, p))
+      | BlobS steps -> BlobS(Cons(typed_ast.TDoLetStep(name, value), steps))
+  | LStep s ->
+      match inner with
+      | BlobE _ -> inner
+      | BlobS steps -> BlobS(Cons(s, steps))
+
+# `raws` walked in one pass. `Nothing` when a name the chain binds is one the scans read (`chain_safe`):
+# the caller walks it one let at a time. Else the chain as it comes out, whether it changed, and the state.
+fn walk_spine(spine: Spine, raws: List Raw, tail0: Maybe typed_ast.TypedExpr, sp: Set String, cx: Ctx, g: Gen) ->
+    Maybe(Blob, Bool, Gen) =
+  let (exs, any_cand) = prescan(raws, tail0, cx)
+  in if any_cand && !chain_safe(raws, sp) then Nothing
+     else
+       let (links, cx1, g1, env1) = forward(spine, raws, exs, cx, g, dict_empty(), 0, [])
+           (tail, ch_tail, g2) = match tail0 with
+                                 | Just t ->
+                                     let (t1, c, gg) = walk(t, dm_of(spine), cx1, g1)
+                                     in (BlobE(t1), c, gg)
+                                 | Nothing -> (BlobS([]), false, g1)
+           st = backward(spine, links,
+                         Back(frames = [], tail = tail, bad = occ_blob(env1, cx1, tail, set_empty()), chg = ch_tail, g = g2))
+       in Just((if st.chg then assemble(st.frames, st.tail, cx) else st.tail, st.chg, st.g))
+
+# A let, with the lets in its body, walked as one chain.
+fn walk_chain_let(e: typed_ast.TypedExpr, scrut: typed_ast.TypedExpr, x: String, vp: source.SourcePos,
+                  body: typed_ast.TypedExpr, t: types.Type, p: source.SourcePos, dm: Demand, cx: Ctx, g: Gen) ->
+    (typed_ast.TypedExpr, Bool, Gen) =
+  match cx.special with
+  | Nothing -> walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
+  | Just sp ->
+      let (raws, tail) = let_links(e, [])
+      in match walk_spine(LetSpine(dm), raws, Just(tail), sp, cx, g) with
+         | Nothing -> walk_let(e, scrut, x, vp, body, t, p, dm, cx, g)
+         | Just res ->
+             let (blob, ch, g1) = res
+             in match blob with
+                | BlobE r -> if ch then (r, true, g1) else (e, false, g1)
+                | BlobS _ -> (e, false, g1)
+
+# The steps of a `do`, walked as one chain.
+fn walk_do(steps: List typed_ast.TypedDoStep, t: types.Type, p: source.SourcePos, cx: Ctx, g: Gen) ->
+    (List typed_ast.TypedDoStep, Bool, Gen) =
+  match cx.special with
+  | Nothing -> walk_steps(steps, t, p, cx, g, [], false)
+  | Just sp ->
+      match walk_spine(DoSpine(t, p), do_links(steps, []), Nothing, sp, cx, g) with
+      | Nothing -> walk_steps(steps, t, p, cx, g, [], false)
+      | Just res ->
+          let (blob, ch, g1) = res
+          in match blob with
+             | BlobS ss -> if ch then (ss, true, g1) else (steps, false, g1)
+             | BlobE _ -> (steps, false, g1)
 
 # ---------------------------------------------------------------------------
 # Branches that build a record (docs/record-sra-v0.md §9).
@@ -1168,7 +1532,7 @@ fn walk_children(e: typed_ast.TypedExpr, cx: Ctx, g: Gen) -> (typed_ast.TypedExp
           (b, ch2, g2) = walk(hi, AsValue, cx, g1)
       in if ch1 || ch2 then (typed_ast.TRange(a, b, t, p), true, g2) else (e, false, g2)
   | typed_ast.TDo steps t p ->
-      let (ss, changed, g1) = walk_steps(steps, t, p, cx, g, [], false)
+      let (ss, changed, g1) = walk_do(steps, t, p, cx, g)
       in if changed then (typed_ast.TDo(ss, t, p), true, g1) else (e, false, g1)
   | typed_ast.TRecord name fields t p ->
       let (fs, changed, g1) = walk_seq(\ (f, k) -> walk_field(f, cx, k), fields, g)
@@ -1516,54 +1880,172 @@ fn in_decl_order(names: List String, fields: List typed_ast.TypedRecordField) ->
   else Nothing
 
 # ---------------------------------------------------------------------------
-# Uses of the variable: may it split (`splittable`), and the rewrite (`subst`). Both stop below a
-# binder that rebinds `x`, where `x` is a different variable. A scrutinee, a do-step value and a
-# let's own value are outside the binder they feed. Both are exhaustive with no wildcard: a new
-# expression form may bind names, and a scope-blind default would look below its binder.
+# Uses of the variables: may they split (`occ` under `Expect`), may the split rewrite them (`occ`
+# under `Walked`), and the rewrite (`sub_all`). All three take a set of variables at once, `env`, and
+# stop below a binder that rebinds one of them, where that name is a different variable: it leaves
+# `env` there. A scrutinee, a do-step value and a let's own value are outside the binder they feed.
+# `occ` and `sub_all` are exhaustive with no wildcard where a form may bind names: a new expression
+# form may bind names, and a scope-blind default would look below its binder.
+#
+# One variable is the case of one entry (`splittable`, `subst`). A chain of lets asks about all its
+# variables in one pass (`walk_chain_let`), which is what keeps a long block linear.
 # ---------------------------------------------------------------------------
+
+# A variable under test: `id` names it in the result of `occ` (two lets may bind one name), `sx` what
+# the split rewrites it to. `Expect` reads neither `sx`.
+type Cand = (id: Int, sx: Sx)
+
+# `Expect`: the rules `split_expected` applies to the body as the source wrote it, where a call that
+# will inline may take the variable at a field-only parameter. `Walked`: the rules the rewrite needs
+# of the body after the walk, where such a call that did not inline is a bare use.
+type Rules = Expect | Walked
+
+fn no_sx() -> Sx = Sx(names = dict_empty(), rname = "", fields = [])
 
 # Whether every use of `x` in `e` allows the split: a field read, or an argument at a field-only
 # parameter of a call to a callee (`callee_at`) that passes every parameter (the call will inline,
 # so the argument becomes field reads). It tracks the binders below `e` in `cx.locals`, so a call
-# `walk_call` would refuse is not counted. Allocates no nodes.
+# `walk_call` would refuse is not counted.
 fn splittable(x: String, cx: Ctx, e: typed_ast.TypedExpr) -> Bool =
-  match e with
-  | typed_ast.TVar v _ _ -> v != x
-  | typed_ast.TInt _ _ _ -> true
-  | typed_ast.TFloat _ _ _ -> true
-  | typed_ast.TBool _ _ _ -> true
-  | typed_ast.TString _ _ _ -> true
-  | typed_ast.TChar _ _ _ -> true
-  | typed_ast.TUnit _ _ -> true
-  | typed_ast.TDict _ _ _ _ -> true
-  | typed_ast.TMethodRef _ _ _ _ _ -> true
-  | typed_ast.TTuple _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TIf _ _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TBinary _ _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TUnary _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TRange _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TRecord _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TRecordUpdate _ _ _ _ -> children_splittable(x, cx, e)
-  | typed_ast.TCall callee args _ _ ->
-      match inlinable_callee(callee, args, cx) with
-      | Just c -> all(arg_splittable(x, cx, _), zip(args, c.field_only))
-      | Nothing ->
-          match sink_positions(callee, args, cx) with
-          | Just poss -> all(sink_arg_splittable(x, cx, _), zip(args, poss))
-          | Nothing -> children_splittable(x, cx, e)
-  | typed_ast.TGetField base _ _ _ ->
-      match base with
-      | typed_ast.TVar _ _ _ -> true
-      | _ -> children_splittable(x, cx, e)
-  | typed_ast.TMatch scrut branches _ _ ->
-      splittable(x, cx, scrut) && all(branch_splittable(x, cx, _), branches)
-  | typed_ast.TLambda params body _ _ ->
-      list_member(x, ast.param_names(params)) || splittable(x, cx_bind(cx, ast.param_names, params), body)
-  | typed_ast.TDo steps _ _ -> steps_splittable(x, cx, steps)
-  | typed_ast.THandle _ _ _ _ _ -> false
+  !set_member(0, occ(Expect, dict_set(x, Cand(id = 0, sx = no_sx()), dict_empty()), cx, e, set_empty()))
 
-fn children_splittable(x: String, cx: Ctx, e: typed_ast.TypedExpr) -> Bool =
-  all(splittable(x, cx, _), typed_ast.children(e))
+# The ids of the variables of `env` that `e` uses in a way `r` does not allow, added to `bad`. Allocates
+# no nodes.
+fn occ(r: Rules, env: Dict String Cand, cx: Ctx, e: typed_ast.TypedExpr, bad: Set Int) -> Set Int =
+  if dict_is_empty(env) then bad
+  else
+    match e with
+    | typed_ast.TVar v _ _ -> occ_bare(env, v, bad)
+    | typed_ast.TInt _ _ _ -> bad
+    | typed_ast.TFloat _ _ _ -> bad
+    | typed_ast.TBool _ _ _ -> bad
+    | typed_ast.TString _ _ _ -> bad
+    | typed_ast.TChar _ _ _ -> bad
+    | typed_ast.TUnit _ _ -> bad
+    | typed_ast.TDict _ _ _ _ -> bad
+    | typed_ast.TMethodRef _ _ _ _ _ -> bad
+    | typed_ast.TTuple _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TIf _ _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TBinary _ _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TUnary _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TRange _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TRecord _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TRecordUpdate _ _ _ _ -> occ_all(r, env, cx, typed_ast.children(e), bad)
+    | typed_ast.TCall callee args _ _ -> occ_call(r, env, cx, e, callee, args, bad)
+    | typed_ast.TGetField base fld _ _ -> occ_field(r, env, cx, base, fld, bad)
+    | typed_ast.TMatch scrut branches _ _ ->
+        list_fold(\ (b, br) -> occ_branch(r, env, cx, br, b), occ(r, env, cx, scrut, bad), branches)
+    | typed_ast.TLambda params body _ _ -> occ_under(r, env, cx, ast.param_names(params), body, bad)
+    | typed_ast.TDo steps _ _ -> occ_steps(r, env, cx, steps, bad)
+    | typed_ast.THandle _ _ _ _ _ -> occ_every(env, bad)
+
+fn occ_all(r: Rules, env: Dict String Cand, cx: Ctx, es: List typed_ast.TypedExpr, bad: Set Int) -> Set Int =
+  list_fold(\ (b, c) -> occ(r, env, cx, c, b), bad, es)
+
+# `v` as a value, a use no rule allows.
+fn occ_bare(env: Dict String Cand, v: String, bad: Set Int) -> Set Int =
+  match dict_get(v, env) with
+  | Just c -> set_insert(c.id, bad)
+  | Nothing -> bad
+
+# A `handle` is never looked into: every variable in scope there is refused.
+fn occ_every(env: Dict String Cand, bad: Set Int) -> Set Int =
+  list_fold(\ (b, c) -> set_insert(c.id, b), bad, vec_to_list(dict_values(env)))
+
+# The variables of `env` without `names`.
+fn env_without(env: Dict String Cand, names: List String) -> Dict String Cand =
+  list_fold(\ (d, n) -> dict_remove(n, d), env, names)
+
+# `body` under a binder of `names`.
+fn occ_under(r: Rules, env: Dict String Cand, cx: Ctx, names: List String, body: typed_ast.TypedExpr,
+             bad: Set Int) -> Set Int =
+  let env1 = env_without(env, names)
+  in if dict_is_empty(env1) then bad else occ(r, env1, cx_bind_locals(cx, names), body, bad)
+
+fn occ_branch(r: Rules, env: Dict String Cand, cx: Ctx, b: typed_ast.TypedMatchBranch, bad: Set Int) -> Set Int =
+  match b with
+  | typed_ast.TypedMatchBranch pat body -> occ_under(r, env, cx, ast.pattern_names(pat), body, bad)
+
+# A step's value sees the variables of the steps before it; its binder covers only the steps after it.
+fn occ_steps(r: Rules, env: Dict String Cand, cx: Ctx, steps: List typed_ast.TypedDoStep, bad: Set Int) ->
+    Set Int =
+  match steps with
+  | [] -> bad
+  | [s | rest] ->
+      let bad1 = occ(r, env, cx, typed_ast.step_value(s), bad)
+          names = step_binders(s)
+          env1 = env_without(env, names)
+      in if dict_is_empty(env1) then bad1 else occ_steps(r, env1, cx_bind_locals(cx, names), rest, bad1)
+
+# A call. Under `Expect` a call to a callee that passes every parameter takes a variable at a
+# field-only parameter; under either, a struct extern takes one at its struct position. Anything else
+# is an expression.
+fn occ_call(r: Rules, env: Dict String Cand, cx: Ctx, e: typed_ast.TypedExpr, callee: typed_ast.TypedExpr,
+            args: List typed_ast.TypedExpr, bad: Set Int) -> Set Int =
+  match r with
+  | Expect ->
+      match inlinable_callee(callee, args, cx) with
+      | Just c -> list_fold(\ (b, arg) -> occ_field_only_arg(env, cx, arg, b), bad, zip(args, c.field_only))
+      | Nothing -> occ_sink_call(r, env, cx, e, callee, args, bad)
+  | Walked -> occ_sink_call(r, env, cx, e, callee, args, bad)
+
+fn occ_sink_call(r: Rules, env: Dict String Cand, cx: Ctx, e: typed_ast.TypedExpr, callee: typed_ast.TypedExpr,
+                 args: List typed_ast.TypedExpr, bad: Set Int) -> Set Int =
+  match sink_positions(callee, args, cx) with
+  | Just poss -> list_fold(\ (b, arg) -> occ_sink_arg(r, env, cx, arg, b), bad, zip(args, poss))
+  | Nothing -> occ_all(r, env, cx, typed_ast.children(e), bad)
+
+# The variable itself is fine at a field-only parameter; anything else is checked as an expression.
+fn occ_field_only_arg(env: Dict String Cand, cx: Ctx, arg: (typed_ast.TypedExpr, Bool), bad: Set Int) -> Set Int =
+  let (a, field_only) = arg
+  in match a with
+     | typed_ast.TVar v _ _ -> if field_only then bad else occ_bare(env, v, bad)
+     | _ -> occ(Expect, env, cx, a, bad)
+
+# An argument at position `pos` of a struct extern, or at a scalar one (`Nothing`). The variable as the
+# whole argument is read by field, like an argument at a field-only parameter; under `Walked` it must
+# be a record of the position's type. A literal of the position's type is read leaf by leaf, so the same
+# holds of each of its fields, a nested extern type at the position the field has. Anything else is an
+# expression.
+fn occ_sink_arg(r: Rules, env: Dict String Cand, cx: Ctx, arg: (typed_ast.TypedExpr, Maybe String),
+                bad: Set Int) -> Set Int =
+  let (a, pos) = arg
+  in match pos with
+     | Nothing -> occ(r, env, cx, a, bad)
+     | Just ext ->
+         match a with
+         | typed_ast.TVar v _ _ -> occ_sink_var(r, env, v, ext, bad)
+         | typed_ast.TRecord n fields _ _ ->
+             if n == ext
+             then list_fold(\ (b, f) -> occ_sink_field(r, env, cx, ext, f, b), bad, fields)
+             else occ(r, env, cx, a, bad)
+         | _ -> occ(r, env, cx, a, bad)
+
+fn occ_sink_var(r: Rules, env: Dict String Cand, v: String, ext: String, bad: Set Int) -> Set Int =
+  match r with
+  | Expect -> bad
+  | Walked ->
+      match dict_get(v, env) with
+      | Just c -> if c.sx.rname == ext then bad else set_insert(c.id, bad)
+      | Nothing -> bad
+
+fn occ_sink_field(r: Rules, env: Dict String Cand, cx: Ctx, ext: String, f: typed_ast.TypedRecordField,
+                  bad: Set Int) -> Set Int =
+  match f with
+  | typed_ast.TypedRecordField fld v -> occ_sink_arg(r, env, cx, (v, nested_ext(cx, ext, fld)), bad)
+
+# `v.f` is a use of `v` that the split can take: under `Walked` only if the record has the field.
+fn occ_field(r: Rules, env: Dict String Cand, cx: Ctx, base: typed_ast.TypedExpr, fld: String, bad: Set Int) ->
+    Set Int =
+  match base with
+  | typed_ast.TVar v _ _ ->
+      match r with
+      | Expect -> bad
+      | Walked ->
+          match dict_get(v, env) with
+          | Just c -> if dict_member(fld, c.sx.names) then bad else set_insert(c.id, bad)
+          | Nothing -> bad
+  | _ -> occ(r, env, cx, base, bad)
 
 # The callee of a call to a top-level callee that passes every parameter.
 fn inlinable_callee(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, cx: Ctx) ->
@@ -1571,13 +2053,6 @@ fn inlinable_callee(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
   let typed_ast.TVar f _ _ = callee else Nothing
       Just c = callee_at(f, cx) else Nothing
   in if list_length(args) == list_length(c.params) then Just(c) else Nothing
-
-# `x` itself is fine at a field-only parameter; anything else is checked as an expression.
-fn arg_splittable(x: String, cx: Ctx, arg: (typed_ast.TypedExpr, Bool)) -> Bool =
-  let (a, field_only) = arg
-  in match a with
-     | typed_ast.TVar v _ _ -> (v == x && field_only) || splittable(x, cx, a)
-     | _ -> splittable(x, cx, a)
 
 # The extern type each parameter of the struct extern `callee` takes by value, when the call passes every
 # parameter and no local has the extern's name: the call reaches `translate_struct_extern_call`, which
@@ -1595,38 +2070,6 @@ fn sink_positions_of(f: String, nargs: Int, cx: Ctx) -> Maybe (List (Maybe Strin
 fn nested_ext(cx: Ctx, ext: String, fld: String) -> Maybe String =
   let Just fields = dict_get(ext, cx.sinks.nests) else Nothing
   in dict_get(fld, fields)
-
-# An argument at a struct position (`pos`, the extern type, or `Nothing` for a scalar one). `x` as the
-# whole argument is read by field, like an argument at a field-only parameter. A literal of the
-# position's type is read leaf by leaf, so the same holds of each of its fields, a nested extern type at
-# the position the field has. Anything else is an expression.
-fn sink_arg_splittable(x: String, cx: Ctx, arg: (typed_ast.TypedExpr, Maybe String)) -> Bool =
-  let (a, pos) = arg
-  in match pos with
-     | Nothing -> splittable(x, cx, a)
-     | Just ext ->
-         match a with
-         | typed_ast.TVar v _ _ -> v == x || splittable(x, cx, a)
-         | typed_ast.TRecord n fields _ _ ->
-             if n == ext then all(sink_field_splittable(x, cx, ext, _), fields) else splittable(x, cx, a)
-         | _ -> splittable(x, cx, a)
-
-fn sink_field_splittable(x: String, cx: Ctx, ext: String, f: typed_ast.TypedRecordField) -> Bool =
-  match f with
-  | typed_ast.TypedRecordField fld v -> sink_arg_splittable(x, cx, (v, nested_ext(cx, ext, fld)))
-
-fn branch_splittable(x: String, cx: Ctx, b: typed_ast.TypedMatchBranch) -> Bool =
-  match b with
-  | typed_ast.TypedMatchBranch pat body ->
-      list_member(x, ast.pattern_names(pat)) || splittable(x, cx_bind(cx, ast.pattern_names, pat), body)
-
-# A step's value sees the `x` of the steps before it; its binder covers only the steps after it.
-fn steps_splittable(x: String, cx: Ctx, steps: List typed_ast.TypedDoStep) -> Bool =
-  match steps with
-  | [] -> true
-  | [s | rest] ->
-      splittable(x, cx, typed_ast.step_value(s))
-      && (list_member(x, step_binders(s)) || steps_splittable(x, cx_bind(cx, step_binders, s), rest))
 
 # What a split rewrites `x` to: `names` the variable bound for each field, and `fields` the same in
 # declaration order with each field's type as the split value gives it (an alias's field is not the
@@ -1656,123 +2099,130 @@ fn sx_field(p: source.SourcePos, f: (String, String, types.Type)) -> typed_ast.T
 # variable: left alone. `cx` tracks the binders as `splittable` does, so a struct position is rewritten
 # exactly where `splittable` counted it: a local named like the extern, below `x`'s let, is no position.
 fn subst(x: String, sx: Sx, cx: Ctx, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
-  match e with
-  | typed_ast.TVar v _ _ -> if v == x then Err(()) else Ok(e)
-  | typed_ast.TInt _ _ _ -> Ok(e)
-  | typed_ast.TFloat _ _ _ -> Ok(e)
-  | typed_ast.TBool _ _ _ -> Ok(e)
-  | typed_ast.TString _ _ _ -> Ok(e)
-  | typed_ast.TChar _ _ _ -> Ok(e)
-  | typed_ast.TUnit _ _ -> Ok(e)
-  | typed_ast.TDict _ _ _ _ -> Ok(e)
-  | typed_ast.TMethodRef _ _ _ _ _ -> Ok(e)
-  | typed_ast.TTuple _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TIf _ _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TCall callee args t p -> subst_call(x, sx, cx, callee, args, t, p, e)
-  | typed_ast.TBinary _ _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TUnary _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TRange _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TRecord _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TRecordUpdate _ _ _ _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | typed_ast.TGetField base fld t p -> subst_field(x, sx, cx, base, fld, t, p, e)
-  | typed_ast.TMatch scrut branches t p ->
-      let s = try subst(x, sx, cx, scrut)
-          bs = try traverse(subst_branch(x, sx, cx, _), branches)
-      in Ok(typed_ast.TMatch(s, bs, t, p))
-  | typed_ast.TLambda params body t p ->
-      if list_member(x, ast.param_names(params))
-      then Ok(e)
-      else
-        let b = try subst(x, sx, cx_bind(cx, ast.param_names, params), body)
-        in Ok(typed_ast.TLambda(params, b, t, p))
-  | typed_ast.TDo steps t p ->
-      let ss = try subst_steps(x, sx, cx, steps)
-      in Ok(typed_ast.TDo(ss, t, p))
-  | typed_ast.THandle _ _ _ _ _ -> Err(())
+  let env = dict_set(x, Cand(id = 0, sx = sx), dict_empty())
+  in if set_member(0, occ(Walked, env, cx, e, set_empty())) then Err(())
+     else Ok(maybe_with_default(e, sub_all(env, cx, e)))
 
-# A call: an argument at a struct position is rewritten as `subst_sink_arg` says, any other child as
-# an expression.
-fn subst_call(x: String, sx: Sx, cx: Ctx, callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
-              t: types.Type, p: source.SourcePos, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
+# `e` with every variable of `env` rewritten as `subst` says, `Nothing` when none occurs. The caller has
+# checked the uses (`occ` under `Walked`): a variable it refused is not in `env`. A subtree no variable
+# occurs in is shared.
+fn sub_all(env: Dict String Cand, cx: Ctx, e: typed_ast.TypedExpr) -> Maybe typed_ast.TypedExpr =
+  if dict_is_empty(env) then Nothing
+  else
+    match e with
+    | typed_ast.TVar _ _ _ -> Nothing
+    | typed_ast.TInt _ _ _ -> Nothing
+    | typed_ast.TFloat _ _ _ -> Nothing
+    | typed_ast.TBool _ _ _ -> Nothing
+    | typed_ast.TString _ _ _ -> Nothing
+    | typed_ast.TChar _ _ _ -> Nothing
+    | typed_ast.TUnit _ _ -> Nothing
+    | typed_ast.TDict _ _ _ _ -> Nothing
+    | typed_ast.TMethodRef _ _ _ _ _ -> Nothing
+    | typed_ast.TTuple _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TIf _ _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TBinary _ _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TUnary _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TRange _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TRecord _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TRecordUpdate _ _ _ _ -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+    | typed_ast.TCall callee args t p -> sub_call(env, cx, e, callee, args, t, p)
+    | typed_ast.TGetField base fld t p -> sub_field(env, cx, base, fld, t, p)
+    | typed_ast.TMatch scrut branches t p ->
+        let ms = sub_all(env, cx, scrut)
+            mb = typed_ast.share_list(sub_branch(env, cx, _), branches)
+        in if is_just(ms) || is_just(mb)
+           then Just(typed_ast.TMatch(maybe_with_default(scrut, ms), maybe_with_default(branches, mb), t, p))
+           else Nothing
+    | typed_ast.TLambda params body t p ->
+        let names = ast.param_names(params)
+        in fmap(\b -> typed_ast.TLambda(params, b, t, p), sub_under(env, cx, names, body))
+    | typed_ast.TDo steps t p -> fmap(\ss -> typed_ast.TDo(ss, t, p), sub_steps(env, cx, steps))
+    | typed_ast.THandle _ _ _ _ _ -> Nothing
+
+# A call: an argument at a struct position is rewritten as `sub_sink_arg` says, any other child as an
+# expression.
+fn sub_call(env: Dict String Cand, cx: Ctx, e: typed_ast.TypedExpr, callee: typed_ast.TypedExpr,
+            args: List typed_ast.TypedExpr, t: types.Type, p: source.SourcePos) -> Maybe typed_ast.TypedExpr =
   match sink_positions(callee, args, cx) with
-  | Nothing -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
-  | Just poss ->
-      let a = try traverse(subst_sink_arg(x, sx, cx, _), zip(args, poss))
-      in Ok(typed_ast.TCall(callee, a, t, p))
+  | Nothing -> typed_ast.map_children_shared(sub_all(env, cx, _), e)
+  | Just poss -> fmap(\a -> typed_ast.TCall(callee, a, t, p), sub_sink_args(env, cx, zip(args, poss), [], false))
 
-# An argument at position `pos` of a struct extern: `x` itself is the literal of its fields (the record
-# must be the position's), a literal of the position's type is rewritten field by field, a nested
-# extern type at the position its field has. Anything else is an expression.
-fn subst_sink_arg(x: String, sx: Sx, cx: Ctx, arg: (typed_ast.TypedExpr, Maybe String)) ->
-    Result Unit typed_ast.TypedExpr =
-  let (a, pos) = arg
-  in match pos with
-     | Nothing -> subst(x, sx, cx, a)
-     | Just ext ->
-         match a with
-         | typed_ast.TVar v t p ->
-             if v != x then Ok(a)
-             else if sx.rname == ext then Ok(sx_literal(sx, t, p))
-             else Err(())
-         | typed_ast.TRecord n fields t p ->
-             if n == ext
-             then
-               let fs = try traverse(subst_sink_field(x, sx, cx, ext, _), fields)
-               in Ok(typed_ast.TRecord(n, fs, t, p))
-             else subst(x, sx, cx, a)
-         | _ -> subst(x, sx, cx, a)
+fn sub_sink_args(env: Dict String Cand, cx: Ctx, args: List (typed_ast.TypedExpr, Maybe String),
+                 acc: List typed_ast.TypedExpr, changed: Bool) -> Maybe (List typed_ast.TypedExpr) =
+  match args with
+  | [] -> if changed then Just(list_reverse(acc)) else Nothing
+  | [(a, pos) | rest] ->
+      match sub_sink_arg(env, cx, a, pos) with
+      | Just y -> sub_sink_args(env, cx, rest, Cons(y, acc), true)
+      | Nothing -> sub_sink_args(env, cx, rest, Cons(a, acc), changed)
 
-fn subst_sink_field(x: String, sx: Sx, cx: Ctx, ext: String, f: typed_ast.TypedRecordField) ->
-    Result Unit typed_ast.TypedRecordField =
+# An argument at position `pos` of a struct extern: the variable itself is the literal of its fields,
+# a literal of the position's type is rewritten field by field, a nested extern type at the position its
+# field has. Anything else is an expression.
+fn sub_sink_arg(env: Dict String Cand, cx: Ctx, a: typed_ast.TypedExpr, pos: Maybe String) ->
+    Maybe typed_ast.TypedExpr =
+  match pos with
+  | Nothing -> sub_all(env, cx, a)
+  | Just ext ->
+      match a with
+      | typed_ast.TVar v t p ->
+          match dict_get(v, env) with
+          | Just c -> if c.sx.rname == ext then Just(sx_literal(c.sx, t, p)) else Nothing
+          | Nothing -> Nothing
+      | typed_ast.TRecord n fields t p ->
+          if n == ext
+          then fmap(\fs -> typed_ast.TRecord(n, fs, t, p),
+                    typed_ast.share_list(sub_sink_field(env, cx, ext, _), fields))
+          else sub_all(env, cx, a)
+      | _ -> sub_all(env, cx, a)
+
+fn sub_sink_field(env: Dict String Cand, cx: Ctx, ext: String, f: typed_ast.TypedRecordField) ->
+    Maybe typed_ast.TypedRecordField =
   match f with
   | typed_ast.TypedRecordField fld v ->
-      let v1 = try subst_sink_arg(x, sx, cx, (v, nested_ext(cx, ext, fld)))
-      in Ok(typed_ast.TypedRecordField(fld, v1))
+      fmap(\x -> typed_ast.TypedRecordField(fld, x), sub_sink_arg(env, cx, v, nested_ext(cx, ext, fld)))
 
 # `x.f` becomes the variable bound for `f`; a read of anything else recurses into its base.
-fn subst_field(x: String, sx: Sx, cx: Ctx, base: typed_ast.TypedExpr, fld: String, t: types.Type,
-               p: source.SourcePos, e: typed_ast.TypedExpr) -> Result Unit typed_ast.TypedExpr =
+fn sub_field(env: Dict String Cand, cx: Ctx, base: typed_ast.TypedExpr, fld: String, t: types.Type,
+             p: source.SourcePos) -> Maybe typed_ast.TypedExpr =
   match base with
   | typed_ast.TVar v _ _ ->
-      if v != x then Ok(e)
-      else
-        match dict_get(fld, sx.names) with
-        | Just name -> Ok(typed_ast.TVar(name, t, p))
-        | Nothing -> Err(())
-  | _ -> typed_ast.traverse_children(subst(x, sx, cx, _), e)
+      match dict_get(v, env) with
+      | Just c -> fmap(\name -> typed_ast.TVar(name, t, p), dict_get(fld, c.sx.names))
+      | Nothing -> Nothing
+  | _ -> fmap(\b -> typed_ast.TGetField(b, fld, t, p), sub_all(env, cx, base))
 
-fn subst_branch(x: String, sx: Sx, cx: Ctx, b: typed_ast.TypedMatchBranch) ->
-    Result Unit typed_ast.TypedMatchBranch =
+fn sub_under(env: Dict String Cand, cx: Ctx, names: List String, body: typed_ast.TypedExpr) ->
+    Maybe typed_ast.TypedExpr =
+  let env1 = env_without(env, names)
+  in if dict_is_empty(env1) then Nothing else sub_all(env1, cx_bind_locals(cx, names), body)
+
+fn sub_branch(env: Dict String Cand, cx: Ctx, b: typed_ast.TypedMatchBranch) ->
+    Maybe typed_ast.TypedMatchBranch =
   match b with
   | typed_ast.TypedMatchBranch pat body ->
-      if list_member(x, ast.pattern_names(pat))
-      then Ok(b)
-      else
-        let body1 = try subst(x, sx, cx_bind(cx, ast.pattern_names, pat), body)
-        in Ok(typed_ast.TypedMatchBranch(pat, body1))
+      fmap(\x -> typed_ast.TypedMatchBranch(pat, x), sub_under(env, cx, ast.pattern_names(pat), body))
 
-# A step's value sees the `x` of the steps before it; its binder covers only the steps after it.
-fn subst_steps(x: String, sx: Sx, cx: Ctx, steps: List typed_ast.TypedDoStep) ->
-    Result Unit (List typed_ast.TypedDoStep) =
+# A step's value sees the variables of the steps before it; its binder covers only the steps after it.
+fn sub_steps(env: Dict String Cand, cx: Ctx, steps: List typed_ast.TypedDoStep) ->
+    Maybe(List typed_ast.TypedDoStep) =
   match steps with
-  | [] -> Ok([])
+  | [] -> Nothing
   | [s | rest] ->
-      match s with
-      | typed_ast.TDoBindStep pat value dmode ->
-          let v = try subst(x, sx, cx, value)
-          in subst_rest(typed_ast.TDoBindStep(pat, v, dmode), list_member(x, ast.pattern_names(pat)),
-                        x, sx, cx_bind(cx, step_binders, s), rest)
-      | typed_ast.TDoLetStep name value ->
-          let v = try subst(x, sx, cx, value)
-          in subst_rest(typed_ast.TDoLetStep(name, v), name == x, x, sx, cx_bind(cx, step_binders, s), rest)
-      | typed_ast.TDoExprStep value ->
-          let v = try subst(x, sx, cx, value)
-          in subst_rest(typed_ast.TDoExprStep(v), false, x, sx, cx, rest)
+      let v = typed_ast.step_value(s)
+          mv = sub_all(env, cx, v)
+          s1 = maybe_with_default(s, fmap(step_with(s, _), mv))
+          names = step_binders(s)
+          env1 = env_without(env, names)
+          more = if dict_is_empty(env1) then Nothing else sub_steps(env1, cx_bind_locals(cx, names), rest)
+      in if is_just(mv) || is_just(more)
+         then Just(Cons(s1, maybe_with_default(rest, more)))
+         else Nothing
 
-fn subst_rest(done: typed_ast.TypedDoStep, rebinds: Bool, x: String, sx: Sx, cx: Ctx,
-              rest: List typed_ast.TypedDoStep) -> Result Unit (List typed_ast.TypedDoStep) =
-  if rebinds
-  then Ok(Cons(done, rest))
-  else
-    let more = try subst_steps(x, sx, cx, rest)
-    in Ok(Cons(done, more))
+# The step `s` with its value `v`.
+fn step_with(s: typed_ast.TypedDoStep, v: typed_ast.TypedExpr) -> typed_ast.TypedDoStep =
+  match s with
+  | typed_ast.TDoBindStep pat _ mode -> typed_ast.TDoBindStep(pat, v, mode)
+  | typed_ast.TDoLetStep name _ -> typed_ast.TDoLetStep(name, v)
+  | typed_ast.TDoExprStep _ -> typed_ast.TDoExprStep(v)

@@ -314,12 +314,6 @@ Legend:
   at 160-192 nodes, `docs/record-sra-v0.md` §9.7) and the next callee just over it stays a call.
   Charging what survives a field-only split, or weighing a callee by the allocations it removes,
   would remove the cliff instead of moving it. Needs a second measured consumer to pick a metric.
-- [ ] `P3` **`rec_inline` split rescans the rest of the block per record let.** `walk_let` runs
-  `split_expected` over the body for each record let, then `subst` copies it, so N record lets
-  read only by field in one block cost cubic in N, in a `let..in` and in a `do` alike: stage 1
-  `--emit-ir` takes 1.0 / 6.7 / 48 s at N = 250 / 500 / 1000 (pass off: 0.2 / 0.2 / 0.5 s).
-  Repro programs: `docs/record-sra-v0.md` §10.7. Fix: one backward pass over the block that
-  marks the splittable binders, then one substitution.
 - [ ] `P2` **A literal inside a `Maybe` pattern loses CPR, so every read allocates.**
   `ast_to_ir.is_simple_width2_arm` admits only a variable or `_` under the constructor, so
   `match mutvec_get(c, p) with | Just false -> …` builds a `Just` per call, while `| Just b -> …`
