@@ -104,6 +104,8 @@ Both hooks scope to the worktree named by the session's `cwd`. Budgets, failure 
    lose. "X is Y underneath" points at the representation.
 10. Answer a hook that fires in one line: which hook, and what you did about it. Its own output
     is already on the user's screen.
+11. Before starting a big task, list the other sessions (`ListAgents`) and ask each one working in
+    this repo (`SendMessage`) whether it is working on anything related. Do not block on a reply.
 
 ## Docs & Spec
 
