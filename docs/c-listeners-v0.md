@@ -28,10 +28,12 @@ Goals:
 - The program decides where and when those calls run; nothing runs behind its back.
 - A call the listener accepts is run, or reported at close; a call it cannot accept is counted, and
   the counts are readable while the listener is open.
-- No listener operation deadlocks, aborts, or starves other tasks on a condition a correct program
-  meets; every wait can be bounded and every drain loop can be stopped from outside.
-- The foreign thread's cost is bounded: a lock, a copy of the arguments into a preallocated slot, at
-  most one `write`. No allocation.
+- No listener operation deadlocks or aborts on a condition a correct program meets; a drain loop
+  can be stopped from outside; a wait has a deadline, honoured as every timed park in Sprout is
+  (only once the pump reaches the poller, premise 6).
+- The foreign thread's cost is bounded: a short critical section under a mutex the runtime thread
+  also takes (it can wait while the runtime thread holds it, never for a Sprout call to run), a copy
+  of the arguments into a preallocated slot, at most one `write`. No allocation.
 
 Non-goals (stage 2B):
 - A result returned to the foreign thread (L1c). This rules out audio callbacks (PortAudio's
@@ -134,20 +136,21 @@ https://www.portaudio.com/docs/v19-doxydocs/portaudio_8h.html.
   keep one entry running forever):
   - `c_listener_poll(l)` runs them without parking and returns how many ran. For a loop that owns the
     thread, a frame loop, which may never reach the poller (premise 6).
-  - `c_listener_wait(l, ms)` parks on the listener's pipe through the poller, with a deadline
-    (`scheduler_park_on_fd_timeout`, premise 5), then runs the calls queued at wake. It returns
-    `Ran n`, `TimedOut`, or `Stopped` (L3). Every call parks first, even with calls queued (the pipe
-    is then already readable, premise 4), so a drain loop lets every other task run and the poller
-    be reached between batches. The deadline bounds the park only, never `f`, so it needs no
-    `with_timeout` (premise 7).
+  - `c_listener_wait(l, ms)` runs the calls already queued, if any, without parking; with none, it
+    parks on the listener's pipe through the poller with a deadline (`scheduler_park_on_fd_timeout`,
+    premise 5) and then runs the calls queued at wake. It returns `WaitRan n`, `WaitTimedOut` or
+    `WaitStopped` (L3). The deadline bounds the park only, never `f`, so it needs no `with_timeout`
+    (premise 7). Like every timed park, the park returns only once the pump reaches the poller: while
+    another task loops on `task_yield`, a parked `wait` is not woken and its deadline does not fire
+    (premise 6, BACKLOG P2). `poll`, which never parks, is the entry that works in such a loop.
   `f` runs inside these entries, on the caller's task. Outside a `c_callback` it may park. Inside
   one (a C event loop calling a Sprout tick that polls) it runs at callback depth and a park traps
   (premise 9); the spec says so. A background drain is a loop the program writes, with the listener
-  moved into the task; it ends when `wait` returns `Stopped` (§6).
+  moved into the task; it ends when `wait` returns `WaitStopped` (§6).
 - **L2b. A hidden drain task per listener, in a scope.** Rejected after review: its behaviour under
   `scope_cancel` and `with_timeout` depends on where the task is at that moment (parked on the pipe,
-  parked inside `f`, or runnable); it is never woken while a task loops on `task_yield` (premise 6);
-  a close that waits for it deadlocks when `f` waits on the closer; a lost listener hangs the scope's
+  parked inside `f`, or runnable); the program cannot fall back to a non-parking `poll` when a task
+  loops on `task_yield` (premise 6); a close that waits for it deadlocks when `f` waits on the closer; a lost listener hangs the scope's
   join with no deadlock message.
 - **L2c. Calls arrive on a channel.** The C signature then has no Sprout function to come from, and
   a channel's element must still be built on the runtime thread by some step. A program that wants a
@@ -158,12 +161,14 @@ https://www.portaudio.com/docs/v19-doxydocs/portaudio_8h.html.
 - **L3a. Stop, drain, close (recommended).** Three steps, Node's order (finish the queue, then free):
   - `c_listener_stopper(l: borrowing CListener) -> CListenerStop` gives a plain, copyable token.
     `c_listener_stop(t)`, from any task, marks the listener stopped under its mutex, so every later
-    post counts as late, and wakes a waiter. A stale token (its listener already closed) does nothing.
-  - After the stop, `wait` and `poll` still run the calls queued before it. `wait` returns `Stopped`
-    once the queue is empty and the listener is stopped.
+    post counts as late, and wakes a waiter. A stale token (its listener already closed: close bumps
+    the generation as open does) does nothing, so it cannot write to a closed or reused pipe.
+  - After the stop, `wait` and `poll` still run the calls queued before it. `wait` returns
+    `WaitStopped` once the queue is empty and the listener is stopped.
   - `c_listener_close(l: CListener) -> CListenerClosed !{IO}` consumes the listener. It stops it if
-    no one did, frees the ring, closes the pipe and returns `(dropped, refused, late)`: calls still
-    queued at close and not run, calls refused for a full queue while open, and late calls. It never
+    no one did, bumps the generation, frees the ring, closes the pipe and returns `(dropped, refused,
+    late)`: calls still queued at close and not run, calls refused for a full queue while open, and
+    calls that arrived after this listener was stopped. It never
     parks and runs no user code. After stop, drain and close, `dropped` is 0.
   A forked drain is stopped from outside with the token, which is why the token is not linear; the
   drain task ends and closes its listener itself.
@@ -181,12 +186,12 @@ A C function pointer carries no closure: the thunk is a static function per `f` 
 
 - **L4a. One state block per function, never freed (recommended).** The compiler emits per listener
   function `@"__sprout_listener.<f>" = linkonce_odr global ptr null` (one slot across linked
-  modules, as the c-handle key globals are; not `constant`) and an `internal` thunk `@"<f>$listen"`
-  per module that uses it. The first `c_listener` of `f` allocates the state block and publishes it
+  modules, as the c-handle key globals are; not `constant`) and the thunk `@"<f>$listen"`, also
+  `linkonce_odr`, so every module gets one address. The first `c_listener` of `f` allocates the state block and publishes it
   with a release store; later opens reuse it; it is never freed, so a foreign thread that loaded the
   pointer can never touch freed memory. A second open while one is open is `Err(ListenerBusy)`. Each
-  open bumps the block's generation, which `CListenerStop` tokens carry, so a stale token does
-  nothing.
+  open and each close bumps the block's generation, which `CListenerStop` tokens carry, so a stale
+  token does nothing.
   Limits, which the spec states: one open listener per function, so a binding cannot serve two
   pools with one `on_done` at once; and a call made for listener N that arrives after N closed and
   N+1 of the same function opened runs under N+1. A program that reopens gives each round its own
@@ -219,7 +224,9 @@ A C function pointer carries no closure: the thunk is a static function per `f` 
 ### L6. Queue storage and bound
 
 - **L6a. A ring of `capacity` slots, allocated at open; a full ring refuses and counts
-  (recommended).** `c_listener(f, capacity)` allocates `capacity × n` words once. A post copies into
+  (recommended).** `c_listener(f, capacity)` allocates `capacity × max(n, 1)` words once, the size
+  computed with an overflow check: a `capacity` whose ring would not fit in a `size_t` (or exceeds
+  2^32 slots) is `Err(ListenerCapacity n)`, never a short allocation. A post copies into
   the next slot or, when the ring is full, counts a refusal. No allocation on the foreign thread, no
   allocation failure to handle there, one free at close. Memory is fixed up front: `capacity` 1024
   with 3 parameters is 24 KiB.
@@ -229,15 +236,17 @@ A C function pointer carries no closure: the thunk is a static function per `f` 
 - **L6c. Unbounded.** Node's default and Dart's. A consumer slower than the producer grows memory
   until the kernel kills the process, with nothing counted.
 - **L6d. Bounded, the foreign thread blocks when full.** Node's blocking mode. A runtime-thread call
-  on a full queue would block the thread that must drain it, and a device thread must not block.
+  on a full queue would block the thread that must drain it, and the foreign thread's wait becomes as
+  long as the program's slowest drain, not one critical section.
 
 ### 5.7 Design invariants
 
 - *No silent drop of a linear value.* `CListener` is linear; `c_listener_close` consumes it. `f`
   has the stage-1 rules, which reject `linear` and `once` parameters. Cancellation follows premise 8.
-- *Failure is a value the caller sees.* `c_listener` returns a `Result`; `wait` returns `TimedOut`
-  and `Stopped` as values; refused calls are readable while open (`c_listener_refused`) and with the
-  dropped and late counts at close. C gets `void`.
+- *Failure is a value the caller sees.* `c_listener` returns a `Result`; `wait` returns
+  `WaitTimedOut` and `WaitStopped` as values; refused and late calls are readable while open
+  (`c_listener_refused`, `c_listener_late`) and with the dropped count at close; calls to a function
+  with no open listener are counted process-wide (`c_listener_unheard`). C gets `void`.
 - *No new process abort for a condition a program can meet in normal use.* A late call, a full
   ring and a busy function are values or counts. Close never parks; `wait`'s deadline never drops a
   task. D4a stays for a `c_callback` pointer called from a foreign thread, a program error; its
@@ -271,9 +280,9 @@ fn done(job: Int, ctx: Ptr Const (CHandle Int)) -> Unit !{IO} =
 fn drain(l: borrowing CListener, left: Int) -> Unit !{IO} =
   if left <= 0 then ()
   else match c_listener_wait(l, 1000) with
-       | Ran n -> drain(l, left - n)
-       | TimedOut -> print(`still waiting for ${left}`)
-       | Stopped -> ()
+       | WaitRan n -> drain(l, left - n)
+       | WaitTimedOut -> print(`still waiting for ${left}`)
+       | WaitStopped -> ()
 
 fn main() -> Unit !{IO} =
   do
@@ -289,7 +298,7 @@ fn main() -> Unit !{IO} =
 
 A forked drain stops from outside: the owner keeps `let stop = c_listener_stopper(l)`, moves `l`
 into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `wait` returns
-`Stopped`, and calls `c_listener_stop(stop)` when the pool has shut down.
+`WaitStopped`, and calls `c_listener_stop(stop)` when the pool has shut down.
 
 - `c_listener(f, capacity) -> Result CListenerError CListener !{IO}`: `f` as for `c_callback`
   (`docs/c-callbacks-v0.md` §6.1), plus result `Unit` and every parameter a scalar or `Ptr` (L5a). Not
@@ -306,29 +315,35 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
   parks with work queued returns at the next poll.
 - **The thunk**, on any thread: no GC call, no root push, no thread check, no allocation. It converts
   its arguments to words in a stack array and calls `sprout_listener_post(&slot, words)`. That loads
-  the state (acquire); a null state counts a late call in a process-wide `_Atomic` counter. Otherwise,
-  under the mutex: stopped counts late (the same counter); a full ring counts a refusal; else it copies
-  the words into the next slot and keeps the pipe invariant. The write and close's `close(2)` are under
+  the state (acquire); a null state adds 1 to the process-wide `_Atomic` unheard count. Otherwise,
+  under the mutex: closed adds 1 to the unheard count; stopped adds 1 to the listener's `late`; a full
+  ring adds 1 to its `refused`; else it copies the words into the next slot and keeps the pipe
+  invariant. The write and close's `close(2)` are under
   the same mutex, so no write reaches a closed or reused descriptor.
 - **`c_listener_poll(l: borrowing CListener) -> Int !{IO}`:** reads the queued count `k` under the
   mutex, then k times: under the mutex take the oldest slot's words into a stack buffer of the
   dispatch (keeping the pipe invariant), release it, call `f`. Calls queued while `f` runs wait for
   the next entry. `f` may post to its own listener; it may not reach `l` itself (it is borrowed by
   the caller, and a top-level `f` captures nothing).
-- **`c_listener_wait(l: borrowing CListener, ms: Int) -> CWait !{IO}`:** in order: park on the read
-  end with `scheduler_park_on_fd_timeout(fd, READ, ms)` without holding the mutex (registration sees
-  a byte already present, premise 4); on timeout return `TimedOut`; else, under the mutex, if the ring
-  is empty and the listener stopped return `Stopped`; else run as `poll` does and return `Ran n`. A
-  parking entry (`sprout_no_park_check`, spec §3 list): it traps inside a `c_callback`.
+- **`c_listener_wait(l: borrowing CListener, ms: Int) -> CWait !{IO}`:** in order: run as `poll`
+  does; if that ran `n > 0` calls, return `WaitRan n`. Else, if the listener is stopped, return
+  `WaitStopped`. Else, if `ms <= 0`, return `WaitTimedOut` without parking. Else park on the read end
+  with `scheduler_park_on_fd_timeout(fd, READ, ms)` without holding the mutex (a post after the check
+  leaves a byte that registration sees, premise 4); then, whether the fd or the timer won (or the
+  timer could not be armed), run as `poll` does and return `WaitRan n` for `n > 0`, `WaitStopped` if
+  stopped, else `WaitTimedOut`. A timeout therefore never leaves queued calls unrun. A parking entry
+  (`sprout_no_park_check`, spec §3 list): it traps inside a `c_callback`.
 - **One waiter per listener.** Only the task holding or borrowing the linear `CListener` can call
   `poll` or `wait`, and a borrowed value cannot reach a second task (premise 8), so at most one task
   waits on the pipe (premise 4's one token per descriptor).
 - **Cancellation.** A task dropped while parked in `wait` holds no slot; one dropped while `f` runs
   has already taken its slot, so nothing is lost but the call being run. A dropped task holding the
   `CListener` loses it (premise 8): the program should not cancel a drain; it stops it.
-- **Counts.** `c_listener_refused(l: borrowing CListener) -> Int !{IO}` reads the refusals while
-  open. `CListenerClosed (..) = (dropped: Int, refused: Int, late: Int)`; `late` is the process-wide
-  late count read at close.
+- **Counts.** Per listener, reset at open: `refused` (ring full) and `late` (posted after stop),
+  read while open with `c_listener_refused(l)` and `c_listener_late(l)` (both `borrowing`), and
+  returned by close in `CListenerClosed (..) = (dropped: Int, refused: Int, late: Int)`.
+  Process-wide: `c_listener_unheard() -> Int !{IO}`, posts to a function with no open listener
+  (never opened, or closed), an `_Atomic` counter.
 - **Order.** FIFO per listener, so each calling thread's calls run in its order. No order across two
   listener functions.
 - **Exit.** At process exit queued calls are not run; state blocks are reclaimed with the process. A
@@ -338,22 +353,26 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
 
 - **stdlib/foreign.sprout:** `type linear CListener` (state address, generation, thunk address,
   dispatch closure), `CListenerStop` (state address, generation), `CListenerError (..) =
-  ListenerBusy | ListenerCapacity Int | ListenerResources`, `CWait (..) = Ran Int | TimedOut |
-  Stopped`, `CListenerClosed (..)`, and `c_listener` (intrinsic), `c_listener_fn`,
-  `c_listener_poll`, `c_listener_wait`, `c_listener_stopper`, `c_listener_stop`,
-  `c_listener_refused`, `c_listener_close`. `poll` and `wait` are Sprout loops calling the dispatch.
+  ListenerBusy | ListenerCapacity Int | ListenerResources`, `CWait (..) = WaitRan Int |
+  WaitTimedOut | WaitStopped` (prefixed: `stdlib.task.TaskStatus` exports a `TimedOut`, and two
+  imported constructors of one name are an error), `CListenerClosed (..)`, and `c_listener`
+  (intrinsic), `c_listener_fn`, `c_listener_poll`, `c_listener_wait`, `c_listener_stopper`,
+  `c_listener_stop`, `c_listener_refused`, `c_listener_late`, `c_listener_unheard`,
+  `c_listener_close`. `poll` and `wait` are Sprout loops calling the dispatch.
 - **Compiler:** `translate_listener_call` beside `translate_callback_call`: the checks of §6; the slot
   global (`linkonce_odr`); the outer thunk (text only: a scalar `c_callback` thunk without the TLS
   check and depth counter, ending in `sprout_listener_post`); and a dispatch per `f`, a lifted
   function `Int -> Bool !{IO}` that allocas the words, calls `sprout_listener_take(state, words)`,
   and when it got a call converts the words as an extern result is converted and calls `f`. The
   `CListener` holds the dispatch as an ordinary function value.
-- **Runtime (new builtins, approval needed):** `sprout_listener_open(slot, nwords, capacity)`,
+- **Runtime (eight builtins, approved):** `sprout_listener_open(slot, nwords, capacity)`,
   `sprout_listener_post(slot, words)` (any thread), `sprout_listener_queued(state)`,
   `sprout_listener_take(state, words)` (runtime thread, non-parking), `sprout_listener_park(state,
-  ms)`, `sprout_listener_stop(state, generation)`, `sprout_listener_refused(state)`,
-  `sprout_listener_close(state, generation)`. The state block: mutex, ring, head and count, the pipe
-  (`cloexec_pipe`, both ends non-blocking), generation, `stopped`, `refused`. Compiled code declares
+  ms)`, `sprout_listener_stop(state, generation)`, `sprout_listener_count(state, which)` (refused,
+  late, or with a null state the process-wide unheard count), `sprout_listener_close(state,
+  generation)`. The state block: mutex, ring, head and count, the pipe (`cloexec_pipe`, both ends
+  non-blocking), generation, `open`, `stopped`, `refused`, `late`. `open` checks the ring size for
+  overflow and allocates `max(nwords, 1)` words per slot, so a listener with no parameters works. Compiled code declares
   neither `malloc` nor `free` (a user's own `extern fn malloc` would conflict).
 - **Windows:** a loopback socket pair per open listener in place of the pipe (premise 11) and an
   `SRWLOCK` in place of the mutex; unverified until the runtime links there.
@@ -362,14 +381,18 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
 
 ## 8. Tests and gates
 
-- C runtime test, no tasks, so TSan applies (`-fsanitize=thread`, and plain): threads post, main
-  takes. 8 threads x 10^5 posts to one listener; every call taken once, per-thread order; ring-full
-  refusals counted; stop and close while threads post; late calls counted; two listener functions
-  and a never-opened one posting at once (the shared late counter); the pipe invariant after each step.
+- C runtime test, no tasks, so TSan applies: threads post, main takes. 8 threads x 10^5 posts to one
+  listener; every call taken once, per-thread order; ring-full refusals counted; stop and close while
+  threads post; late and unheard calls counted; two listener functions and a never-opened one posting
+  at once (the shared unheard counter); a stop token after close (no write); a capacity whose ring
+  overflows `size_t`; a listener with no parameters; the pipe invariant after each step. Run plain,
+  under ASan (`c-runtime-test-asan`) and under a new `c-runtime-test-tsan` recipe
+  (`SPROUT_C_RUNTIME_SAN_FLAGS=-fsanitize=thread`, this test only), added to `just dod` and CI.
 - e2e `tests/extern_abi/listener_pool.{spr,c,out}`: a C pool of 4 threads, 10^4 jobs, drained with
   `wait` and with `poll`; at -O0, -O2 and under GC stress.
 - Behaviour: a call from the runtime thread inside a foreign call; a post in the window between
-  `wait`'s unlock and its park; `TimedOut`; stop from another task ending a forked drain; `f`
+  `wait`'s check and its park; `WaitTimedOut`, `ms <= 0`, and a timeout with calls queued; stop from
+  another task ending a forked drain; `f`
   posting to its own listener during `poll`; `ListenerBusy`; `ListenerCapacity`; reopen with a late
   call (the stale handle path); a stale stop token; a steady producer with a drain loop while a
   timer task still fires (no starvation); `poll` inside a `c_callback` with an `f` that parks (traps);
@@ -381,8 +404,12 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
 - Measurements, `bench/results-<date>-listener.md`: post cost on a foreign thread (median ns),
   latency from post to `f` with an idle and a busy runtime thread (p50, p99), and calls per second
   through a `wait` loop against a `poll` loop.
-- Smoke shape with `c_listener` for `extern-abi-check` and `check-approved-builtins --require`; golden
-  IR snapshot; `APPROVED_BUILTINS` entries; `just linux-smoke` (epoll against kqueue).
+- Stage 2 only (`check-approved-builtins` fails on a name no `extern fn` or `declare` uses, so the
+  entries cannot land with the runtime alone): the eight `APPROVED_BUILTINS` entries; a smoke shape
+  `18_c_listener.spr` added to the header-IR inputs of the `check-approved-builtins` recipe, as
+  `16_c_callback.spr` and `17_c_handle.spr` are, and to `extern-abi-check --require`; a golden IR
+  snapshot. Both stages: `just linux-smoke` (epoll against kqueue).
+- `CWait` imported beside `stdlib.task.TaskStatus` compiles.
 
 ## 9. Stages
 
@@ -396,6 +423,8 @@ New exports of `stdlib.foreign` (`CListener`, `CListenerStop`, `CListenerError`,
 `stdlib.net`'s `TcpListener` and `close_listener`; nothing existing changes except the D4a message
 text. On landing: spec §Externs "C listeners", the parking-entry list and the cancellation note
 (§5.8) with the drain rule; stdlib-reference; README §Limits; `docs/c-callbacks-v0.md` premise 5
-and §11 item 5 (2B) struck; the Windows comment in `runtime/sprout_poll.c` that names the DNS thread
-as the only cross-thread wake; compiler-internals (no new root source: slots are not GC memory);
+amended (foreign threads post to a listener; they still never run Sprout) and §11 item 5 (2B)
+struck; the comments that list the runtime's non-socket parks and cross-thread wakes (the Windows
+comment in `runtime/sprout_poll.c`, `async_resolve`'s "two places" comment) and
+`docs/windows-port-v0.md`'s list of pipes to replace; compiler-internals (no new root source: slots are not GC memory);
 gates.md; the BACKLOG entry removed.
