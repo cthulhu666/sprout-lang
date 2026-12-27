@@ -138,7 +138,7 @@ list_map(\(Shape x f) -> f(x), shapes)          # a constructor with fields
 The slot's grammar (superseded by §13). A mode follows the colon (`c: borrowing T`), as
 today. Then:
 - A bare identifier followed by `,`, `)` or `:` is a **binder**, as today, in any case.
-  `\(Ok) -> Ok + 1` keeps shadowing `Ok` (§5.3; `tests/stdlib/test_ctor_shadowed_by_param.spr`).
+  `\(Ok) -> Ok + 1` keeps shadowing `Ok`, as §5.3 then allowed.
 - Anything else is a pattern: one that starts with `(`, or a constructor applied to fields.
   So a nullary constructor cannot appear as a pattern here. A one-constructor nullary type
   has nothing to bind, so `_` serves.
@@ -339,12 +339,14 @@ thing. Census, all eight repos: capitalized parameters appear only in six test s
 dotted ones nowhere.
 
 **Decision (2026-12-27): lowercase parameter names, staged.**
-  - PR 1.5 rejects only. `expected_lower_name` runs `expected_ident` (keeping the keyword
+  - ~~PR 1.5 rejects only. `expected_lower_name` runs `expected_ident` (keeping the keyword
     message), then rejects a capitalized last component, then a dot. It is used by
     `parse_param`, the lambda shorthand and handle-branch parameters: `fn`, `extern fn`,
     class and effect signatures, instance methods, lambdas, handlers. The message names both
-    fixes: a lowercase name, or `name: Type`. A dotted lowercase binder is rejected in
-    `parse_ident_pattern` too, for every pattern position.
+    fixes: a lowercase name, or `x: Type`. A dotted lowercase binder is rejected in
+    `parse_ident_pattern` too, for every pattern position.~~ Landed; spec §5.3, §5.5. `x: Type` is
+    offered only for a name alone in a slot that takes an annotation: not after `:`, not in a
+    bare lambda `\Ok ->`, not in a handler branch.
   - PR 2: a slot is `parse_pattern`, so a capitalized head is a constructor pattern;
     `\Ok -> e` is a parse error naming `\(Ok)`. A constructor pattern requires the `@ctor:`
     marker ("`N` is not a constructor"). The slot hint covers an unknown name, a

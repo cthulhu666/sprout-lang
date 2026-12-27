@@ -1,0 +1,24 @@
+import stdlib.test (new_state, assert_true, summary)
+import stdlib.compiler.types as types
+import stdlib.compiler.infer as infer
+
+# A local that takes a constructor's name drops the name's `@ctor:` and `@arity:` markers, so
+# `value_ref_eta` and the zero-arity check read it as the local. The parser rejects a
+# capitalised parameter, so no source program reaches this; the drop stays as a defence.
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    let env = dict_set(infer.ctor_arity_key("Nothing"), infer.arity_marker(0),
+                dict_set(types.arity_marker_key("Nothing"), infer.arity_marker(0), dict_empty()))
+        bound = infer.bind_local_scheme("Nothing", infer.arity_marker(1), env)
+    assert_true(state, "a local drops the constructor marker",
+      !(dict_member(infer.ctor_arity_key("Nothing"), bound)))
+    assert_true(state, "a local drops the arity marker",
+      !(dict_member(types.arity_marker_key("Nothing"), bound)))
+    assert_true(state, "the local itself is bound", dict_member("Nothing", bound))
+    assert_true(state, "another name keeps its marker",
+      dict_member(infer.ctor_arity_key("Just"),
+        infer.bind_local_scheme("x", infer.arity_marker(1),
+          dict_set(infer.ctor_arity_key("Just"), infer.arity_marker(1), dict_empty()))))
+    summary(state)

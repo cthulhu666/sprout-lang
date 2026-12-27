@@ -1,0 +1,6 @@
+module main
+
+extern fn f(Int, Int) -> Int
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

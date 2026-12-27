@@ -1,0 +1,6 @@
+module main
+
+fn f(Just: Int) -> Int = Just + 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(f(1)))

@@ -1,0 +1,10 @@
+module main
+
+class Make t
+  fn from_int(n: Int) -> t
+
+instance Make Int
+  fn from_int(N: Int) -> Int = N
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

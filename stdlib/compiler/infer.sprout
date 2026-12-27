@@ -1091,7 +1091,7 @@ fn register_one_ctor(
 # mention. Registered for EVERY constructor — ADT, `wrap`, and existential alike,
 # since all three arrive through register_one_ctor. Records never reach here:
 # a record type name is not bound as a value at all.
-fn ctor_arity_key(name: String) -> String = "@ctor:" ++ name
+export fn ctor_arity_key(name: String) -> String = "@ctor:" ++ name
 
 # Convert a constructor's existential constraints to the scheme constraint field's
 # (head_token, class) shape. The head_token is the exist var's own name: a ctor
@@ -2247,7 +2247,7 @@ fn infer_call_general(
 # supplies fewer arguments is under-application — rejected here as a clean arity
 # error rather than silently building a partial the curried codegen miscompiles.
 # `_`-placeholder partials (spec §5.3) are the n-ary way to partially apply.
-fn arity_marker(n: Int) -> types.Scheme =
+export fn arity_marker(n: Int) -> types.Scheme =
   types.mono(types.TConst(types.type_id(int_to_string(n))))
 
 # Per-declaration linearity is recorded as a sentinel env entry, mirroring the
@@ -2366,10 +2366,9 @@ fn fn_declared_arity(name: String, env: Dict String types.Scheme) -> Maybe Int =
 
 # A function's `@arity:` marker, else a constructor's `@ctor:` one. Order is
 # arbitrary — a name cannot hold both — and BOTH are removed by bind_local_scheme
-# when a local takes the name. A constructor name being unshadowable is true of
-# patterns and false of parameters, which is the trap: `parse_param` accepts any
-# identifier, so a prelude constructor's unqualified name can be a parameter. See
-# bind_local_scheme for why that reaches this function.
+# when a local takes the name. The parser rejects a capitalised parameter, so a
+# local never has a constructor's name; the drop stays for trees the parser did not
+# build. See bind_local_scheme.
 fn arity_marker_for(name: String, env: Dict String types.Scheme) -> Maybe types.Scheme =
   match dict_get(types.arity_marker_key(name), env) with
   | Just scheme -> Just(scheme)
@@ -2430,19 +2429,11 @@ fn over_application_error_for(name: String, got: Int, want: Int,
 # M4.6: no ownership mask to drop alongside it any more — the local's own TYPE
 # carries its ownership, so a shadowed function's modes cannot leak onto it.
 #
-# `@ctor:{name}` goes with it, and the reason that is NOT redundant is that a
-# PARAMETER is not a pattern. A capitalized name in a *pattern* parses as a
-# constructor pattern and can never bind, but `parse_param` takes any identifier, so
-# `fn f(Just: Int) -> Int = Just + 1` binds a local called `Just`. Own-module and
-# imported constructors are bundler-qualified (`main.Pair`) and cannot collide with a
-# bare parameter name, so PRELUDE constructors — `Just`, `Nothing`, `Cons`, `Ok`,
-# `Err` — are the whole exposed surface. Without this removal such a parameter
-# inherits the constructor's arity, and BOTH readers go wrong: `value_ref_eta`
-# rewrites the local into `\x -> Just(x)`, and `callee_has_zero_declared_arity`
-# reports the local as zero-arity, defeating resolve_zero_arg_call's
-# under-application check. See tests/stdlib/test_ctor_shadowed_by_param.spr and
-# tests/conformance/type_error/shadowed_ctor_under_application.spr.
-fn bind_local_scheme(name: String, scheme: types.Scheme, env: Dict String types.Scheme) -> Dict String types.Scheme =
+# `@ctor:{name}` goes with it. The parser rejects a capitalised parameter, so a
+# local never takes a constructor's name; this drop stays as a defence for trees the
+# parser did not build. Without it such a local would inherit the constructor's
+# arity, and `value_ref_eta` and `callee_has_zero_declared_arity` would both misread it.
+export fn bind_local_scheme(name: String, scheme: types.Scheme, env: Dict String types.Scheme) -> Dict String types.Scheme =
   dict_set(name, scheme,
     dict_remove(ctor_arity_key(name), dict_remove(types.arity_marker_key(name), env)))
 

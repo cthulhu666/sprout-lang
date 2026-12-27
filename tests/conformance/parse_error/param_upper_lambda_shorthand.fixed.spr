@@ -1,0 +1,5 @@
+module main
+
+fn g(xs: List Int) -> List Int = list_map(\ok -> ok + 1, xs)
+
+fn main() -> Unit !{IO} = print("ok")

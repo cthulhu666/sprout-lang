@@ -1,0 +1,10 @@
+module main
+
+effect Gfx
+  fn draw(x: Int, y: Int) -> Unit
+
+fn run() -> Unit !{Gfx} =
+  handle draw(1, 2) with Gfx
+  | draw(x, y) -> ()
+
+fn main() -> Unit !{IO} = print("ok")

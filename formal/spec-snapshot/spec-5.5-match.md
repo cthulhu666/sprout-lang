@@ -70,6 +70,10 @@ a repeat: an inner pattern shadows an outer one (`| (a, b) -> match b with | a -
 and a `do` `let` group that binds `a` in two of its bindings is sequential
 (§5.2.1a).
 
+**A pattern binds unqualified names.** A qualified lowercase name such as `m.x` is a
+parse error, "`m.x` is not a binder: a name bound by a pattern is unqualified". A qualified
+capitalised name stays a constructor pattern.
+
 Composition operators desugar to `rcompose` and `lcompose` from the prelude:
 
 - `f >> g` desugars to `rcompose(f, g)`, meaning `\x -> g(f(x))` — apply `f` first, then `g`
