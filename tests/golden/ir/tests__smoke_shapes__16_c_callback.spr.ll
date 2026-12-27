@@ -156,6 +156,12 @@ run:
 @.cfkinds.20 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.21 = private unnamed_addr constant [21 x i8] c"stdlib.foreign.Const\00"
 @.cfkinds.21 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.22 = private unnamed_addr constant [23 x i8] c"stdlib.foreign.CHandle\00"
+@.cfkinds.22 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.23 = private unnamed_addr constant [21 x i8] c"stdlib.foreign.Stale\00"
+@.cfkinds.23 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.24 = private unnamed_addr constant [25 x i8] c"stdlib.foreign.WrongType\00"
+@.cfkinds.24 = private unnamed_addr constant [1 x i8] c"\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -178,6 +184,9 @@ run:
 @"sprout_tag$stdlib$bytes$Utf8DecodeError" = constant i64 19
 @"sprout_tag$stdlib$foreign$Mut" = constant i64 20
 @"sprout_tag$stdlib$foreign$Const" = constant i64 21
+@"sprout_tag$stdlib$foreign$CHandle" = constant i64 22
+@"sprout_tag$stdlib$foreign$Stale" = constant i64 23
+@"sprout_tag$stdlib$foreign$WrongType" = constant i64 24
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -341,6 +350,15 @@ entry:
   %cname_ptr_21 = getelementptr inbounds [21 x i8], ptr @.cname.21, i64 0, i64 0
   %cfkinds_ptr_21 = getelementptr inbounds [1 x i8], ptr @.cfkinds.21, i64 0, i64 0
   %creg_21 = call i64 @sprout_register_ctor(i64 21, ptr %cname_ptr_21, i64 0, ptr %cfkinds_ptr_21)
+  %cname_ptr_22 = getelementptr inbounds [23 x i8], ptr @.cname.22, i64 0, i64 0
+  %cfkinds_ptr_22 = getelementptr inbounds [1 x i8], ptr @.cfkinds.22, i64 0, i64 0
+  %creg_22 = call i64 @sprout_register_ctor(i64 22, ptr %cname_ptr_22, i64 0, ptr %cfkinds_ptr_22)
+  %cname_ptr_23 = getelementptr inbounds [21 x i8], ptr @.cname.23, i64 0, i64 0
+  %cfkinds_ptr_23 = getelementptr inbounds [1 x i8], ptr @.cfkinds.23, i64 0, i64 0
+  %creg_23 = call i64 @sprout_register_ctor(i64 23, ptr %cname_ptr_23, i64 0, ptr %cfkinds_ptr_23)
+  %cname_ptr_24 = getelementptr inbounds [25 x i8], ptr @.cname.24, i64 0, i64 0
+  %cfkinds_ptr_24 = getelementptr inbounds [1 x i8], ptr @.cfkinds.24, i64 0, i64 0
+  %creg_24 = call i64 @sprout_register_ctor(i64 24, ptr %cname_ptr_24, i64 0, ptr %cfkinds_ptr_24)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

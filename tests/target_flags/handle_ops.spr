@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+
+# One of each handle op. The three keyed ones need 64-bit pointers (docs/c-handles-v0.md §3, §7);
+# `c_handle_live` is the same runtime table, so it needs them too.
+
+fn main() -> Unit !{IO} =
+  do
+    let p = c_handle_new(7)
+    match c_handle_get(p) with
+    | Ok v -> print(int_to_string(v + c_handle_live()))
+    | Err _ -> print("stale")
+    match c_handle_free(p) with
+    | Ok _ -> print("freed")
+    | Err _ -> print("stale")

@@ -744,6 +744,41 @@ comes from the driver's `--target <triple>` and rides in `ProgEnv.target`, throu
 `--emit-c-layouts` replaces the IR with each extern type's size, alignment and offsets for the
 layout check of `just extern-abi-struct-check`.
 
+### C value handles (`c_handle_*`)
+
+Design: `docs/c-handles-v0.md`. The four names are in `source.foreign_intrinsic_set`; a call is lowered
+by `ast_to_ir.translate_handle_call`, beside `c_callback`'s `translate_call_site_intrinsic`.
+
+- **The check is a post-pass.** `checker.enforce_c_handles` walks the solved typed AST for each call of
+  `c_handle_new`/`_get`/`_free`: its type is ground (`chandle_key.key_of` finds a key) and not linear
+  (`linear_check.first_linear_witness`), else the design's §6 message, at the call. Not an infer-time
+  `BoundObligation`: that would park and consume at four declaration boundaries. `infer.unbounded_vars`
+  skips these declarations so the generic "add `where linear a`" advice does not pre-empt the linear
+  message, and `infer_var` rejects the three as values (`source.handle_value_message`).
+- **The key is `chandle_key.key_of`**, an exact type identity: canonical names, parenthesised, each
+  function's ownership and closed effect row, a thunk apart from `() -> R`. It is not
+  `types.type_to_string`, which drops modules and parentheses. `ast_to_ir` computes it from the final
+  argument type (`chandle_key.payload_type`); a type with no key there is an `Err` backstop.
+- **Ops.** `IRChandleKey(r, key)` is `r = ptrtoint ptr @"__sprout_chandle.<key>" to i64`; the global is
+  `linkonce_odr constant i8 0`, never `unnamed_addr`, written once per module (`walk_chandle_global`),
+  so every module that names a type agrees on one address. `IRChandleLive(r)` calls
+  `sprout_chandle_live`. A module with either op declares the four `sprout_chandle_*` symbols once
+  (`chandle_runtime_text`, tracked in `statics`), so no other program's IR changes. They are `i64`
+  declares, as a pointer argument is everywhere (`check_extern_abi.sh` reads `ptr` as `i64`); `get` is
+  `i128`, the `SproutUnboxed2` of the `_unboxed` externs.
+- **The `Result`** is built at the block layer (`handle_result`): compare the status word with 0 and
+  1, make `Ok(payload)`, `Err(Stale)` or `Err(WrongType)`, join with a phi. The constructors are not in
+  `SPROUT_RUNTIME_CTORS`, so the runtime allocates nothing. `sprout_chandle_get` is in
+  `ir_rooting.is_nonallocating_unboxed_read`: it runs no collection, and the `Ok` that follows is the
+  allocation the rooting pass sees. The intrinsics get no CPR worker (`fn_arities_from`): a worker
+  would call a symbol that is not one.
+- **User names.** A user `extern fn c_handle_*` is `bundler.foreign_decl_error`; one named
+  `sprout_chandle_*` is `extern_header_conflict` (`chandle_runtime_names`). A user's own `fn
+  c_handle_new` in another module is a different canonical name and is untouched.
+- **32-bit targets.** `translate_handle_call` refuses all four when the driver's target has 32-bit
+  pointers (`target.has_narrow_pointers`, read off the triple for the ones `parse_triple` does not
+  know; `x32` and `ilp32` triples no longer parse). No target, or a 64-bit one, is accepted.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

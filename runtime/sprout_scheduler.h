@@ -93,8 +93,7 @@ int sprout_list_next(long long cur, long long* out_head, long long* out_tail);
  * `[2 x i64]` on AArch64, and LLVM will not inline a call whose type differs from
  * the callee's. Windows x64 matches neither (docs/compiler-internals.md).
  * `just cpr-declare-check` covers the `_unboxed` externs in sprout_runtime.c; `sprout_chandle_get`
- * will be checked by `just extern-abi-check` once the compiler declares it (c-handles stage 2A,
- * PR 2). */
+ * is checked by `just extern-abi-check`, over the IR of tests/smoke_shapes/17_c_handle.spr. */
 typedef unsigned __int128 SproutUnboxed2;
 
 static inline SproutUnboxed2 sprout_unboxed2(int64_t tag, int64_t f0) {

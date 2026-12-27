@@ -1,0 +1,22 @@
+jobs: 80 live after store
+jobs: churn 49
+jobs: total 10020, 0 live after fire
+on_job: stale
+on_job: stale
+nested: total 15, 0 live
+lifetimes: 1 live, made in a task
+lifetimes: 2 live, made in a callback
+lifetimes: churn 49
+lifetimes: total 770, 0 live
+zero: churn 49
+zero: Ok 0, Ok (), Ok false, 3 live
+zero: freed, stale
+zero: freed, 1 live
+zero: unit freed
+errors: get Ok 7
+errors: as Bool: get wrong type, free wrong type, then get Ok 7
+errors: free freed
+errors: after free: get stale, free stale
+errors: the number 0: get stale, free stale
+errors: 0 live
+end: 0 live

@@ -1,0 +1,9 @@
+module testsupport.chandle_b
+
+import stdlib.foreign (Ptr, Const, CHandle, CHandleError, c_handle_get)
+
+# Same name and shape as `testsupport.chandle_a.Tag`, a different type.
+
+export type Tag (..) = (n: Int)
+
+export fn read(p: Ptr Const (CHandle Tag)) -> Result CHandleError Tag !{IO} = c_handle_get(p)

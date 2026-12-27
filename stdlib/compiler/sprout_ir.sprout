@@ -509,6 +509,16 @@ export type IROp (..) =
   # (ir_lowering.walk_blocks_for_globals), so the op carries everything the thunk needs. Always
   # scalar, never a heap value, and not a GC trigger: the address is a constant.
   | IRCFnPtr String String ExternAbi
+  # IRChandleKey <result> <key> — the address of the global of C value handle type key <key>
+  # (`chandle_key.key_of`), as an i64: the hidden argument of `sprout_chandle_new`, `_get` and
+  # `_free` (docs/c-handles-v0.md §5 H2a). Lowering writes the global, `linkonce_odr` and never
+  # `unnamed_addr` (the address is the identity), the first time the module meets <key>. Always
+  # scalar, never a heap value, and not a GC trigger: the address is a constant.
+  | IRChandleKey String String
+  # IRChandleLive <result> — `call @sprout_chandle_live()`, the count of live C value handles. Its own
+  # op so that the module declares the four `sprout_chandle_*` symbols when it meets one, as it does
+  # at an IRChandleKey (ir_lowering.walk_ops_for_globals). Scalar, and not a GC trigger.
+  | IRChandleLive String
   # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
   # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
   # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
@@ -729,6 +739,8 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRCSlot _ _ _ -> Nothing
   | IRCCall _ _ fname _ _ -> Just(fname)
   | IRCFnPtr _ _ _ -> Nothing
+  | IRChandleKey _ _ -> Nothing
+  | IRChandleLive _ -> Nothing
   | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
@@ -1013,6 +1025,8 @@ export fn print_op(op: IROp) -> String =
       "    " ++ r ++ " = c_call @" ++ fname ++ "(" ++ print_call_args(args) ++ ")"
         ++ (if ret_slot == "" then "" else " -> " ++ ret_slot)
   | IRCFnPtr r f _ -> "    " ++ r ++ " = c_fn_ptr @" ++ f
+  | IRChandleKey r key -> "    " ++ r ++ " = chandle_key " ++ key
+  | IRChandleLive r -> "    " ++ r ++ " = chandle_live"
   | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v

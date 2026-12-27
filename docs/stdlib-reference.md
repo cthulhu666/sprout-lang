@@ -420,6 +420,14 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
   callbacks"); a scalar-only callback needs none. Inside a
   callback a parking runtime operation stops the program (spec §3 "C callbacks" lists them, and the
   never-park modes that run); a call from a foreign thread exits 70.
+- C value handles, `!{IO}` ([c-handles-v0.md](c-handles-v0.md)): `c_handle_new(v) -> Ptr Const (CHandle a)`
+  keeps `v` alive until freed and gives the pointer to pass as C userdata (`cast_ptr` to the binding's
+  pointer type); `c_handle_get(p) -> Result CHandleError a` reads it back inside a callback;
+  `c_handle_free(p) -> Result CHandleError Unit` frees it, in the callback too; `c_handle_live() -> Int`
+  counts the live ones. `CHandleError` is `Stale` (freed, forged or another kind's number) or
+  `WrongType` (a live handle of another type). `a` is ground and not linear at each call of the first
+  three, which are calls, not values (spec §3 "C value handles"). `type CHandle a` is the phantom
+  marker in `Ptr Const (CHandle a)`.
 - `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
   8 bits of `byte`. Both do nothing for `n <= 0`.
 - `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.

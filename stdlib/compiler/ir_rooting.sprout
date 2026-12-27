@@ -90,6 +90,10 @@ fn is_nonallocating_read(fname: String) -> Bool =
 #   vector_get_unboxed, bytes_get_unboxed — return data[i] directly.
 #   str_char_at_unboxed — returns the decoded codepoint (immediate i64).
 #   str_byte_at_unboxed — returns one byte of the String's data (immediate i64).
+#   sprout_chandle_get — reads one slot of the handle table (runtime/sprout_scheduler.c): the status in the
+#     tag word and the stored word, an existing object the table keeps alive, in the payload word. It
+#     allocates nothing and runs no collection. ast_to_ir builds the `Result` after the call, and that
+#     allocation is a trigger of its own, over the payload as an argument.
 # bytes_get_unboxed and str_byte_at_unboxed are called only for a non-scalar payload kind; a scalar
 # one lowers inline (ast_to_ir.emit_inline_byte_read).
 #
@@ -110,6 +114,7 @@ fn is_nonallocating_unboxed_read(fname: String) -> Bool =
   || fname == "bytes_get_unboxed"
   || fname == "str_char_at_unboxed"
   || fname == "str_byte_at_unboxed"
+  || fname == "sprout_chandle_get"
 
 # Whether `op` can trigger a collection by ITSELF, not counting a direct call:
 # a call is decided by its callee (op_raw_callee, op_triggers_gc_summary), so
@@ -176,6 +181,9 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRCSlot _ _ _ -> false
   # The address of a thunk is a constant: no allocation.
   | sprout_ir.IRCFnPtr _ _ _ -> false
+  # So is the address of a handle type key's global.
+  | sprout_ir.IRChandleKey _ _ -> false
+  | sprout_ir.IRChandleLive _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
@@ -349,6 +357,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRCSlot _ _ _ -> Nothing
   # A function address is an i64 constant, never a heap handle.
   | sprout_ir.IRCFnPtr _ _ _ -> Nothing
+  | sprout_ir.IRChandleKey _ _ -> Nothing
+  | sprout_ir.IRChandleLive _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
@@ -592,6 +602,8 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRMemSet _ n b p -> [n, b, p]
   | sprout_ir.IRCSlot _ _ _ -> Nil
   | sprout_ir.IRCFnPtr _ _ _ -> Nil
+  | sprout_ir.IRChandleKey _ _ -> Nil
+  | sprout_ir.IRChandleLive _ -> Nil
   # The result slot is read as an address by the call, so it is a use like an argument.
   | sprout_ir.IRCCall _ _ _ args ret_slot -> if ret_slot == "" then args else args ++ [ret_slot]
   # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
@@ -700,6 +712,8 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRMemSet r _ _ _ -> Just(r)
   | sprout_ir.IRCSlot s _ _ -> Just(s)
   | sprout_ir.IRCFnPtr r _ _ -> Just(r)
+  | sprout_ir.IRChandleKey r _ -> Just(r)
+  | sprout_ir.IRChandleLive r -> Just(r)
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
@@ -1254,6 +1268,8 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   # A slot is a stack address and allocates nothing.
   | sprout_ir.IRCSlot _ _ _ -> false
   | sprout_ir.IRCFnPtr _ _ _ -> false
+  | sprout_ir.IRChandleKey _ _ -> false
+  | sprout_ir.IRChandleLive _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false

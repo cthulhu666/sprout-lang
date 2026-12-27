@@ -1,0 +1,36 @@
+module testsupport.chandle_a
+
+import stdlib.foreign (Ptr, Const, CHandle, CHandleError, c_handle_new, c_handle_get, c_handle_free)
+
+# A type made here, and a type of the same name in `testsupport.chandle_b`. A handle's key is the type's
+# canonical name, so the two do not read as one another (docs/c-handles-v0.md §5).
+
+export type Tag (..) = (n: Int)
+
+export type alias Alias = Tag
+
+export type Pair a b (..) = (first: a, second: b)
+
+export fn make(n: Int) -> Ptr Const (CHandle Tag) !{IO} = c_handle_new(Tag(n = n))
+
+export fn read(p: Ptr Const (CHandle Tag)) -> Result CHandleError Tag !{IO} = c_handle_get(p)
+
+export fn read_alias(p: Ptr Const (CHandle Alias)) -> Result CHandleError Alias !{IO} = c_handle_get(p)
+
+export fn make_pair(a: Int, b: String) -> Ptr Const (CHandle (Pair Int String)) !{IO} =
+  c_handle_new(Pair(first = a, second = b))
+
+export fn read_pair(p: Ptr Const (CHandle (Pair Int String))) -> Result CHandleError (Pair Int String) !{IO} =
+  c_handle_get(p)
+
+export fn read_pair_swapped(p: Ptr Const (CHandle (Pair String Int))) -> Result CHandleError (Pair String Int) !{IO} =
+  c_handle_get(p)
+
+export fn make_fn(n: Int) -> Ptr Const (CHandle (Int -> Int)) !{IO} = c_handle_new(\x -> x + n)
+
+export fn read_fn(p: Ptr Const (CHandle (Int -> Int))) -> Result CHandleError (Int -> Int) !{IO} = c_handle_get(p)
+
+export fn read_io_fn(p: Ptr Const (CHandle (Int -> Int !{IO}))) -> Result CHandleError (Int -> Int !{IO}) !{IO} =
+  c_handle_get(p)
+
+export fn free(p: Ptr Const (CHandle Tag)) -> Result CHandleError Unit !{IO} = c_handle_free(p)

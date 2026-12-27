@@ -1,0 +1,5 @@
+module main
+
+import stdlib.foreign (c_handle_live)
+
+fn main() -> Unit !{IO} = print(int_to_string(c_handle_live()))

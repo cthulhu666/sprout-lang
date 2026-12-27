@@ -8,6 +8,8 @@ import stdlib.compiler.resolve as resolve
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.source as source
 import stdlib.compiler.c_layout as c_layout
+import stdlib.compiler.chandle_key as chandle_key
+import stdlib.compiler.linear_check as linear_check
 import stdlib.string as string
 import stdlib.compiler.desugar_ctx as desugar_ctx
 
@@ -81,7 +83,7 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
     callbacks <- unifier.callback_sites(state)
     let decls = ast.flatten_modules(modules)
     enforce_effects(enforce_stored_effect_vars(decls,
-                      enforce_c_callbacks(callbacks, decls, enforce_extern_types(decls, result))),
+                      enforce_c_callbacks(callbacks, decls, enforce_c_handles(enforce_extern_types(decls, result)))),
                     reports, infer.entry_module_in(modules, extra))
 
 # A bundle and an expression asked about in it. The question shares the bundle's
@@ -131,6 +133,70 @@ fn enforce_c_callbacks(sites: List unifier.CallbackSite, decls: List ast.Decl,
       in match find_map(callback_site_error(t, fns, _), sites) with
          | Nothing -> result
          | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
+
+# The type of a C value handle is ground and not linear (docs/c-handles-v0.md §5 H2a, §6): at every
+# call of `c_handle_new`, `c_handle_get` and `c_handle_free`, the `a` of the call, once its binding
+# group is solved. A post-pass over the solved typed declarations, as the callback rules are: it reads
+# the final type of each call, which inference could only guess at the call. The value-position
+# rule is `infer`'s. A program that does not declare the intrinsics builds nothing.
+fn enforce_c_handles(result: typed_ast.TypedResult) -> typed_ast.TypedResult =
+  match result with
+  | typed_ast.TypedErr _ _ -> result
+  | typed_ast.TypedOk prog env ->
+      if !dict_member(types.arity_marker_key(source.foreign_handle_new_name), env) then result
+      else
+        let typed_ast.TypedProgram decls = prog
+        in match find_map(handle_decl_error(env, _), decls) with
+           | Nothing -> result
+           | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
+
+fn handle_decl_error(env: Dict String types.Scheme, d: typed_ast.TypedDecl) -> Maybe(source.SourcePos, String) =
+  match d with
+  | typed_ast.TFnDecl name _ _ _ _ body ->
+      map(attribute_handle_error(name, _), handle_expr_error(env, body))
+  | typed_ast.TLetDecl _ value -> handle_expr_error(env, value)
+  | typed_ast.TInstanceDecl _ _ methods -> find_map(handle_method_error(env, _), methods)
+  | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
+  | typed_ast.TPassThrough _ -> Nothing
+
+fn attribute_handle_error(holder: String, err: (source.SourcePos, String)) -> (source.SourcePos, String) =
+  let (pos, msg) = err
+  in (pos, infer.fn_body_msg(holder, msg))
+
+fn handle_method_error(env: Dict String types.Scheme, m: typed_ast.TypedInstanceMethod) ->
+    Maybe(source.SourcePos, String) =
+  let typed_ast.TypedInstanceMethod _ _ _ _ _ body = m
+  in handle_expr_error(env, body)
+
+fn handle_expr_error(env: Dict String types.Scheme, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
+  match handle_call_error(env, e) with
+  | Just err -> Just(err)
+  | Nothing -> find_map(handle_expr_error(env, _), typed_ast.children(e))
+
+fn handle_call_error(env: Dict String types.Scheme, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
+  let typed_ast.TCall(typed_ast.TVar name _ pos) args _ _ = e else Nothing
+      Just payload = keyed_payload(name, args) else Nothing
+  in map(\msg -> (pos, msg), handle_type_error(env, name, payload))
+
+fn keyed_payload(name: String, args: List typed_ast.TypedExpr) -> Maybe types.Type =
+  if source.is_keyed_handle_name(name) then chandle_key.payload_type(name, args) else Nothing
+
+# Not ground first: a linear type cannot be told from a type variable until it is one.
+fn handle_type_error(env: Dict String types.Scheme, name: String, payload: types.Type) -> Maybe String =
+  let what = if name == source.foreign_handle_new_name then "the value's type" else "the handle's type"
+      shown = chandle_key.show(payload)
+  in if !chandle_key.is_ground(payload) then Just(`${name}: ${what} \`${shown}\` is not concrete; ${concrete_hint(name)}`)
+     else
+       match linear_check.first_linear_witness(payload, env) with
+       | Nothing -> Nothing
+       | Just w -> Just(`${name}: ${what} \`${shown}\` ${linear_reason(payload, w)}; C may call back any number of times`)
+
+fn concrete_hint(name: String) -> String =
+  if name == source.foreign_handle_new_name then "give it a type with an annotated helper"
+  else "name it in the pointer's annotation"
+
+fn linear_reason(payload: types.Type, witness: types.Type) -> String =
+  if payload == witness then "is linear" else `holds the linear \`${chandle_key.show(witness)}\``
 
 # What a callback's signature is checked on.
 type CallbackFn = (params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),

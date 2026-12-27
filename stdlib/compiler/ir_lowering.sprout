@@ -131,6 +131,11 @@ fn mk_slot_store_parts(vals: List String, store_ty: String, raw_name: String, id
 # unnamed_addr: the address is the identity, so it must stay unique and significant.
 fn effect_label_global(label: String) -> String = "@\"__sprout_effect." ++ label ++ "\""
 
+# The global of a C value handle type key (docs/c-handles-v0.md §5 H2a): its ADDRESS is the type's
+# identity, which the runtime compares. A key holds spaces, parentheses and `!{}`, so the name is
+# quoted, and escaped as a string constant is.
+fn chandle_key_global(key: String) -> String = "@\"__sprout_chandle." ++ encode_str_for_ir(key) ++ "\""
+
 # Render a single IROp as one LLVM IR line (without trailing newline).
 # str_table maps raw-ptr names (e.g. "%t0") introduced by IRStrConst to
 # (global_name, byte_length) — populated by collect_module_consts before lowering.
@@ -495,6 +500,9 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  " ++ s ++ " = ptrtoint ptr " ++ s ++ "$a to i64"
   # The thunk itself is a global, written once per module by `walk_blocks_for_globals`.
   | sprout_ir.IRCFnPtr r f _ -> "  " ++ r ++ " = ptrtoint ptr @" ++ callback_thunk_name(f) ++ " to i64"
+  # The key's global is written once per module by `walk_blocks_for_globals`, with the runtime symbols.
+  | sprout_ir.IRChandleKey r key -> "  " ++ r ++ " = ptrtoint ptr " ++ chandle_key_global(key) ++ " to i64"
+  | sprout_ir.IRChandleLive r -> "  " ++ r ++ " = call i64 @sprout_chandle_live()"
   | sprout_ir.IRCCall r _kind fname args ret_slot ->
       match dict_get(fname, abis) with
       | Just abi -> lower_c_call(r, fname, args, abi, ret_slot, call_attr)
@@ -1076,6 +1084,8 @@ fn header_conflict_text(shadowed: Set String, e: (String, sprout_ir.ExternAbi)) 
   | (name, abi) ->
       if list_member(name, callback_runtime_names) && !set_member(name, shadowed)
       then Just(callback_symbol_message(name))
+      else if list_member(name, chandle_runtime_names) && !set_member(name, shadowed)
+      then Just(chandle_symbol_message(name))
       else if set_member(name, extern_skip_names) && !set_member(name, shadowed) && !is_all_i64(abi)
       then Just(header_conflict_message(name))
       else Nothing
@@ -1087,6 +1097,10 @@ export fn header_conflict_message(name: String) -> String =
 # A module with a `c_callback` declares these itself, so an `extern fn` of the name would declare it twice.
 fn callback_symbol_message(name: String) -> String =
   "extern fn " ++ name ++ " is a runtime symbol of c_callback, which declares it itself; rename it"
+
+# The same for the C value handle intrinsics, which declare the `sprout_chandle_*` symbols themselves.
+fn chandle_symbol_message(name: String) -> String =
+  "extern fn " ++ name ++ " is a runtime symbol of the c_handle intrinsics, which declare it themselves; rename it"
 
 fn is_all_i64(abi: sprout_ir.ExternAbi) -> Bool =
   all(is_i64_class, Cons(abi.result, abi.params))
@@ -1785,6 +1799,8 @@ fn walk_ops_for_globals(ops: List sprout_ir.IROp, next_idx: Int,
                                  fn_table, set_insert(code_fn, statics))
           else walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRCFnPtr _ f abi -> walk_callback_global(f, abi, rest, next_idx, parts, fn_table, statics)
+      | sprout_ir.IRChandleKey _ key -> walk_chandle_global(key, rest, next_idx, parts, fn_table, statics)
+      | sprout_ir.IRChandleLive _ -> walk_chandle_runtime(rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRMkFrame _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRPerform _ _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
       | sprout_ir.IRPerformUnboxed2 _ _ _ label _ _ -> walk_label_global(label, rest, next_idx, parts, fn_table, statics)
@@ -1815,6 +1831,46 @@ fn walk_callback_global(f: String, abi: sprout_ir.ExternAbi, rest: List sprout_i
                             Cons(callback_thunk_text(f, abi), runtime_part(parts, statics)),
                             fn_table, set_insert(key, struct_key(abi, set_insert(callback_runtime_key, statics))))
   where key = "@" ++ callback_thunk_name(f)
+
+# C value handles (docs/c-handles-v0.md §5 H2a, H4a). The four runtime symbols are declared once per
+# module, and only by a module that has a handle op, so a program without one is unchanged. A user
+# `extern fn` of one of these names is an error (`header_conflict_text`). `sprout_chandle_get` returns
+# the i128 of `SproutUnboxed2`, as an `_unboxed` extern does; the key is the address of a global, an
+# `i64` here as every pointer is in a call (the ABI check reads `ptr` as `i64`).
+let chandle_runtime_names: List String =
+  ["sprout_chandle_new", "sprout_chandle_get", "sprout_chandle_free", "sprout_chandle_live"]
+
+let chandle_runtime_text: String =
+  "declare i64 @sprout_chandle_new(i64, i64)\n" ++
+  "declare i128 @sprout_chandle_get(i64, i64)\n" ++
+  "declare i64 @sprout_chandle_free(i64, i64)\n" ++
+  "declare i64 @sprout_chandle_live()\n"
+
+let chandle_runtime_key: String = "@sprout_chandle_runtime"
+
+fn chandle_runtime_part(parts: List String, statics: Set String) -> List String =
+  if set_member(chandle_runtime_key, statics) then parts else Cons(chandle_runtime_text, parts)
+
+# The first op of the module that names a handle type key writes its global; every handle op writes
+# the runtime symbols first if no op has. `statics` is keyed by the global's name, which starts with `@`.
+fn walk_chandle_global(key: String, rest: List sprout_ir.IROp, next_idx: Int,
+                       parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
+  if set_member(global, statics)
+  then walk_ops_for_globals(rest, next_idx, parts, fn_table, statics)
+  else walk_ops_for_globals(rest, next_idx,
+                            Cons(emit_chandle_key_global(global), chandle_runtime_part(parts, statics)),
+                            fn_table, set_insert(global, set_insert(chandle_runtime_key, statics)))
+  where global = chandle_key_global(key)
+
+fn walk_chandle_runtime(rest: List sprout_ir.IROp, next_idx: Int,
+                        parts: List String, fn_table: Dict String (String, Int), statics: Set String) ->
+    (List String, Int, Dict String (String, Int), Set String) =
+  walk_ops_for_globals(rest, next_idx, chandle_runtime_part(parts, statics), fn_table,
+                       set_insert(chandle_runtime_key, statics))
+
+# One byte, never `unnamed_addr` and never merged: two keys must keep two addresses.
+fn emit_chandle_key_global(global: String) -> String = global ++ " = linkonce_odr constant i8 0\n"
 
 let callback_runtime_key: String = "@sprout_callback_runtime"
 

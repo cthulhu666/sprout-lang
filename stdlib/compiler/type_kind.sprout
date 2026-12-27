@@ -54,6 +54,10 @@ export let tuple_slot: ScalarWhy = TupleSlot
 # are read from the result slot (docs/c-structs-v0.md §4.5).
 export let struct_call_result: ScalarWhy = ByRepresentation
 
+# The handle `c_handle_new` returns, and the status word `sprout_chandle_free` returns: a number, never
+# a heap pointer (docs/c-handles-v0.md §6).
+export let c_handle_word: ScalarWhy = ByRepresentation
+
 # A constructor tag word (the `_argw` wrapper's tag parameter).
 export let ctor_tag: ScalarWhy = CtorTag
 

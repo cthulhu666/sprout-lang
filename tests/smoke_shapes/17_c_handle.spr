@@ -1,0 +1,30 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, CHandleError, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+
+# C value handle shape: `new`, `get`, `free` and `live` on one type, so the golden IR pins the key
+# global (`linkonce_odr`, never `unnamed_addr`), the three keyed calls with the key as the hidden last
+# argument, the status ladder that builds the `Result`, and the four runtime `declare`s. Its IR also
+# feeds `check-approved-builtins` and `extern-abi-check`, which need a module that declares the runtime
+# symbols of a handle (docs/c-handles-v0.md §7).
+
+type Job = (id: Int, name: String)
+
+fn made(j: Job) -> Ptr Const (CHandle Job) !{IO} = c_handle_new(j)
+
+fn name_of(p: Ptr Const (CHandle Job)) -> String !{IO} =
+  match c_handle_get(p) with
+  | Ok j -> j.name
+  | Err _ -> "stale"
+
+fn dropped(p: Ptr Const (CHandle Job)) -> Bool !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> true
+  | Err _ -> false
+
+fn main() -> Unit !{IO} =
+  do
+    let p = made(Job(id = 1, name = "a"))
+    print(name_of(p))
+    print(to_string(dropped(p)))
+    print(to_string(c_handle_live()))

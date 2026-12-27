@@ -1,0 +1,25 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+
+# `c_handle_live` takes no handle and no type, so it is a value like any function; the three keyed
+# calls are not (docs/c-handles-v0.md §7).
+
+fn run(f: () -> Int !{IO}) -> Int !{IO} = f()
+
+fn make() -> Ptr Const (CHandle Int) !{IO} = c_handle_new(1)
+
+fn read(p: Ptr Const (CHandle Int)) -> Int !{IO} =
+  match c_handle_get(p) with
+  | Ok n -> n
+  | Err _ -> 0
+
+fn drop(p: Ptr Const (CHandle Int)) -> Unit !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> ()
+  | Err _ -> ()
+
+fn main() -> Unit !{IO} =
+  do
+    let f = c_handle_live
+    print(to_string(f() + run(c_handle_live)))

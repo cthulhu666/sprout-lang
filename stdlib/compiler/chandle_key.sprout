@@ -1,0 +1,139 @@
+module stdlib.compiler.chandle_key
+import stdlib.compiler.source as source
+import stdlib.compiler.typed_ast as typed_ast
+import stdlib.compiler.types as types
+import stdlib.string as string
+
+# The type key of a C value handle (docs/c-handles-v0.md §5 H2a). `c_handle_new` stores the key of
+# the value's type, `c_handle_get` and `c_handle_free` pass the key of the type they expect, and the
+# runtime compares the two addresses of one global per key (`ir_lowering`, `@"__sprout_chandle.<key>"`).
+# So the key is type IDENTITY, which the diagnostic printer is not: `type_to_string` drops the
+# module of a type, an arrow's ownership position is a prefix it may elide, and it does not
+# parenthesise every application.
+#
+# Fully parenthesised, one space between parts, so no key is a prefix of another and a part never
+# runs into the next:
+#   a type constant         its canonical name (`Int`, `main.Job`; the prelude owns the bare names)
+#   an application          `(Result stdlib.foreign.CHandleError Int)`: the head and every argument,
+#                           phantom ones included
+#   a function              `(-> <ownership> <param> <result> !{<labels>})`
+#   a thunk                 `(() <result> !{<labels>})`, which `Unit -> T` is not
+#   a tuple                 `(, <item> ...)`
+# An ownership is `own`, `borrow`, `once`, `local` or `oncelocal`: parameter ownership is invariant
+# (`unifier.unify_tfunc_owned`), so a `File -> Unit` must not come back as `borrowing File -> Unit`.
+# A closed effect row lists its labels in `types.effect_row` order, pure being `!{}`: an `!{IO}`
+# closure must not come back pure. Aliases are already expanded in an inferred type, so an alias
+# and its expansion have one key.
+#
+# A type variable, a skolem and an open effect row have no key: they are what "ground" excludes.
+
+# The key of `t`, or Nothing when `t` is not ground.
+export fn key_of(t: types.Type) -> Maybe String =
+  match t with
+  | types.TVar _ -> Nothing
+  | types.TConst id -> const_key(types.type_id_name(id))
+  | types.TApp _ _ ->
+      let (head, args) = app_spine(t, Nil)
+          Just head_key = key_of(head) else Nothing
+          Just arg_keys = keys_of(args) else Nothing
+      in Just("(" ++ string.join(" ", Cons(head_key, arg_keys)) ++ ")")
+  | types.TFunc param result eff own ->
+      let Just param_key = key_of(param) else Nothing
+          Just result_key = key_of(result) else Nothing
+          Just eff_key = effect_key(eff) else Nothing
+      in Just("(-> " ++ ownership_key(own) ++ " " ++ param_key ++ " " ++ result_key ++ " " ++ eff_key ++ ")")
+  | types.TThunk result eff ->
+      let Just result_key = key_of(result) else Nothing
+          Just eff_key = effect_key(eff) else Nothing
+      in Just("(() " ++ result_key ++ " " ++ eff_key ++ ")")
+  | types.TTuple items ->
+      let Just item_keys = keys_of(items) else Nothing
+      in Just("(, " ++ string.join(" ", item_keys) ++ ")")
+
+export fn is_ground(t: types.Type) -> Bool = is_just(key_of(t))
+
+# The `a` of a call of `c_handle_new`, `c_handle_get` or `c_handle_free`, from its final argument
+# type: the value's own type for `new`, the pointee's argument in `Ptr m (CHandle a)` for the others.
+# The checker and ast_to_ir both read it, so the type that is checked is the type that is keyed.
+export fn payload_type(name: String, args: List typed_ast.TypedExpr) -> Maybe types.Type =
+  let [arg] = args else Nothing
+      arg_type = typed_ast.typed_expr_type(arg)
+  in if name == source.foreign_handle_new_name then Just(arg_type) else handle_pointee(arg_type)
+
+fn handle_pointee(ptr: types.Type) -> Maybe types.Type =
+  let types.TApp _ marker = ptr else Nothing
+      types.TApp _ payload = marker else Nothing
+  in Just(payload)
+
+# A name that starts with `$` is a skolem or an existential head, never a user's type.
+fn const_key(name: String) -> Maybe String =
+  if string.starts_with("$", name) || name == "" then Nothing else Just(name)
+
+fn keys_of(ts: List types.Type) -> Maybe (List String) =
+  match ts with
+  | [] -> Just([])
+  | [t | rest] ->
+      let Just k = key_of(t) else Nothing
+          Just ks = keys_of(rest) else Nothing
+      in Just(Cons(k, ks))
+
+# `((F a) b)` as `F` and `[a, b]`.
+fn app_spine(t: types.Type, args: List types.Type) -> (types.Type, List types.Type) =
+  match t with
+  | types.TApp f x -> app_spine(f, Cons(x, args))
+  | _ -> (t, args)
+
+fn ownership_key(o: types.Ownership) -> String =
+  match o with
+  | types.OwnConsume -> "own"
+  | types.OwnBorrow -> "borrow"
+  | types.OwnOnce -> "once"
+  | types.OwnLocal -> "local"
+  | types.OwnOnceLocal -> "oncelocal"
+
+fn effect_key(e: types.Effect) -> Maybe String =
+  match types.effect_shape(e) with
+  | types.ShapePure -> Just("!{}")
+  | types.ShapeClosed labels -> Just("!{" ++ string.join(",", labels) ++ "}")
+  | types.ShapeVar _ -> Nothing
+  | types.ShapeRow _ _ -> Nothing
+
+# The type as a diagnostic names it: no module, a variable the checker made (`$t12`, a skolem) as
+# the name the author wrote or `t`, and an application inside an application parenthesised, which
+# `types.type_to_string` does not do.
+export fn show(t: types.Type) -> String = show_in(t, false)
+
+fn show_in(t: types.Type, as_arg: Bool) -> String =
+  match t with
+  | types.TVar v -> var_display(types.tyvar_name(v))
+  | types.TConst id -> const_display(types.type_id_name(id))
+  | types.TApp _ _ ->
+      let (head, args) = app_spine(t, Nil)
+      in paren(as_arg, string.join(" ", Cons(show_in(head, false), list_map(show_in(_, true), args))))
+  | types.TFunc param result eff own ->
+      paren(as_arg, ownership_prefix(own) ++ show_in(param, true) ++ " -> " ++ show_in(result, false) ++ effect_suffix(eff))
+  | types.TThunk result eff -> paren(as_arg, "() -> " ++ show_in(result, false) ++ effect_suffix(eff))
+  | types.TTuple items -> "(" ++ string.join(", ", list_map(show_in(_, false), items)) ++ ")"
+
+fn paren(nested: Bool, text: String) -> String = if nested then "(" ++ text ++ ")" else text
+
+fn var_display(name: String) -> String = if string.starts_with("$", name) then "t" else name
+
+fn const_display(name: String) -> String =
+  if types.is_skolem_name(name) then skolem_display(name) else string.after_last_dot(name)
+
+fn skolem_display(name: String) -> String =
+  let Just(_, Just binder) = types.skolem_parts(name) else "t"
+      Just(written, _) = string.rsplit_once("_", binder) else "t"
+  in written
+
+fn ownership_prefix(o: types.Ownership) -> String =
+  match o with
+  | types.OwnConsume -> ""
+  | types.OwnBorrow -> "borrowing "
+  | types.OwnOnce -> "once "
+  | types.OwnLocal -> "local "
+  | types.OwnOnceLocal -> "once local "
+
+fn effect_suffix(e: types.Effect) -> String =
+  if types.effect_is_pure(e) then "" else " " ++ types.effect_to_string(e)

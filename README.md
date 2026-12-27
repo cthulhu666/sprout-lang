@@ -265,6 +265,11 @@ write `range_down(5, 1)`
   `qsort` and WebGPU (a struct needs `--target`). A closure, a name C can look up and a call from a
   thread the runtime did not start are not supported (the last exits the process); a callback that would park the task (a channel, sleep or
   socket wait) stops the program. See [c-callbacks-v0.md](./docs/c-callbacks-v0.md), #926.
+- **C userdata** — `c_handle_new(v)` keeps a Sprout value alive and gives C a pointer to pass as
+  userdata; `c_handle_get(p)` returns it inside a callback, typed, and `c_handle_free(p)` frees it.
+  The value's type is ground and not linear, and the target has 64-bit pointers. A handle is a
+  number in a runtime table, not an address; a forged number that equals a live handle of the right
+  type reads it. See [c-handles-v0.md](./docs/c-handles-v0.md), #926.
 - **Concurrency** — `select` takes receive cases only, over channels of one type.
 - **Syntax** — no operator sections (write `\x -> x * 2`, not `_ * 2`), and a
   lambda body cannot be a multi-statement `do` block.

@@ -1,0 +1,86 @@
+module main
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.foreign (Ptr, Const, CHandle, CHandleError, Stale, WrongType, cast_ptr, c_handle_live)
+import testsupport.chandle_a as a
+import testsupport.chandle_b as b
+
+# The key of a handle is the exact type: one made in a module reads in another, and the same names in
+# two modules do not (docs/c-handles-v0.md §5, H2a).
+
+fn tag_n(r: Result CHandleError a.Tag) -> String =
+  match r with
+  | Ok t -> `ok ${t.n}`
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn tag_b(r: Result CHandleError b.Tag) -> String =
+  match r with
+  | Ok t -> `ok ${t.n}`
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn pair_str(r: Result CHandleError (a.Pair Int String)) -> String =
+  match r with
+  | Ok p -> `ok ${p.first} ${p.second}`
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn swapped_str(r: Result CHandleError (a.Pair String Int)) -> String =
+  match r with
+  | Ok p -> `ok ${p.first} ${p.second}`
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn fn_str(r: Result CHandleError (Int -> Int)) -> String !{IO} =
+  match r with
+  | Ok f -> `ok ${f(1)}`
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn io_fn_str(r: Result CHandleError (Int -> Int !{IO})) -> String =
+  match r with
+  | Ok _ -> "ok"
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn unit_str(r: Result CHandleError Unit) -> String =
+  match r with
+  | Ok _ -> "ok"
+  | Err Stale -> "stale"
+  | Err WrongType -> "wrong"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    let live0 = c_handle_live()
+
+    # created in module a, read from main
+    h <- a.make(7)
+    assert_eq(state, "a handle made in one module reads in another", tag_n(a.read(h)), "ok 7")
+    # the alias is its expansion
+    assert_eq(state, "an alias of the type is the same key", tag_n(a.read(cast_ptr(h))), "ok 7")
+    assert_eq(state, "read through the alias name", tag_n(a.read_alias(cast_ptr(h))), "ok 7")
+    # the same names in another module
+    assert_eq(state, "a type of the same name in another module is another key", tag_b(b.read(cast_ptr(h))), "wrong")
+    assert_eq(state, "a wrong read leaves the handle live", tag_n(a.read(h)), "ok 7")
+
+    # nested applications
+    hp <- a.make_pair(1, "x")
+    assert_eq(state, "a nested application reads back", pair_str(a.read_pair(hp)), "ok 1 x")
+    assert_eq(state, "its arguments in another order are another key", swapped_str(a.read_pair_swapped(cast_ptr(hp))), "wrong")
+
+    # functions: the effect and the type are part of the key
+    hf <- a.make_fn(10)
+    s1 <- fn_str(a.read_fn(hf))
+    assert_eq(state, "a function reads back and runs", s1, "ok 11")
+    assert_eq(state, "the same function type with an effect is another key", io_fn_str(a.read_io_fn(cast_ptr(hf))), "wrong")
+
+    # free, then stale
+    assert_eq(state, "free is Ok", unit_str(a.free(h)), "ok")
+    assert_eq(state, "after free the read is stale", tag_n(a.read(h)), "stale")
+    assert_eq(state, "a second free is Stale", unit_str(a.free(h)), "stale")
+    assert_eq(state, "free as another type is WrongType", unit_str(a.free(cast_ptr(hp))), "wrong")
+    assert_eq(state, "and so is a function handle", unit_str(a.free(cast_ptr(hf))), "wrong")
+    live1 <- c_handle_live()
+    assert_eq(state, "the pair and the function handles are still live: a wrong-typed free keeps them", live1 - live0, 2)
+    summary(state)

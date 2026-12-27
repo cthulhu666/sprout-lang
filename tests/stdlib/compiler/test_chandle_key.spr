@@ -1,0 +1,82 @@
+module main
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.chandle_key as chandle_key
+import stdlib.compiler.types as types
+
+# The type key of a C value handle (docs/c-handles-v0.md §5 H2a): type identity, so it keeps what the
+# diagnostic printer drops, and has none for a type that is not ground.
+
+fn con(name: String) -> types.Type = types.TConst(types.type_id(name))
+
+fn app(f: types.Type, x: types.Type) -> types.Type = types.TApp(f, x)
+
+fn int_t() -> types.Type = con("Int")
+
+fn unit_t() -> types.Type = con("Unit")
+
+fn arrow(p: types.Type, r: types.Type, eff: types.Effect, own: types.Ownership) -> types.Type =
+  types.TFunc(p, r, eff, own)
+
+fn key(t: types.Type) -> String =
+  match chandle_key.key_of(t) with
+  | Just k -> k
+  | Nothing -> "none"
+
+fn var(n: String) -> types.Type = types.TVar(types.tyvar_id(n))
+
+fn list_of(t: types.Type) -> types.Type = app(con("List"), t)
+
+fn main() -> Unit !{IO} =
+  run_suite("chandle_key", [
+    check_eq("a constant is its canonical name", key(int_t()), "Int"),
+    check_eq("two modules' same-named types differ",
+      key(con("a.Job")) != key(con("b.Job")), true),
+    check_eq("a module's type keeps its module", key(con("main.Job")), "main.Job"),
+    check_eq("an application is parenthesised with every argument, phantom ones too",
+      key(app(app(con("Ptr"), con("stdlib.foreign.Const")), app(con("stdlib.foreign.CHandle"), int_t()))),
+      "(Ptr stdlib.foreign.Const (stdlib.foreign.CHandle Int))"),
+    check_eq("a nested application is parenthesised", key(list_of(list_of(int_t()))), "(List (List Int))"),
+    check_eq("an application argument is not its own head",
+      key(app(con("Maybe"), app(con("List"), int_t()))) != key(app(app(con("Maybe"), con("List")), int_t())),
+      true),
+    check_eq("a tuple is not a constructor application",
+      key(types.TTuple([int_t(), unit_t()])), "(, Int Unit)"),
+    check_eq("T -> U differs from borrowing T -> U",
+      key(arrow(int_t(), unit_t(), types.effect_pure, types.OwnConsume))
+        != key(arrow(int_t(), unit_t(), types.effect_pure, types.OwnBorrow)),
+      true),
+    check_eq("local and once are told apart",
+      key(arrow(int_t(), unit_t(), types.effect_pure, types.OwnLocal))
+        != key(arrow(int_t(), unit_t(), types.effect_pure, types.OwnOnce)),
+      true),
+    check_eq("a pure function differs from an !{IO} one",
+      key(arrow(int_t(), unit_t(), types.effect_pure, types.OwnConsume))
+        != key(arrow(int_t(), unit_t(), types.effect_io, types.OwnConsume)),
+      true),
+    check_eq("a closed row lists its labels in effect_row order",
+      key(arrow(int_t(), unit_t(), types.effect_row(["Ask", "IO"], Nil), types.OwnConsume)),
+      "(-> own Int Unit !{IO,Ask})"),
+    check_eq("the same row written in either order has one key",
+      key(arrow(int_t(), unit_t(), types.effect_row(["IO", "Ask"], Nil), types.OwnConsume)),
+      key(arrow(int_t(), unit_t(), types.effect_row(["Ask", "IO"], Nil), types.OwnConsume))),
+    check_eq("a thunk differs from Unit -> T",
+      key(types.TThunk(int_t(), types.effect_pure)) != key(arrow(unit_t(), int_t(), types.effect_pure, types.OwnConsume)),
+      true),
+    check_eq("an arrow nests inside an application",
+      key(list_of(arrow(int_t(), unit_t(), types.effect_io, types.OwnConsume))),
+      "(List (-> own Int Unit !{IO}))"),
+    check_eq("a type variable has no key", key(var("a")), "none"),
+    check_eq("a variable inside an application has no key", key(list_of(var("$t3"))), "none"),
+    check_eq("a variable in a function result has no key",
+      key(arrow(int_t(), var("a"), types.effect_pure, types.OwnConsume)), "none"),
+    check_eq("a skolem has no key", key(con("$sk3_a")), "none"),
+    check_eq("an open effect row has no key",
+      key(arrow(int_t(), unit_t(), types.effect_row(["IO"], ["e"]), types.OwnConsume)), "none"),
+    check_true("a ground type is ground", chandle_key.is_ground(list_of(int_t()))),
+    check_false("a generic one is not", chandle_key.is_ground(list_of(var("a")))),
+    check_eq("a diagnostic drops the module and names a made variable `t`",
+      chandle_key.show(app(con("main.Box"), list_of(var("$t12")))), "Box (List t)"),
+    check_eq("a diagnostic shows an arrow's ownership and effect",
+      chandle_key.show(arrow(int_t(), unit_t(), types.effect_io, types.OwnBorrow)), "borrowing Int -> Unit !{IO}"),
+    check_eq("a diagnostic keeps the name an author wrote", chandle_key.show(list_of(var("a"))), "List a")
+  ])
