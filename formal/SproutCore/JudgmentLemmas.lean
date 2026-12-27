@@ -5,10 +5,9 @@ import SproutCore.Judgment
 
 Small, general facts the proofs in `JudgmentExamples.lean` use: what a flow into or out of a base
 type or a skolem must be, that a call's slot list has one slot per argument and is determined by
-the callee's type, and what a typed one-declaration program says about its declaration. Also how
-a context lookup sees a binder (`Ctx.lookup_cons_eq`, `Ctx.lookup_cons_ne`), that a scheme is
-inhabited at the type it generalises (`Generalises.inst_self`), and that a pattern's bindings are
-named by its variables (`PatOk.vars_eq`).
+the callee's type, and what a typed one-declaration program says about its declaration. Also that
+a scheme is inhabited at the type it generalises (`Generalises.inst_self`), and that a pattern's
+bindings are named by its variables (`PatOk.vars_eq`).
 -/
 
 namespace SproutCore.Judgment
@@ -366,17 +365,6 @@ theorem Flows.adt_one_co {n : String} {a b : Ty} (hv : V n 0 = .co) (h : Flows V
     List.append_nil, List.mem_singleton] at hp
   subst hp
   exact h
-
-/-- A binder finds itself. -/
-theorem Ctx.lookup_cons_eq (Γ : Ctx) (x : String) (b : Binding) :
-    ((x, b) :: Γ).lookup x = some b := by
-  simp [List.lookup]
-
-/-- A binder hides no other name. -/
-theorem Ctx.lookup_cons_ne (Γ : Ctx) {x y : String} (b : Binding) (h : y ≠ x) :
-    ((x, b) :: Γ).lookup y = Γ.lookup y := by
-  have : (y == x) = false := by simpa using h
-  simp [List.lookup, this]
 
 /-- A scheme can be instantiated at the type it generalises (`Generalises t s → s.Inst t`). -/
 theorem Generalises.inst_self {t : Ty} {s : Scheme} (h : Generalises t s) : s.Inst t := by

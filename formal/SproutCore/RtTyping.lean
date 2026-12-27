@@ -14,8 +14,10 @@ It copies `HasType` rule for rule (`HasType.toR`) except for three differences:
 * `matchE` has no `covers` and no `unreachableAt`: a match may be stuck at run time (T1 allows it;
   2d-6 closes it under the full check). It keeps a non-empty arm list, a solved result type and
   the fold of `ArmsTyR` with `PatOk` and `Nodup`.
-* One more rule, `sub`: a value may be used at a wider type (`Flows`) and with a larger effect.
-  Reduction needs it: a value typed at its own type is substituted where a wider one was assumed.
+* One more rule, `sub`: a term (any expression) may be used at a wider type (`Flows`) and with a
+  larger effect. Not only values: after a call, a branch or a `let` reduces, the reduct has its
+  own, possibly narrower, type, and preservation widens it back. So inversion lemmas go through a
+  chain of `sub`.
 
 Contexts are the same `Ctx`. A top-level name is keyed `"@g"` after `Expr.resolve`; no new
 context type.
@@ -93,7 +95,7 @@ inductive HasTypeR (T : Table) : Ctx → Expr → Ty → Eff → Prop
       HasTypeR T Γ scrut ts es → arms ≠ [] → r.Solved →
       ArmsTyR T Γ ts arms none .pure r ea →
       HasTypeR T Γ (.matchE scrut arms) r (es.join ea)
-  /-- spec §7 rule 8: a value flows into a wider slot, and an effect may be weakened. -/
+  /-- spec §7 rule 8: a term flows into a wider slot, and an effect may be weakened. -/
   | sub (Γ : Ctx) (e : Expr) (t t' : Ty) (ε ε' : Eff) :
       HasTypeR T Γ e t ε → Flows T.variance t t' → t'.Solved → ε.le ε' = true →
       HasTypeR T Γ e t' ε'
@@ -208,55 +210,36 @@ def LookupLe (Γ Γ' : Ctx) (x y : String) : Prop :=
 /-- A binder both contexts share is looked up alike. -/
 theorem LookupLe.cons_eq (Γ Γ' : Ctx) (x : String) (b : Binding) :
     LookupLe ((x, b) :: Γ) ((x, b) :: Γ') x x := fun b' h => by
-  rw [Ctx.lookup_cons_eq] at h
+  rw [List.lookup_cons_self] at h
   cases h
-  exact ⟨b, Ctx.lookup_cons_eq Γ' x b, Binding.Le.refl _⟩
+  exact ⟨b, List.lookup_cons_self, Binding.Le.refl _⟩
 
 /-- A name the binder does not hide keeps its comparison. -/
 theorem LookupLe.cons_ne {Γ Γ' : Ctx} {x y z : String} (b : Binding) (h : LookupLe Γ Γ' x z)
     (hx : x ≠ y) (hz : z ≠ y) : LookupLe ((y, b) :: Γ) ((y, b) :: Γ') x z := fun b' hb => by
-  rw [Ctx.lookup_cons_ne Γ b hx] at hb
+  rw [List.lookup_cons, show (x == y) = false by simpa using hx] at hb
   obtain ⟨b'', hb'', hle⟩ := h b' hb
-  exact ⟨b'', by rw [Ctx.lookup_cons_ne Γ' b hz]; exact hb'', hle⟩
+  exact ⟨b'', by rw [List.lookup_cons, show (z == y) = false by simpa using hz]; exact hb'', hle⟩
 
 /-- Binders named without `@` in front of a context keyed only by `@` names hide none of them: the
 shape of a run-time context (top-level names `@g`, then locals). Step 2d-4c uses it to move a
 closed value typed in the `@`-keyed global context under the locals. -/
 theorem LookupLe.append_noAt {Γ Δ : Ctx} (hΓ : ∀ p ∈ Γ, noAtName p.1 = false)
     (hΔ : ∀ p ∈ Δ, noAtName p.1 = true) : ∀ x, LookupLe Γ (Δ ++ Γ) x x := by
-  have hfind : ∀ (Γ : Ctx) (x : String) (b : Binding), Γ.lookup x = some b →
-      ∃ p ∈ Γ, p.1 = x := by
-    intro Γ x b
-    induction Γ with
-    | nil => simp [List.lookup]
-    | cons q Γ ih =>
-      intro h
-      by_cases hq : x = q.1
-      · exact ⟨q, List.mem_cons_self .., hq.symm⟩
-      · have : (x == q.1) = false := by simpa using hq
-        simp only [List.lookup, this] at h
-        obtain ⟨p, hp, hpx⟩ := ih h
-        exact ⟨p, List.mem_cons_of_mem _ hp, hpx⟩
-  have hnone : ∀ (Δ : Ctx) (x : String), (∀ p ∈ Δ, p.1 ≠ x) → (Δ ++ Γ).lookup x = Γ.lookup x := by
-    intro Δ x
-    induction Δ with
-    | nil => intro _; rfl
-    | cons q Δ ih =>
-      intro h
-      have hq : x ≠ q.1 := fun e => h q (List.mem_cons_self ..) e.symm
-      have : (x == q.1) = false := by simpa using hq
-      simp only [List.cons_append, List.lookup, this]
-      exact ih fun p hp => h p (List.mem_cons_of_mem _ hp)
   intro x b hb
-  obtain ⟨p, hp, rfl⟩ := hfind Γ x b hb
+  obtain ⟨l₁, l₂, hΓe, _⟩ := List.lookup_eq_some_iff.mp hb
+  have hx : noAtName x = false := hΓ (x, b) (by rw [hΓe]; simp)
   refine ⟨b, ?_, Binding.Le.refl _⟩
-  rw [hnone Δ p.1 fun q hq e => ?_]
-  · exact hb
-  · have h1 := hΔ q hq
-    have h2 := hΓ p hp
-    rw [e] at h1
-    rw [h1] at h2
-    cases h2
+  have hn : Δ.lookup x = none := by
+    rw [List.lookup_eq_none_iff]
+    intro q hq
+    have h1 := hΔ q hq
+    simp only [bne_iff_ne, ne_eq]
+    intro e
+    rw [← e, hx] at h1
+    cases h1
+  rw [List.lookup_append, hn]
+  exact hb
 
 /-- A group member is used at least as generally after its group as inside it. Step 2d-5 uses it:
 a group member's monomorphic entry is covered by its generalised scheme. -/
@@ -503,10 +486,10 @@ theorem CtxOk.cons {Γ : Ctx} (h : CtxOk Γ) (x : String) {b : Binding} (hb : b.
     CtxOk ((x, b) :: Γ) := fun y b' hy => by
   by_cases hyx : y = x
   · subst hyx
-    rw [Ctx.lookup_cons_eq] at hy
+    rw [List.lookup_cons_self] at hy
     cases hy
     exact hb
-  · rw [Ctx.lookup_cons_ne Γ b hyx] at hy
+  · rw [List.lookup_cons, show (y == x) = false by simpa using hyx] at hy
     exact h y b' hy
 
 theorem CtxOk.bindParams {Γ : Ctx} (h : CtxOk Γ) (bs : List (String × Ty))
@@ -524,10 +507,10 @@ theorem Binding.Ok.inst {b : Binding} (h : b.Ok) {t : Ty} (hi : b.Inst t) : t.So
   | «local» u => cases hi; exact h
   | val s =>
     obtain ⟨ts, hl, hts, rfl⟩ := hi
-    exact Ty.inst_solved h hl hts
+    exact Ty.inst_ok hl hts _ h
   | fn k s =>
     obtain ⟨ts, hl, hts, rfl⟩ := hi
-    exact Ty.inst_solved h hl hts
+    exact Ty.inst_ok hl hts _ h
 
 /-- A call of a solved type has solved slots and a solved result. -/
 theorem Peel.solved {t : Ty} {n : Nat} {ss : List Ty} {r : Ty} {e : Eff}
@@ -568,7 +551,7 @@ theorem PatOk.solved {T : Table} (hT : T.WF) {p : Pat} {t : Ty} {bs : List (Stri
     refine hps.solved hT fun u hu => ?_
     obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hu
     have hfl := (hT.fields ci (List.mem_of_find?_eq_some hc) f hf).ok
-    exact Ty.inst_solved hfl hl2 hms
+    exact Ty.inst_ok hl2 hms _ hfl
 
 /-- The bindings a list of patterns makes are solved when the types are. -/
 theorem PatsOk.solved {T : Table} (hT : T.WF) {ps : List Pat} {ts : List Ty}
@@ -612,7 +595,7 @@ theorem HasTypeR.solved {T : Table} (hT : T.WF) {Γ : Ctx} {e : Expr} {t : Ty} {
   | .notE _ e ε he => rfl
   | .doB _ Δ steps final t ε₁ ε₂ hs hf => hf.solved hT (hs.solved hT hΓ)
   | .ctor _ c ci ts hc hl hs =>
-    Ty.inst_solved (hT.ctor_scheme hc).ok hl hs
+    Ty.inst_ok hl hs _ (hT.ctor_scheme hc).ok
   | .matchE _ scrut arms ts es r ea hs hne hr ha => hr
   | .sub _ e t t' ε ε' he hf hs hε => hs
 

@@ -214,7 +214,9 @@ mutual
 /-- No variable and no binder (`lam`, `letIn`, `letS`, a pattern variable) of the term starts
 with `@`. Sprout source cannot write such a name, but `Expr` can, and `Expr.resolve` would
 confuse it with a top-level `g`: in `(\@g -> g(()))(\u -> 7)` the binder `@g` captures the
-resolved `g`. T1 (steps 2d-4, 2d-5) takes `Program.NoAt` as a premise. -/
+resolved `g`. `Program.NoAt` is the source-level premise of T1; the run-time lemmas (2d-4, 2d-5)
+take the binder-only `Expr.BindNoAt` (`Expr.bindOk_of_noAt`), since resolved terms hold `@g`
+variables. -/
 def Expr.NoAt : Expr → Bool
   | .var x => noAtName x
   | .lam x _ b => noAtName x && b.NoAt
