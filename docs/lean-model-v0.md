@@ -606,14 +606,33 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `HasTypeR.substParams` is a call of a `fn` (last name wins on both sides). Resolved
          terms hold `@g` variables and fail `Expr.NoAt`, so the premise on run-time terms is
          `Expr.BindNoAt`; `Program.NoAt` provides it at the source.
-     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts. Also owes
-       from 2d-4b: `RenOk gs bd Γ Γ'` for a program's source and run-time contexts (group members
-       through `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
-       top-level names from 2d-3), and `CtxOk` of the run-time context. From 2d-4c:
-       - `Γg.Closed` for the run-time context (it gives `CtxOk Γg`).
-       - A value typed at any effect is typed `.pure` at the same type: `P(1, 2)` through a
-         `sub`'d constructor arrow at `!{IO}` gets effect `io`. Needs the `sub`-chain inversion.
-       - Substitution into a `match` arm: `Pat.bind` inversion against `PatOk`.
+     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts, in three
+       PRs:
+       - ~~**2d-5a: term-level lemmas.**~~ Landed (`RtInversion.lean`). `Expr.step_val_iff`: a
+         step is `val` exactly on `Expr.isVal` terms. One inversion lemma per rule through a chain
+         of `sub` (`HasTypeR.inv_var`, `inv_app`, …), and `inv_ctorApp` for a constructor applied
+         to its fields. Canonical forms: `canon_bool` and `canon_str` (premise `ValVarsArr E Γ`:
+         a `fn` or `print_str` variable is bound at arrow instances) and `canon_fun` (a callee
+         value has an arity). `HasTypeR.val_pure`: a value typed at any effect is typed pure;
+         `P(1, 2)` through a `sub`'d constructor arrow gets `io`, kept as an example. For a
+         `match`: `ArmsTyR.arm_inv` types each branch alone, `PatOk.bind_typed` types the values
+         `Pat.bind` binds (a constructor's fields flow by `Table.FieldsFlow`, which
+         `checkTypes_fieldsFlow` takes from `checkTypes_flows_field`), `Pat.bind_bindOk` keeps
+         binders, and `HasTypeR.substPat` types the branch body with the values in (a pattern
+         binds each name once, so `bindParams`' last-wins and `lookup`'s first-wins agree).
+       - **2d-5b: progress and preservation under `RtEnv.Ok`.** The invariant on the run-time
+         context `Γ` and environment `E`: `E.tab = T`, `Γ.Closed` (it gives `CtxOk Γ`), every
+         key an `@` name, each `fn` and `let` binding matched by `E.fn?` and `E.let?` (a `fn`
+         body typed at its scheme), `ValVarsArr E Γ`. Then `e.step E ≠ .wrong` and a step keeps
+         type, effect and `Expr.BindNoAt`.
+       - **2d-5c: T1 for a program.** The run-time context after each group, `RenOk gs bd Γ Γ'`
+         for a program's source and run-time contexts (group members through
+         `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
+         top-level names from 2d-3), `CtxOk` of it, and `RtEnv.Ok` after each group of
+         `runLets`. Open: a user `print_str` shadows the prelude's (`RtEnv.isPrint`), so a term
+         typed against the prelude's would run the user's; only the checker's dependency order of
+         groups (`orderGroups`) prevents it, and `Plan.Inv` does not state that order. T1 either
+         excludes a user `print_str` or proves the order.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness

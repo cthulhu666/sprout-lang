@@ -39,3 +39,4 @@ import SproutCore.Eval
 import SproutCore.TestsEval
 import SproutCore.RtTyping
 import SproutCore.RtSubst
+import SproutCore.RtInversion
