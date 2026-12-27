@@ -75,7 +75,7 @@ Non-goals (stage 2B):
    `c_layout.classify`) and the thunk builder (`translate_callback_call`, `IRCFnPtr`). Inside a
    stage-1 callback `sprout_callback_depth` is non-zero and a parking entry traps
    (`sprout_no_park_check`, `runtime/sprout_scheduler.h`).
-10. The runtime forks only to `exec` and makes its pipes with `cloexec_pipe`.
+10. The runtime forks only to `exec` and makes its pipes with `sprout_cloexec_pipe`.
 11. Windows has no pipe a readiness poller can watch; `async_resolve`'s comment and
     `docs/windows-port-v0.md` name the loopback socket pair that replaces one.
 
@@ -383,7 +383,7 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
     (`wait` needs it: "is it stopped"); another value is -1.
   - `close` fills `out3` with `{dropped, refused, late}` and returns 1, or zeroes it and returns 0
     for a stale generation. `generation` is a 64-bit word in each, as `Int` is.
-  The state block: mutex, ring, head and count, the pipe (`cloexec_pipe`, both ends
+  The state block: mutex, ring, head and count, the pipe (`sprout_cloexec_pipe`, both ends
   non-blocking), generation, `open`, `stopped`, `refused`, `late`. `open` checks the ring size for
   overflow and allocates `max(nwords, 1)` words per slot, so a listener with no parameters works. Compiled code declares
   neither `malloc` nor `free` (a user's own `extern fn malloc` would conflict).
@@ -427,10 +427,12 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
 ## 9. Stages
 
 1. ~~Runtime: state block, ring, post, take, park, stop, close; the C runtime test (one PR).~~
-   Landed: runtime: in the change that added `sprout_listener_open`. Deviations: `cloexec_pipe` lost
-   its `static` so `sprout_scheduler.c` can make the pipe with it (the `cloexec-gate` allows no raw
+   Landed in the runtime change that added the listener queues (`sprout_listener_*` in
+   `runtime/sprout_scheduler.c`). Deviations: `sprout_cloexec_pipe` (was `cloexec_pipe`) lost its
+   `static` so `sprout_scheduler.c` can make the pipe with it (the `cloexec-gate` allows no raw
    `pipe`); `count` gained `which` 3 (stopped); `sprout_listener_park` returns 0 without parking on a
-   closed listener. `just c-runtime-test-tsan` runs the post-from-threads test under ThreadSanitizer
+   closed listener or for `ms <= 0`; on Windows `open` returns the Resources code until the loopback
+   pair lands. `just c-runtime-test-tsan` runs the post-from-threads test under ThreadSanitizer
    (`tests/c_runtime/listeners.c`, `queue` mode; the `park` mode runs in the plain and ASan runs).
 2. Compiler and stdlib: the intrinsic, thunk, dispatch, poll, wait, stop, e2e, type errors, docs.
 

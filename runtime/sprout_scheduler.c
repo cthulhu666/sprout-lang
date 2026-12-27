@@ -30,7 +30,9 @@
 #include <stdint.h>
 #include <stdio.h>    /* snprintf — stale-handle messages name the operation */
 #include <unistd.h>   /* close() — force-dropping an unowned-fd park closes the socket */
+#ifndef _WIN32
 #include <fcntl.h>    /* fcntl() — the listener pipe's ends are non-blocking */
+#endif
 #include <pthread.h>  /* the listener queues' mutex (a foreign thread posts to them) */
 #include <stdatomic.h>
 #include <errno.h>
@@ -620,11 +622,11 @@ long long sprout_chandle_live(void) { return (long long)g_vals_len; }
  * readiness poller can watch a pipe; `mu` becomes an SRWLOCK. */
 typedef struct ListenerState {
   pthread_mutex_t    mu;
-  long long*         ring;          /* cap * stride words; NULL while closed */
-  size_t             cap;           /* slots */
+  long long*         ring;          /* slots * stride words; NULL while closed */
+  size_t             slots;         /* ring capacity */
   size_t             nwords;        /* words a call carries */
   size_t             stride;        /* words per slot: max(nwords, 1), so a no-argument call has a slot */
-  size_t             head, count;
+  size_t             head, queued;
   int                rd, wr;        /* pipe ends, both non-blocking; -1 while closed */
   unsigned long long generation;    /* bumped by every open and every close: a stale token is a no-op */
   int                open, stopped, byte_in_pipe;
@@ -635,6 +637,7 @@ typedef struct ListenerState {
  * finds no state has nowhere else to count. */
 static _Atomic long long g_listener_unheard;
 
+#ifndef _WIN32
 static int listener_nonblock(int fd) {
   int fl = fcntl(fd, F_GETFL);
   return fl < 0 ? -1 : fcntl(fd, F_SETFL, fl | O_NONBLOCK);
@@ -642,7 +645,7 @@ static int listener_nonblock(int fd) {
 
 /* Both ends of one fresh pipe, or -1 with both closed. */
 static int listener_pipe(int fds[2]) {
-  if (cloexec_pipe(fds) != 0) return -1;
+  if (sprout_cloexec_pipe(fds) != 0) return -1;
   if (listener_nonblock(fds[0]) != 0 || listener_nonblock(fds[1]) != 0) {
     close(fds[0]);
     close(fds[1]);
@@ -651,15 +654,23 @@ static int listener_pipe(int fds[2]) {
   }
   return 0;
 }
+#else
+/* Windows: no pipe yet. `open` reports Resources until the self-connected loopback socket pair
+ * replaces it (docs/c-listeners-v0.md design premise 11; docs/windows-port-v0.md). */
+static int listener_pipe(int fds[2]) {
+  fds[0] = fds[1] = -1;
+  return -1;
+}
+#endif
 
-/* One byte onto the write end. Caller holds `mu` and the pipe is empty, so EAGAIN cannot happen. */
+/* One byte onto the write end. Caller holds `mu` and the pipe is empty, so EAGAIN cannot happen.
+ * An unexpected failure (not EINTR) leaves `byte_in_pipe` at 0, matching the pipe: the call stays
+ * queued, only its wake-up is lost. This runs on a foreign thread, so it never fails loudly. */
 static void listener_write_byte(ListenerState* st) {
   char b = 1;
   ssize_t n;
   do { n = write(st->wr, &b, 1); } while (n < 0 && errno == EINTR);
-  assert(n == 1);
-  (void)n;
-  st->byte_in_pipe = 1;
+  if (n == 1) st->byte_in_pipe = 1;
 }
 
 /* Runtime thread. Returns the new generation, or a negative SPROUT_LISTENER_* code. */
@@ -695,15 +706,15 @@ long long sprout_listener_open(void** slot, long long nwords, long long capacity
     }
     st->rd = st->wr = -1;
     /* Publish only a fully built block: a foreign thread acquire-loads the slot. */
-    st->ring = ring; st->cap = (size_t)capacity; st->nwords = (size_t)nwords; st->stride = stride;
+    st->ring = ring; st->slots = (size_t)capacity; st->nwords = (size_t)nwords; st->stride = stride;
     st->rd = fds[0]; st->wr = fds[1];
     st->generation = 1; st->open = 1;
     __atomic_store_n(slot, st, __ATOMIC_RELEASE);
     return (long long)st->generation;
   }
   pthread_mutex_lock(&st->mu);
-  st->ring = ring; st->cap = (size_t)capacity; st->nwords = (size_t)nwords; st->stride = stride;
-  st->head = st->count = 0;
+  st->ring = ring; st->slots = (size_t)capacity; st->nwords = (size_t)nwords; st->stride = stride;
+  st->head = st->queued = 0;
   st->rd = fds[0]; st->wr = fds[1];
   st->generation += 1;
   st->open = 1; st->stopped = 0; st->byte_in_pipe = 0;
@@ -725,13 +736,13 @@ void sprout_listener_post(void** slot, const long long* words) {
     atomic_fetch_add(&g_listener_unheard, 1);
   } else if (st->stopped) {
     st->late += 1;
-  } else if (st->count == st->cap) {
+  } else if (st->queued == st->slots) {
     st->refused += 1;
   } else {
-    long long* dst = st->ring + ((st->head + st->count) % st->cap) * st->stride;
+    long long* dst = st->ring + ((st->head + st->queued) % st->slots) * st->stride;
     for (size_t i = 0; i < st->nwords; i++) dst[i] = words[i];
-    st->count += 1;
-    if (st->count == 1 && !st->byte_in_pipe) listener_write_byte(st);
+    st->queued += 1;
+    if (st->queued == 1 && !st->byte_in_pipe) listener_write_byte(st);
   }
   pthread_mutex_unlock(&st->mu);
 }
@@ -739,7 +750,7 @@ void sprout_listener_post(void** slot, const long long* words) {
 long long sprout_listener_queued(void* st_) {
   ListenerState* st = (ListenerState*)st_;
   pthread_mutex_lock(&st->mu);
-  long long n = (long long)st->count;
+  long long n = (long long)st->queued;
   pthread_mutex_unlock(&st->mu);
   return n;
 }
@@ -748,21 +759,21 @@ long long sprout_listener_queued(void* st_) {
 long long sprout_listener_take(void* st_, long long* out_words) {
   ListenerState* st = (ListenerState*)st_;
   pthread_mutex_lock(&st->mu);
-  if (st->count == 0) {
+  if (st->queued == 0) {
     pthread_mutex_unlock(&st->mu);
     return 0;
   }
   const long long* src = st->ring + st->head * st->stride;
   for (size_t i = 0; i < st->nwords; i++) out_words[i] = src[i];
-  st->head = (st->head + 1) % st->cap;
-  st->count -= 1;
-  if (st->count == 0 && !st->stopped && st->byte_in_pipe) {
+  st->head = (st->head + 1) % st->slots;
+  st->queued -= 1;
+  if (st->queued == 0 && !st->stopped && st->byte_in_pipe) {
     char b;
     ssize_t n;
     do { n = read(st->rd, &b, 1); } while (n < 0 && errno == EINTR);
-    assert(n == 1);
-    (void)n;
-    st->byte_in_pipe = 0;
+    /* Read it, or found none (EAGAIN): either way the pipe holds no byte, so the flag drops. Any
+     * other failure leaves the flag as it was, since the byte may still be there. */
+    if (n == 1 || (n < 0 && errno == EAGAIN)) st->byte_in_pipe = 0;
   }
   pthread_mutex_unlock(&st->mu);
   return 1;
@@ -774,6 +785,7 @@ long long sprout_listener_take(void* st_, long long* out_words) {
 long long sprout_listener_park(void* st_, long long ms) {
   sprout_no_park_check("c_listener_wait");
   ListenerState* st = (ListenerState*)st_;
+  if (ms <= 0) return 0;   /* the poller's timer needs ms > 0 (a zero timerfd disarms: a hang) */
   int rd = st->rd;   /* only the runtime thread opens and closes, so this thread's read is current */
   if (rd < 0) return 0;
   return scheduler_park_on_fd_timeout(rd, SPROUT_POLL_READ, ms);
@@ -813,7 +825,7 @@ long long sprout_listener_close(void* st_, unsigned long long generation, long l
     out3[0] = out3[1] = out3[2] = 0;
     return 0;
   }
-  out3[0] = (long long)st->count;
+  out3[0] = (long long)st->queued;
   out3[1] = st->refused;
   out3[2] = st->late;
   st->open = 0;
@@ -824,7 +836,7 @@ long long sprout_listener_close(void* st_, unsigned long long generation, long l
   st->rd = st->wr = -1;
   free(st->ring);
   st->ring = NULL;
-  st->head = st->count = 0;
+  st->head = st->queued = 0;
   st->byte_in_pipe = 0;
   pthread_mutex_unlock(&st->mu);
   return 1;

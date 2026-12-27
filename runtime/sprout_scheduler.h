@@ -127,7 +127,11 @@ long long      sprout_chandle_live(void);
  *    touches the GC, never fails.
  *  - queued / take / park / stop / count / close: `st` is `*slot`. take returns 1 and fills
  *    `out_words` when a call was queued, else 0. park returns 1 when the pipe is readable, 0 when the
- *    deadline won. stop returns 1 if it stopped the listener, 0 for a stale generation or one that is
+ *    deadline won; `ms <= 0` returns 0 at once without parking or arming a timer (the poller's timer
+ *    needs ms > 0). Precondition: close must not run while a task is parked in park on the same
+ *    listener. It would close the read end under the parked task, and the timer wake would then hit
+ *    EBADF in sprout_poll_remove. Stage 2's linear, borrowed CListener makes that unreachable from
+ *    Sprout. stop returns 1 if it stopped the listener, 0 for a stale generation or one that is
  *    closed or already stopped. count's `which`: 0 refused, 1 late, 2 process-wide unheard (st may be
  *    NULL), 3 stopped (0 or 1); any other value is -1. close fills out3 = {dropped, refused, late}
  *    and returns 1, or zeroes it and returns 0 for a stale generation.
@@ -147,7 +151,7 @@ long long sprout_listener_close(void* st, unsigned long long generation, long lo
 
 /* Defined in sprout_runtime.c (the cloexec wrappers): a pipe whose ends are close-on-exec. On
  * failure both ends are -1. */
-int cloexec_pipe(int fds[2]);
+int sprout_cloexec_pipe(int fds[2]);
 
 /* The generational write barrier (sprout_runtime.c): record `payload`, an object about to be
  * stored into, if it is old. */
