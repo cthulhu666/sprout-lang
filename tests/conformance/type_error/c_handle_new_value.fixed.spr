@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (c_handle_new)
+
+# `c_handle_new` takes a key at each call, so it has no value of its own.
+
+fn main() -> Unit !{IO} =
+  let g = c_handle_new(1)
+  in print("ok")

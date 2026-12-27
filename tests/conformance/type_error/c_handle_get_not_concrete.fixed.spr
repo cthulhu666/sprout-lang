@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_get)
+
+# A generic handle type is no type to look up: a key is computed from a concrete one.
+
+fn read(p: Ptr Const (CHandle Int)) -> Unit !{IO} =
+  match c_handle_get(p) with
+  | Ok _ -> print("ok")
+  | Err _ -> print("err")
+
+fn main() -> Unit !{IO} = print("ok")

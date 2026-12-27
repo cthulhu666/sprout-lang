@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_free)
+
+fn drop(p: Ptr Const (CHandle Int)) -> Unit !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> print("ok")
+  | Err _ -> print("err")
+
+fn main() -> Unit !{IO} = print("ok")
