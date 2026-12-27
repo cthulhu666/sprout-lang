@@ -34,7 +34,8 @@ Non-goals, each a follow-up:
   *Recursive groups*); only calls from outside `count`'s group route. Unboxing the loop needs
   self-TCO on `@f_argw`.
 - A lambda's `Maybe` result (`list_filter_map(\n -> f(n), xs)`): the callee is unknown at the call
-  site (BACKLOG P3 **A `Maybe` returned by a lambda is boxed**).
+  site. `fnspec` copies the combinator per known lambda, which makes the call direct
+  ([closure-specialisation-v0.md](closure-specialisation-v0.md)).
 - A `Maybe` already held in a variable: it is on the heap already.
 
 ## 3. Alternatives, by layer

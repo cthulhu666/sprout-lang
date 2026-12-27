@@ -72,8 +72,7 @@ declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 10, column 27)\00" }
-@__sprout_sclo.__sprout_ir_eta_$entry.inc_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_$entry.inc_0 }
-@__sprout_sclo.__sprout_ir_eta___tc_ToString_Int_to_string_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_ToString_Int_to_string_1 }
+@__sprout_sclo.__sprout_ir_eta___tc_ToString_Int_to_string_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_ToString_Int_to_string_0 }
 @.str.1 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"Just(\00" }
 @.str.2 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c")\00" }
 @.str.3 = private unnamed_addr constant { i64, [8 x i8] } { i64 114698, [8 x i8] c"Nothing\00" }
@@ -147,7 +146,66 @@ declare void @ref_write(i64, i64)
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
 
-define i64 @$entry.map(i64 %p$f, i64 %p$m) {
+define i64 @$entry.inc(i64 %p$x) {
+entry:
+  %t$0 = add i64 0, 1
+  %t$1$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$x, i64 %t$0)
+  %t$1 = extractvalue { i64, i1 } %t$1$agg, 0
+  %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
+  br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
+ovfpanic_1:
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
+  %t$3 = ptrtoint ptr %t$2 to i64
+  call i64 @panic(i64 %t$3)
+  unreachable
+ovfok_1:
+  ret i64 %t$1
+}
+
+define i64 @__sprout_user_main() {
+entry:
+  %t$0 = add i64 0, 2
+  %t$1 = call i64 @sprout_alloc_obj(i64 19, i64 1)
+  %t$1$ptr = inttoptr i64 %t$1 to ptr
+  %t$1$f0 = getelementptr i64, ptr %t$1$ptr, i64 0
+  store i64 %t$0, ptr %t$1$f0
+  %t$4 = alloca i64
+  store i64 %t$1, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$2 = call i64 @$entry.map$fn_0__entry_inc(i64 %t$1)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$7 = alloca i64
+  store i64 %t$2, ptr %t$7
+  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
+  %t$3 = call i64 @print$spec_$entry_Maybe_Int(i64 %t$2)
+  %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
+}
+
+define i64 @__sprout_ir_eta___tc_ToString_Int_to_string_0(i64 %p$env$, i64 %p$a0) {
+entry:
+  %t$0 = alloca i64
+  store i64 %p$a0, ptr %t$0
+  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
+  %ret = call i64 @__tc_ToString_Int_to_string(i64 %p$a0)
+  %t$2 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %ret
+}
+
+define i64 @print$spec_$entry_Maybe_Int(i64 %p$value) {
+entry:
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_ToString_Int_to_string_0, i64 8) to i64
+  %t$3 = alloca i64
+  store i64 %p$value, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$1 = call i64 @__tc_ToString_$entry_Maybe_a_to_string(i64 %p$value, i64 %t$0)
+  %t$5 = call i64 @sprout_gc_pop_roots(i64 1)
+  call void @print_str(i64 %t$1)
+  %t$2 = add i64 0, 0
+  ret i64 %t$2
+}
+
+define i64 @$entry.map$fn_0__entry_inc(i64 %p$m) {
 entry:
   %t$0 = call i64 @sprout_tag(i64 %p$m)
   br label %arm_0_1
@@ -159,10 +217,7 @@ body_0_1:
   %t$5$fptr = inttoptr i64 %p$m to ptr
   %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 0
   %t$5 = load i64, ptr %t$5$fgep
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$6$env_ptr = inttoptr i64 %p$f to ptr
-  %t$6$code = load ptr, ptr %t$6$env_ptr
-  %t$6 = call i64 (i64, i64) %t$6$code(i64 %p$f, i64 %t$5)
+  %t$6 = call i64 @$entry.inc(i64 %t$5)
   %t$11 = alloca i64
   store i64 %t$6, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
@@ -184,72 +239,6 @@ arm_2_1:
   unreachable
 join_1:
   %t$2 = phi i64 [%t$7, %body_0_1], [%t$10, %body_1_1]
-  ret i64 %t$2
-}
-
-define i64 @$entry.inc(i64 %p$x) {
-entry:
-  %t$0 = add i64 0, 1
-  %t$1$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$x, i64 %t$0)
-  %t$1 = extractvalue { i64, i1 } %t$1$agg, 0
-  %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
-  br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
-ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.0, i64 0, i32 1, i64 0
-  %t$3 = ptrtoint ptr %t$2 to i64
-  call i64 @panic(i64 %t$3)
-  unreachable
-ovfok_1:
-  ret i64 %t$1
-}
-
-define i64 @__sprout_ir_eta_$entry.inc_0(i64 %p$env$, i64 %p$a0) {
-entry:
-  %ret = call i64 @$entry.inc(i64 %p$a0)
-  ret i64 %ret
-}
-
-define i64 @__sprout_user_main() {
-entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_$entry.inc_0, i64 8) to i64
-  %t$1 = add i64 0, 2
-  %t$2 = call i64 @sprout_alloc_obj(i64 19, i64 1)
-  %t$2$ptr = inttoptr i64 %t$2 to ptr
-  %t$2$f0 = getelementptr i64, ptr %t$2$ptr, i64 0
-  store i64 %t$1, ptr %t$2$f0
-  %t$5 = alloca i64
-  store i64 %t$2, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$3 = call i64 @$entry.map(i64 %t$0, i64 %t$2)
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$8 = alloca i64
-  store i64 %t$3, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @print$spec_$entry_Maybe_Int(i64 %t$3)
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$4
-}
-
-define i64 @__sprout_ir_eta___tc_ToString_Int_to_string_1(i64 %p$env$, i64 %p$a0) {
-entry:
-  %t$0 = alloca i64
-  store i64 %p$a0, ptr %t$0
-  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
-  %ret = call i64 @__tc_ToString_Int_to_string(i64 %p$a0)
-  %t$2 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %ret
-}
-
-define i64 @print$spec_$entry_Maybe_Int(i64 %p$value) {
-entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_ToString_Int_to_string_1, i64 8) to i64
-  %t$3 = alloca i64
-  store i64 %p$value, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$1 = call i64 @__tc_ToString_$entry_Maybe_a_to_string(i64 %p$value, i64 %t$0)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 1)
-  call void @print_str(i64 %t$1)
-  %t$2 = add i64 0, 0
   ret i64 %t$2
 }
 

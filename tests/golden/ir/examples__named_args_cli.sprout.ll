@@ -123,7 +123,6 @@ declare i64 @bytes_builder_build(i64)
 @.str.34 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"--\00" }
 @.str.35 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c"=\00" }
 @.str.36 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
-@__sprout_sclo.__sprout_ir_eta_stdlib.args.parse_3 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.args.parse_3 }
 @.str.37 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"system\00" }
 @.str.38 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"ap\00" }
 @.str.39 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"none\00" }
@@ -135,10 +134,10 @@ declare i64 @bytes_builder_build(i64)
 @.str.45 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c"sim-days=\00" }
 @.str.46 = private unnamed_addr constant { i64, [10 x i8] } { i64 147466, [10 x i8] c" sc-boot=\00" }
 @.str.47 = private unnamed_addr constant { i64, [31 x i8] } { i64 491530, [31 x i8] c"an argument is not valid UTF-8\00" }
-@__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_4 = private unnamed_addr constant { i64, ptr } { i64 351843720888322, ptr @__sprout_ir_eta___tc_Traversable_List_traverse_values_4 }
-@__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_Applicative_Result_e_pure_5 }
-@__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_6 = private unnamed_addr constant { i64, ptr } { i64 211106232532994, ptr @__sprout_ir_eta___tc_Applicative_Result_e_map2_6 }
-@__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_7 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta___tc_Functor_Result_e_fmap_7 }
+@__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_3 = private unnamed_addr constant { i64, ptr } { i64 351843720888322, ptr @__sprout_ir_eta___tc_Traversable_List_traverse_values_3 }
+@__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_4 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_Applicative_Result_e_pure_4 }
+@__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_5 = private unnamed_addr constant { i64, ptr } { i64 211106232532994, ptr @__sprout_ir_eta___tc_Applicative_Result_e_map2_5 }
+@__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_6 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta___tc_Functor_Result_e_fmap_6 }
 @.str.48 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"true\00" }
 @.str.49 = private unnamed_addr constant { i64, [6 x i8] } { i64 81930, [6 x i8] c"false\00" }
 @.str.50 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
@@ -150,7 +149,7 @@ declare i64 @bytes_builder_build(i64)
 @.str.56 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2491, column 46)\00" }
 @.str.57 = private unnamed_addr constant { i64, [24 x i8] } { i64 376842, [24 x i8] c"str_byte_at: null input\00" }
 @.str.58 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"str_byte_at: String has no header\00" }
-@__sprout_sclo.__sprout_ir_lambda_8 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_8 }
+@__sprout_sclo.__sprout_ir_lambda_7 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_7 }
 @.str.59 = private unnamed_addr constant { i64, [41 x i8] } { i64 655370, [41 x i8] c"Int overflow in - (line 2499, column 58)\00" }
 @.str.60 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
@@ -1127,56 +1126,6 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @result_map(i64 %p$f, i64 %p$r) {
-entry:
-  %t$0 = call i64 @sprout_tag(i64 %p$r)
-  br label %arm_0_1
-arm_0_1:
-  %t$3 = add i64 0, 7
-  %t$4 = icmp eq i64 %t$0, %t$3
-  br i1 %t$4, label %body_0_1, label %arm_1_1
-body_0_1:
-  %t$5$fptr = inttoptr i64 %p$r to ptr
-  %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 0
-  %t$5 = load i64, ptr %t$5$fgep
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$6$env_ptr = inttoptr i64 %p$f to ptr
-  %t$6$code = load ptr, ptr %t$6$env_ptr
-  %t$6 = call i64 (i64, i64) %t$6$code(i64 %p$f, i64 %t$5)
-  %t$12 = alloca i64
-  store i64 %t$6, ptr %t$12
-  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$7 = call i64 @sprout_alloc_obj(i64 7, i64 1)
-  %t$7$ptr = inttoptr i64 %t$7 to ptr
-  %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
-  store i64 %t$6, ptr %t$7$f0
-  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_1
-arm_1_1:
-  %t$8 = add i64 0, 8
-  %t$9 = icmp eq i64 %t$0, %t$8
-  br i1 %t$9, label %body_1_1, label %arm_2_1
-body_1_1:
-  %t$10$fptr = inttoptr i64 %p$r to ptr
-  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 0
-  %t$10 = load i64, ptr %t$10$fgep
-  %t$15 = alloca i64
-  store i64 %t$10, ptr %t$15
-  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
-  %t$11 = call i64 @sprout_alloc_obj(i64 8, i64 1)
-  %t$11$ptr = inttoptr i64 %t$11 to ptr
-  %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
-  store i64 %t$10, ptr %t$11$f0
-  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
-  br label %join_1
-arm_2_1:
-  call void @sprout_abort_match()
-  unreachable
-join_1:
-  %t$2 = phi i64 [%t$7, %body_0_1], [%t$11, %body_1_1]
-  ret i64 %t$2
-}
-
 define i64 @argv_all_bytes() {
 entry:
   %t$0 = add i64 0, 0
@@ -2101,29 +2050,18 @@ join_1:
   ret i64 %t$2
 }
 
-define i64 @__sprout_ir_eta_stdlib.args.parse_3(i64 %p$env$, i64 %p$a0) {
-entry:
-  %t$0 = alloca i64
-  store i64 %p$a0, ptr %t$0
-  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
-  %ret = call i64 @stdlib.args.parse(i64 %p$a0)
-  %t$2 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %ret
-}
-
 define i64 @stdlib.args.parse_argv() {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_stdlib.args.parse_3, i64 8) to i64
-  %t$1$st = call i128 @stdlib.argv.all_worker()
-  %t$1 = trunc i128 %t$1$st to i64
-  %t$1$hi = lshr i128 %t$1$st, 64
-  %t$2 = trunc i128 %t$1$hi to i64
-  %t$4 = alloca i64
-  store i64 %t$2, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @result_map_argw(i64 %t$0, i64 %t$1, i64 %t$2)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
+  %t$0$st = call i128 @stdlib.argv.all_worker()
+  %t$0 = trunc i128 %t$0$st to i64
+  %t$0$hi = lshr i128 %t$0$st, 64
+  %t$1 = trunc i128 %t$0$hi to i64
+  %t$3 = alloca i64
+  store i64 %t$1, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$2 = call i64 @result_map$fn_0_stdlib_args_parse_argw(i64 %t$0, i64 %t$1)
+  %t$5 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
 }
 
 define i64 @stdlib.args.arg_get(i64 %p$a, i64 %p$key) {
@@ -2583,7 +2521,7 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @__sprout_ir_eta___tc_Traversable_List_traverse_values_4(i64 %p$env$, i64 %p$a0, i64 %p$a1, i64 %p$a2, i64 %p$a3, i64 %p$a4) {
+define i64 @__sprout_ir_eta___tc_Traversable_List_traverse_values_3(i64 %p$env$, i64 %p$a0, i64 %p$a1, i64 %p$a2, i64 %p$a3, i64 %p$a4) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a4, ptr %t$0
@@ -2605,7 +2543,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_Applicative_Result_e_pure_5(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_Applicative_Result_e_pure_4(i64 %p$env$, i64 %p$a0) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a0, ptr %t$0
@@ -2615,7 +2553,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_Applicative_Result_e_map2_6(i64 %p$env$, i64 %p$a0, i64 %p$a1, i64 %p$a2) {
+define i64 @__sprout_ir_eta___tc_Applicative_Result_e_map2_5(i64 %p$env$, i64 %p$a0, i64 %p$a1, i64 %p$a2) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a2, ptr %t$0
@@ -2631,7 +2569,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_Functor_Result_e_fmap_7(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
+define i64 @__sprout_ir_eta___tc_Functor_Result_e_fmap_6(i64 %p$env$, i64 %p$a0, i64 %p$a1) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a1, ptr %t$0
@@ -2646,10 +2584,10 @@ entry:
 
 define i64 @traverse$spec_List_Result_stdlib_bytes_Utf8Error(i64 %p$g, i64 %p$xs) {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_4, i64 8) to i64
-  %t$1 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_5, i64 8) to i64
-  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_6, i64 8) to i64
-  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_7, i64 8) to i64
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_3, i64 8) to i64
+  %t$1 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_4, i64 8) to i64
+  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_5, i64 8) to i64
+  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_6, i64 8) to i64
   %t$5 = alloca i64
   store i64 %p$xs, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
@@ -3017,6 +2955,57 @@ arm_2_1:
 join_1:
   %t$2 = phi i64 [%t$9, %body_0_1], [%t$19, %join_18]
   %t$101 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
+}
+
+define i64 @result_map$fn_0_stdlib_args_parse(i64 %p$r) {
+entry:
+  %t$0 = call i64 @sprout_tag(i64 %p$r)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 7
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$5$fptr = inttoptr i64 %p$r to ptr
+  %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 0
+  %t$5 = load i64, ptr %t$5$fgep
+  %t$12 = alloca i64
+  store i64 %t$5, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$6 = call i64 @stdlib.args.parse(i64 %t$5)
+  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$15 = alloca i64
+  store i64 %t$6, ptr %t$15
+  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
+  %t$7 = call i64 @sprout_alloc_obj(i64 7, i64 1)
+  %t$7$ptr = inttoptr i64 %t$7 to ptr
+  %t$7$f0 = getelementptr i64, ptr %t$7$ptr, i64 0
+  store i64 %t$6, ptr %t$7$f0
+  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_1
+arm_1_1:
+  %t$8 = add i64 0, 8
+  %t$9 = icmp eq i64 %t$0, %t$8
+  br i1 %t$9, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$10$fptr = inttoptr i64 %p$r to ptr
+  %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 0
+  %t$10 = load i64, ptr %t$10$fgep
+  %t$18 = alloca i64
+  store i64 %t$10, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$11 = call i64 @sprout_alloc_obj(i64 8, i64 1)
+  %t$11$ptr = inttoptr i64 %t$11 to ptr
+  %t$11$f0 = getelementptr i64, ptr %t$11$ptr, i64 0
+  store i64 %t$10, ptr %t$11$f0
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_1
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+join_1:
+  %t$2 = phi i64 [%t$7, %body_0_1], [%t$11, %body_1_1]
   ret i64 %t$2
 }
 
@@ -3890,7 +3879,7 @@ wrepack_next_39:
   unreachable
 }
 
-define i128 @result_map_worker(i64 %p$f, i64 %p$r) {
+define i128 @result_map$fn_0_stdlib_args_parse_worker(i64 %p$r) {
 entry:
   %t$0 = call i64 @sprout_tag(i64 %p$r)
   br label %arm_0_1
@@ -3902,10 +3891,11 @@ body_0_1:
   %t$5$fptr = inttoptr i64 %p$r to ptr
   %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 0
   %t$5 = load i64, ptr %t$5$fgep
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$6$env_ptr = inttoptr i64 %p$f to ptr
-  %t$6$code = load ptr, ptr %t$6$env_ptr
-  %t$6 = call i64 (i64, i64) %t$6$code(i64 %p$f, i64 %t$5)
+  %t$23 = alloca i64
+  store i64 %t$5, ptr %t$23
+  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$6 = call i64 @stdlib.args.parse(i64 %t$5)
+  %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21$lo = zext i64 7 to i128
   %t$21$hw = zext i64 %t$6 to i128
   %t$21$hi = shl i128 %t$21$hw, 64
@@ -3947,24 +3937,23 @@ entry:
 
 define i128 @stdlib.args.parse_argv_worker() {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_stdlib.args.parse_3, i64 8) to i64
-  %t$1 = call i64 @stdlib.argv.all()
-  %t$5 = alloca i64
-  store i64 %t$1, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$2$st = call i128 @result_map_worker(i64 %t$0, i64 %t$1)
-  %t$2 = trunc i128 %t$2$st to i64
-  %t$2$hi = lshr i128 %t$2$st, 64
-  %t$3 = trunc i128 %t$2$hi to i64
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$4$lo = zext i64 %t$2 to i128
-  %t$4$hw = zext i64 %t$3 to i128
-  %t$4$hi = shl i128 %t$4$hw, 64
-  %t$4$r = or i128 %t$4$hi, %t$4$lo
-  ret i128 %t$4$r
+  %t$0 = call i64 @stdlib.argv.all()
+  %t$4 = alloca i64
+  store i64 %t$0, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$1$st = call i128 @result_map$fn_0_stdlib_args_parse_worker(i64 %t$0)
+  %t$1 = trunc i128 %t$1$st to i64
+  %t$1$hi = lshr i128 %t$1$st, 64
+  %t$2 = trunc i128 %t$1$hi to i64
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$3$lo = zext i64 %t$1 to i128
+  %t$3$hw = zext i64 %t$2 to i128
+  %t$3$hi = shl i128 %t$3$hw, 64
+  %t$3$r = or i128 %t$3$hi, %t$3$lo
+  ret i128 %t$3$r
 }
 
-define i64 @__sprout_ir_lambda_8(i64 %p$env$, i64 %p$raw) {
+define i64 @__sprout_ir_lambda_7(i64 %p$env$, i64 %p$raw) {
 entry:
   %t$1 = alloca i64
   store i64 %p$raw, ptr %t$1
@@ -3976,7 +3965,7 @@ entry:
 
 define i128 @stdlib.argv.all_worker() {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_8, i64 8) to i64
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_7, i64 8) to i64
   %t$1 = call i64 @argv_all_bytes()
   %t$5 = alloca i64
   store i64 %t$1, ptr %t$5
@@ -4058,10 +4047,10 @@ else_1:
 
 define i128 @traverse$spec_List_Result_stdlib_bytes_Utf8Error_worker(i64 %p$g, i64 %p$xs) {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_4, i64 8) to i64
-  %t$1 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_5, i64 8) to i64
-  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_6, i64 8) to i64
-  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_7, i64 8) to i64
+  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Traversable_List_traverse_values_3, i64 8) to i64
+  %t$1 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_pure_4, i64 8) to i64
+  %t$2 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Applicative_Result_e_map2_5, i64 8) to i64
+  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_Functor_Result_e_fmap_6, i64 8) to i64
   %t$14 = alloca i64
   store i64 %p$xs, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
@@ -4152,7 +4141,7 @@ join_0:
   ret i64 %t$1
 }
 
-define i64 @result_map_argw(i64 %p$f, i64 %p$r$tag, i64 %p$r$val) {
+define i64 @result_map$fn_0_stdlib_args_parse_argw(i64 %p$r$tag, i64 %p$r$val) {
 entry:
   br label %arm_0_0
 arm_0_0:
@@ -4160,32 +4149,33 @@ arm_0_0:
   %t$3 = icmp eq i64 %p$r$tag, %t$2
   br i1 %t$3, label %body_0_0, label %arm_1_0
 body_0_0:
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$4$env_ptr = inttoptr i64 %p$f to ptr
-  %t$4$code = load ptr, ptr %t$4$env_ptr
-  %t$4 = call i64 (i64, i64) %t$4$code(i64 %p$f, i64 %p$r$val)
   %t$9 = alloca i64
-  store i64 %t$4, ptr %t$9
+  store i64 %p$r$val, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
+  %t$4 = call i64 @stdlib.args.parse(i64 %p$r$val)
+  %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$12 = alloca i64
+  store i64 %t$4, ptr %t$12
+  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
   %t$5 = call i64 @sprout_alloc_obj(i64 7, i64 1)
   %t$5$ptr = inttoptr i64 %t$5 to ptr
   %t$5$f0 = getelementptr i64, ptr %t$5$ptr, i64 0
   store i64 %t$4, ptr %t$5$f0
-  %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_1_0:
   %t$6 = add i64 0, 8
   %t$7 = icmp eq i64 %p$r$tag, %t$6
   br i1 %t$7, label %body_1_0, label %arm_2_0
 body_1_0:
-  %t$12 = alloca i64
-  store i64 %p$r$val, ptr %t$12
-  %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
+  %t$15 = alloca i64
+  store i64 %p$r$val, ptr %t$15
+  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
   %t$8 = call i64 @sprout_alloc_obj(i64 8, i64 1)
   %t$8$ptr = inttoptr i64 %t$8 to ptr
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
   store i64 %p$r$val, ptr %t$8$f0
-  %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$17 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_0
 arm_2_0:
   call void @sprout_abort_match()

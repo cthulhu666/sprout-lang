@@ -337,14 +337,6 @@ Legend:
   per step. Fix: have `translate_tail_unboxed` emit the self-call as a back-edge, or let the
   rewrite take a call that feeds the repack directly. `docs/compiler-internals.md` §Result-worker
   self-TCO.
-- [ ] `P3` **A `Maybe` returned by a lambda is boxed: CPR does not reach a closure call.**
-  `list_filter_map(\n -> bvec_index(n, len), ns)` allocates a `Just` per element, where direct
-  recursion over `match bvec_index(n, len)` allocates none: BFS w = 1,000 runs 415 against 335 ms
-  (`docs/persistent-array-v0.md` §5.7). Every `Maybe`-returning lambda passed to a combinator
-  pays this. `docs/closure-specialisation-v0.md` copies a function per known function argument,
-  for direct `list_*`/`vec_*` calls. S0–S3 landed behind `SPROUT_OPT_ON=fnspec`, capturing lambdas
-  included; S4 flips the default. The generic surface (`count`/`member`, 1.6–2.5× per element,
-  `docs/collections-surface-v0.md` §4) is its §8.
 - [ ] `P3` **Argument CPR reaches only calls `translate_direct_call` lowers.** A consumer call as a
   `match` scrutinee (`match maybe_or_else(fb, vec_get(i, v)) with`), in a worker's tail chain, or
   as a routed producer's argument goes through `translate_args`, so its argument is boxed; and
@@ -366,12 +358,6 @@ Legend:
   (blocked: a tuple return has no `adt_index` entry); #5 confirm bare-vs-qualified callee names at
   the pre-lowering seam; #6 collapse the duplicated tail-position grammar walk; #9 restore T19's
   exact-name assertion; #10 the vacuous `build_ret_i64` eligibility map.
-- [ ] `P3` **The may-trigger-GC fixpoint is quadratic in call depth.**
-  `ir_rooting.fixpoint_iterate` is Jacobi (a round reads only the last round's map), so a fact
-  moves one call per round: a chain whose last link allocates costs 745k / 955k / 1.39M per link
-  as it grows, 0.2% of self-compile allocation (2026-10-05). Fix: walk
-  `scc.sccs_in_dependency_order` callees first, as mutual TCO Phase A now does. Phase A is linear,
-  so `scripts/scc_cost_gate.sh` no longer needs its fixtures to alternate arity to dodge it.
 - [ ] `P3` **Noreturn paths in `ir_rooting` stop at the block that calls `panic`.** The may-trigger
   summary skips such a block (`ops_never_return`) but nothing reaches further. Open: (1) a block
   whose every successor is a noreturn block never returns either, so `br` to a panic arm

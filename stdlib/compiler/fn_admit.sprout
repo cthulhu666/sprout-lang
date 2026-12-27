@@ -602,7 +602,10 @@ export type Arg (..) = (pos: Int, kind: ArgKind, known: Maybe Known, label: Stri
 export type Site (..) = (holder: String, at: source.SourcePos, callee_name: String, callee_kind: CalleeKind,
                          args: List Arg, hot: Bool)
 
-type SAcc = (found: List Site, lams: Int)
+# `found` holds each site with the place of its call among the calls walked (`calls`).
+type Found = (call: Int, site: Site)
+
+type SAcc = (found: List Found, lams: Int, calls: Int)
 
 # The sites of every top-level function, in declaration order and then source order.
 export fn sites(t: Table, decls: List typed_ast.TypedDecl) -> List Site =
@@ -624,48 +627,56 @@ fn method_sites(t: Table, c: ast.TypeConstraint, m: typed_ast.TypedInstanceMetho
       body_sites(t, lowering.instance_fn_name(c, name), params, body, acc)
 
 # An instance method is never hot: its self-call is a dispatch, not a call of its lowered name.
+# A call's site is made after its arguments are walked, so the body's sites are put back in the
+# order of their calls before they join `acc` (newest first).
 fn body_sites(t: Table, holder: String, params: List ast.Param, body: typed_ast.TypedExpr, acc: List Site)
     -> List Site =
   let hot = tail_self(holder, body)
       r = walk(body, bind_fn_params(params, scope_empty()), \ (e, s, a) -> site_visit(t, holder, hot, e, s, a),
-               SAcc(found = acc, lams = 0))
-  in r.found
+               SAcc(found = Nil, lams = 0, calls = 0))
+  in list_fold(\ (a, f) -> Cons(f.site, a), acc, sort_by(\f -> f.call, r.found))
 
 fn site_visit(t: Table, holder: String, hot: Bool, e: typed_ast.TypedExpr, s: Scope, acc: SAcc) -> (SAcc, Bool) =
   match e with
   | typed_ast.TLambda _ _ _ _ -> (acc with (lams = acc.lams + 1), true)
-  | typed_ast.TCall callee args _ pos -> (note_site(t, holder, hot, callee, args, pos, s, acc), true)
+  | typed_ast.TCall callee args _ pos -> (call_site(t, holder, hot, callee, args, pos, s, acc), false)
   | _ -> (acc, true)
 
-fn note_site(t: Table, holder: String, hot: Bool, callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
+# A call's children are walked here, so the lambdas before each argument are read off the walk's
+# own count. Counting them over the subtrees at every call is quadratic in the depth of the calls.
+fn call_site(t: Table, holder: String, hot: Bool, callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
              pos: source.SourcePos, s: Scope, acc: SAcc) -> SAcc =
-  match classify_args(t, holder, s, args, 0, acc.lams + count_lambdas(callee)) with
+  let visit = \ (e, s2, a) -> site_visit(t, holder, hot, e, s2, a)
+      (done, placed) = list_fold(\ (st, a) -> walk_arg(visit, s, a, st),
+                                 (walk(callee, s, visit, acc with (calls = acc.calls + 1)), Nil), args)
+  in note_site(t, holder, hot, callee, acc.calls, list_reverse(placed), pos, s, done)
+
+# `arg`, walked, with the number of lambdas counted before it.
+fn walk_arg(visit: typed_ast.TypedExpr -> Scope -> SAcc -> (SAcc, Bool), s: Scope, arg: typed_ast.TypedExpr,
+            st: (SAcc, List (Int, typed_ast.TypedExpr))) -> (SAcc, List (Int, typed_ast.TypedExpr)) =
+  let (acc, placed) = st
+  in (walk(arg, s, visit, acc), Cons((acc.lams, arg), placed))
+
+fn note_site(t: Table, holder: String, hot: Bool, callee: typed_ast.TypedExpr, n: Int,
+             placed: List (Int, typed_ast.TypedExpr), pos: source.SourcePos, s: Scope, acc: SAcc) -> SAcc =
+  match classify_args(t, holder, s, placed, 0) with
   | Nil -> acc
   | found ->
       let (name, kind) = callee_info(t, s, callee)
-      in acc with (found = Cons(Site(holder = holder, at = pos, callee_name = name, callee_kind = kind, args = found,
-                                     hot = hot), acc.found))
+      in acc with (found = Cons(Found(call = n, site = Site(holder = holder, at = pos, callee_name = name,
+                                                            callee_kind = kind, args = found, hot = hot)),
+                                acc.found))
 
-fn count_lambdas(e: typed_ast.TypedExpr) -> Int =
-  list_fold(\ (n, c) -> n + count_lambdas(c), lambda_here(e), typed_ast.children(e))
-
-fn lambda_here(e: typed_ast.TypedExpr) -> Int =
-  match e with
-  | typed_ast.TLambda _ _ _ _ -> 1
-  | _ -> 0
-
-# The function-typed value arguments. `lam` is the number of lambdas before this argument in
-# the holder, in source order.
-fn classify_args(t: Table, holder: String, s: Scope, args: List typed_ast.TypedExpr, j: Int, lam: Int) -> List Arg =
-  match args with
+# The function-typed value arguments, each with the number of lambdas before it in the holder, in
+# source order.
+fn classify_args(t: Table, holder: String, s: Scope, placed: List (Int, typed_ast.TypedExpr), j: Int) -> List Arg =
+  match placed with
   | Nil -> Nil
-  | Cons a rest ->
-      let next = lam + count_lambdas(a)
-      in
-        if is_dict(a) then classify_args(t, holder, s, rest, j, next)
-        else if is_function_type(typed_ast.typed_expr_type(a)) then
-          Cons(classify_arg(t, holder, s, j, a, lam), classify_args(t, holder, s, rest, j + 1, next))
-        else classify_args(t, holder, s, rest, j + 1, next)
+  | Cons (lam, a) rest ->
+      if is_dict(a) then classify_args(t, holder, s, rest, j)
+      else if is_function_type(typed_ast.typed_expr_type(a)) then
+        Cons(classify_arg(t, holder, s, j, a, lam), classify_args(t, holder, s, rest, j + 1))
+      else classify_args(t, holder, s, rest, j + 1)
 
 fn is_function_type(t: types.Type) -> Bool =
   match t with

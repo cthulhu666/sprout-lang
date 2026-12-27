@@ -107,7 +107,7 @@ The stdlib calls the creating externs only inside generic wrappers (`vec_from_li
 bodies at concrete types.
 
 A pass, **scalar copies** (module `scalar_copies`, `opt_config` pass `Scalar`, on by default),
-runs in `compiler.lower_checked` right after `specialise_checked` and before
+runs in `compiler.lower_checked` right after `specialise_checked` and before `fnspec_checked` and
 `lowering.lower_program`, on the resolved program. Both IR entry points (`--emit-ir` and the
 analysis service) pass through it. There a node type names its variables through the env's
 `@eta_fwdvar` markers, which `infer` emits for every annotated function, constrained or not.

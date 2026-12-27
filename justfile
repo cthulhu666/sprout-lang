@@ -651,8 +651,8 @@ spec-gate: bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/spec_gate.sh spec
 
 # Function-specialisation gate (docs/closure-specialisation-v0.md §6): each tests/fnspec_fixtures
-# program is built with SPROUT_OPT_ON=fnspec and without, must print the same, and must match the
-# IR shape in its .ir sidecar. See scripts/spec_gate.sh.
+# program is built with the pass on (the default) and off (SPROUT_OPT_OFF=fnspec), must print the
+# same, and must match the IR shape in its .ir sidecar. See scripts/spec_gate.sh.
 [group('test')]
 fnspec-gate: bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/spec_gate.sh fnspec
@@ -663,7 +663,7 @@ fnspec-gate: bootstrap-from-seed
 spec-corpus-check *args: bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/spec_corpus_check.sh {{args}}
 
-# `spec-corpus-check --pass fnspec`: function specialisation on (SPROUT_OPT_ON=fnspec) vs off.
+# `spec-corpus-check --pass fnspec`: function specialisation on (the default) vs off (SPROUT_OPT_OFF=fnspec).
 [group('test')]
 fnspec-corpus-check: bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/spec_corpus_check.sh --pass fnspec
@@ -2176,41 +2176,33 @@ opt-harness-check: bootstrap-from-seed
   grep -q 'not implemented yet' "$TMPD/pending.err" \
     || { echo "opt-harness-check: disabling an unimplemented pass looked like it took effect" >&2; exit 1; }
 
-  # SPROUT_OPT_ON: an unknown name warns and changes nothing; a declared but unimplemented
-  # pass says so; the stats line carries `added=`.
-  SPROUT_OPT_ON=nosuchpass "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$F" \
-    > "$TMPD/onbogus.ll" 2>"$TMPD/onbogus.err"
-  grep -q 'SPROUT_OPT_ON names no such pass' "$TMPD/onbogus.err" \
-    || { echo "opt-harness-check: an unknown SPROUT_OPT_ON name was accepted silently" >&2; exit 1; }
-  cmp -s "$TMPD/on.ll" "$TMPD/onbogus.ll" \
-    || { echo "opt-harness-check: an unknown SPROUT_OPT_ON name changed the output" >&2; exit 1; }
-  SPROUT_OPT_ON=cse "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$F" \
-    > /dev/null 2>"$TMPD/onpending.err"
-  grep -q 'SPROUT_OPT_ON names a pass that is not implemented yet' "$TMPD/onpending.err" \
-    || { echo "opt-harness-check: enabling an unimplemented pass looked like it took effect" >&2; exit 1; }
-  # A default-off pass is off without the variable, and OFF beats ON.
-  SPROUT_OPT_STATS=1 "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$F" \
-    > /dev/null 2>"$TMPD/fnoff.err"
-  grep -q '^\[opt\] fnspec off ' "$TMPD/fnoff.err" \
-    || { echo "opt-harness-check: fnspec is not off by default" >&2; cat "$TMPD/fnoff.err" >&2; exit 1; }
-  SPROUT_OPT_STATS=1 SPROUT_OPT_ON=fnspec "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$F" \
-    > /dev/null 2>"$TMPD/fnon.err"
-  grep -q '^\[opt\] fnspec on .* added=[0-9]' "$TMPD/fnon.err" \
-    || { echo "opt-harness-check: SPROUT_OPT_ON=fnspec did not enable the pass" >&2; cat "$TMPD/fnon.err" >&2; exit 1; }
-  SPROUT_OPT_STATS=1 SPROUT_OPT_ON=fnspec SPROUT_OPT_OFF=fnspec "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$F" \
-    > /dev/null 2>"$TMPD/fnboth.err"
-  grep -q '^\[opt\] fnspec off ' "$TMPD/fnboth.err" \
-    || { echo "opt-harness-check: SPROUT_OPT_OFF=fnspec did not beat SPROUT_OPT_ON=fnspec" >&2; cat "$TMPD/fnboth.err" >&2; exit 1; }
+  # `fnspec` runs by default; SPROUT_OPT_OFF=fnspec turns it off and the switch must reach
+  # codegen. `print` is not a function argument, so the pass adds nothing to $F: its own fixture does.
+  grep -q '^\[opt\] fnspec on .* added=[0-9]' "$TMPD/on.err" \
+    || { echo "opt-harness-check: fnspec is not on by default" >&2; cat "$TMPD/on.err" >&2; exit 1; }
+  FN=tests/fnspec_fixtures/lambda_filter_map.spr
+  [ -f "$FN" ] || { echo "opt-harness-check: missing fixture $FN" >&2; exit 1; }
+  SPROUT_OPT_STATS=1 "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$FN" \
+    > "$TMPD/fn.ll" 2>"$TMPD/fn.err"
+  fn_added=$(sed -n 's/^\[opt\] fnspec on .*added=\([0-9]\{1,\}\).*/\1/p' "$TMPD/fn.err")
+  [ "${fn_added:-0}" -gt 0 ] \
+    || { echo "opt-harness-check: fnspec added ${fn_added:-none} nodes to $FN — it no longer fires" >&2; cat "$TMPD/fn.err" >&2; exit 1; }
+  SPROUT_OPT_STATS=1 SPROUT_OPT_OFF=fnspec "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" "$FN" \
+    > "$TMPD/nofn.ll" 2>"$TMPD/nofn.err"
+  grep -q '^\[opt\] fnspec off ' "$TMPD/nofn.err" \
+    || { echo "opt-harness-check: SPROUT_OPT_OFF=fnspec did not turn the pass off" >&2; cat "$TMPD/nofn.err" >&2; exit 1; }
+  if cmp -s "$TMPD/fn.ll" "$TMPD/nofn.ll"; then
+    echo "opt-harness-check: SPROUT_OPT_OFF=fnspec emits the default IR — the switch does not reach codegen" >&2
+    exit 1
+  fi
 
-  # The seed guard refuses either variable and passes with neither.
-  for v in SPROUT_OPT_OFF SPROUT_OPT_ON; do
-    if env "$v=x" bash scripts/opt_env_guard.sh 2>"$TMPD/guard.err"; then
-      echo "opt-harness-check: opt_env_guard.sh accepted $v" >&2; exit 1
-    fi
-    grep -q "$v" "$TMPD/guard.err" \
-      || { echo "opt-harness-check: opt_env_guard.sh does not name $v" >&2; exit 1; }
-  done
-  env -u SPROUT_OPT_OFF -u SPROUT_OPT_ON bash scripts/opt_env_guard.sh \
+  # The seed guard refuses SPROUT_OPT_OFF and passes without it.
+  if SPROUT_OPT_OFF=x bash scripts/opt_env_guard.sh 2>"$TMPD/guard.err"; then
+    echo "opt-harness-check: opt_env_guard.sh accepted SPROUT_OPT_OFF" >&2; exit 1
+  fi
+  grep -q SPROUT_OPT_OFF "$TMPD/guard.err" \
+    || { echo "opt-harness-check: opt_env_guard.sh does not name SPROUT_OPT_OFF" >&2; exit 1; }
+  env -u SPROUT_OPT_OFF bash scripts/opt_env_guard.sh \
     || { echo "opt-harness-check: opt_env_guard.sh refused a clean environment" >&2; exit 1; }
 
   echo "==> opt-harness-check ✓ (spec added $added nodes; OFF restores them)"

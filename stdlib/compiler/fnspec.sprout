@@ -13,8 +13,8 @@ import stdlib.sort (sort_by)
 
 # Function specialisation (docs/closure-specialisation-v0.md §4): a call that passes a named
 # function or a lambda to a top-level function calls a copy of it with that function bound,
-# called directly. Default-off (`SPROUT_OPT_ON=fnspec`). Runs on the RESOLVED program, after
-# `specialise`.
+# called directly. On unless `SPROUT_OPT_OFF=fnspec`. Runs on the RESOLVED program, after
+# `specialise` and `scalar_copies`.
 #
 # `fn_admit` decides which calls qualify (the census counts the same); this pass adds the
 # declines only it can make (`constrained`, `ambiguous`, `budget_g`, `name`, `budget_p`) and

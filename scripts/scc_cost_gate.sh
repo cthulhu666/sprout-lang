@@ -61,9 +61,10 @@ compile_one() {
   fi
 }
 
-# Hundredths. scc family now: objects 100/100, bytes 101/100; let order family: 100/100 and
-# 103/100. The environment walk: 109/100 and 108/100, which is why the ceilings and not
-# this arm caught it. Pairwise SCC reachability: 231/100 and 264/100.
+# Hundredths, objects and bytes, stage-2 with fnspec on, 2026-12-27: scc 101/101, let order
+# 103/103, effect rows 103/103, effect rows group 104/103. The environment walk: 109/100 and
+# 108/100, which is why the ceilings and not this arm caught it. Pairwise SCC reachability:
+# 231/100 and 264/100.
 MAX_GROWTH_PCT=110
 over=0
 
@@ -155,30 +156,35 @@ price_family() {
   fi
 }
 
-# Per link, 2026-10-05 (stage-2), first delta: 5404 objects and 257959 arena bytes.
-# The whole-environment walk per lambda read 21464 and 797229 (1.9x and 1.5x these
-# ceilings); pairwise SCC reachability overshot them 7x and 19x before that, on
-# fixtures without the lambda. Floors at half the observation: "cheap" and
-# "compiled nothing" are the same number to a ceiling.
-price_family "scc" scc_chain 11000 520000 2700 129000 \
-  "Suspect a whole-program pass that searches the call graph per function or per pair: Phase B's SCC pass did (ast_to_ir.pb_hetero_sccs), and Phase A's mutual_reaches per same-arity tail edge still does, which these fixtures dodge by alternating arity."
+# Per link, first delta, stage-2 with fnspec on (the default), 2026-12-27: 5970 objects and
+# 278370 arena bytes, growth 101/100; with SPROUT_OPT_OFF=fnspec, 5392 and 252691. The
+# whole-environment walk per lambda read 21464 and 797229 (2026-10-05, 3.6x and 2.9x the
+# observation); pairwise SCC reachability overshot the old ceilings 7x and 19x, on fixtures
+# without the lambda. A may-trigger summary that moved one call edge per round read 7181 and
+# 337648 at 109/100 (ir_rooting.solve_may).
+# Ceilings at twice the observation, floors at half: "cheap" and "compiled nothing" are the
+# same number to a ceiling.
+price_family "scc" scc_chain 11900 557000 2975 139000 \
+  "Suspect a whole-program pass that searches the call graph per function or per pair: Phase B's SCC pass did (ast_to_ir.pb_hetero_sccs), as Phase A's mutual_reaches did per same-arity tail edge."
 
-# Per link, stage-2: 3253 objects and 218754 arena bytes, growth 100/100 and 103/100.
-# Ceilings at twice that, floors at half.
-price_family "let order" let_chain 6500 440000 1600 109000 \
+# Per link, stage-2, fnspec on (after scalar_copies), 2026-12-27: 5532 objects and 257535 arena
+# bytes, growth 103/100; with SPROUT_OPT_OFF=fnspec, 5504 and 256228. Ceilings at about twice
+# that, floors at about half.
+price_family "let order" let_chain 11700 543000 2930 136000 \
   "Suspect a pass in init_order that rebuilds a whole-program table per node or searches the graph per let."
 
 # Effect rows (docs/effect-handlers-v0.md §6.10), 20 -> 40 -> 80 links, stage-2 2026-12-02.
 # Independent functions calling through a `let` local, an `if`-joined local and a parameter:
-# 4294 objects and 201056 arena bytes per link, growth 102/100 and 103/100. Ceilings at
-# twice that, floors at half.
-price_family "effect rows" effect_rows_fn 8600 410000 2100 100000 \
+# stage-2 with fnspec on, 2026-12-27: 5716 objects and 231839 arena bytes per link, growth
+# 103/100; with SPROUT_OPT_OFF=fnspec, 4937 and 196836. Ceilings at twice that, floors at half.
+price_family "effect rows" effect_rows_fn 11400 464000 2860 116000 \
   "Suspect the root walk in unifier.effect_at_floor_unreached, or a variable kept in rows that no later call resolves."
 
 # One group of N unannotated members, each folding a list: every call may walk the group's
-# placeholders, 3N roots. 5023 objects and 305989 arena bytes per link, growth 100/100. The
-# walk allocates nothing per root, so this arm sees what the walk or the rows make grow.
-price_family "effect rows group" effect_rows_group 10000 615000 2500 150000 \
+# placeholders, 3N roots. Stage-2 with fnspec on, 2026-12-27: 7284 objects and 346318 arena bytes
+# per link, growth 104/100; with SPROUT_OPT_OFF=fnspec, 6350 and 302570. The walk allocates nothing per root, so this arm sees what the walk
+# or the rows make grow.
+price_family "effect rows group" effect_rows_group 14600 693000 3640 173000 \
   "Suspect the root walk, or rows that keep every member's variable."
 
 if [ "$over" -ne 0 ]; then exit 1; fi

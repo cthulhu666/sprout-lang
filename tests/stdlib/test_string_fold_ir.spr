@@ -9,6 +9,8 @@ import stdlib.string as string
 # unboxed read (`inlines_byte_read` in ast_to_ir): a boxed `Maybe Int` is one heap allocation per
 # byte, the cost `tests/stdlib/test_bytes_byte_at_unboxed.spr` guards against for `bytes_get`.
 # The loop must be a self tail call, so a comprehension over a String runs in constant stack.
+# `fnspec` copies the loop per lambda the comprehension passes, so the loop that runs is the copy
+# `string_fold_go$fn_<binds>`, and that is the body checked.
 
 let fixture_name: String = "string_fold_ir_fixture.sprout"
 
@@ -19,8 +21,11 @@ fn main() -> Unit !{IO} = print(to_string(list_length([c for c in "aé"])))
 `
 
 # Text of the function `name` up to its closing `}`; "" when absent.
-fn fn_text(ir: String, name: String) -> String =
-  let Just start = string.find("define i64 @" ++ name ++ "(", ir) else ""
+fn fn_text(ir: String, name: String) -> String = text_from(ir, "define i64 @" ++ name ++ "(")
+
+# Text of the first function whose `define` line starts with `head`; "" when absent.
+fn text_from(ir: String, head: String) -> String =
+  let Just start = string.find(head, ir) else ""
       rest = string.slice(start, string.length(ir), ir)
       Just stop = string.find("\n}", rest) else ""
   in string.slice(0, stop, rest)
@@ -68,8 +73,8 @@ fn main() -> Unit !{IO} =
     | Nothing -> assert_true(state, "fixture compiles through the driver", false)
     | Just ir ->
         do
-          check_inline_read(state, "string_fold_go", fn_text(ir, "string_fold_go"))
+          let go = text_from(ir, "define i64 @string_fold_go$fn_")
+          check_inline_read(state, "string_fold_go$fn_", go)
           check_inline_read(state, "string_cont_byte", fn_text(ir, "string_cont_byte"))
-          assert_true(state, "string_fold_go loops by a self tail call",
-                      has(fn_text(ir, "string_fold_go"), "tco_loop"))
+          assert_true(state, "string_fold_go$fn_ loops by a self tail call", has(go, "tco_loop"))
     summary(state)

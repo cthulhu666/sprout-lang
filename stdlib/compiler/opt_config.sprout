@@ -3,13 +3,9 @@ import stdlib.compiler.switches as switches
 import stdlib.string as string
 
 # Which optimisation passes run, and whether they report what they did
-# (docs/opt-passes-v0.md §M0).  Three variables, read once per compile:
+# (docs/opt-passes-v0.md §M0).  Two variables, read once per compile:
 #
-#   SPROUT_OPT_OFF=spec,cse   comma list of passes to DISABLE; unset means every pass
-#                             that is not default-off runs
-#   SPROUT_OPT_ON=fnspec      comma list of default-off passes to ENABLE (`default_off`);
-#                             OFF wins when both name a pass; a pass that is on by
-#                             default warns, as it enables nothing
+#   SPROUT_OPT_OFF=spec,cse   comma list of passes to DISABLE; unset means every pass runs
 #   SPROUT_OPT_STATS=1        per-pass node-count deltas on stderr
 #
 # The environment carries strings; `parse` turns them into `Pass` values once, so
@@ -31,7 +27,7 @@ export type Pass (..) deriving (Eq, ToString) =
   | FnSpec
 
 export type OptConfig (..) =
-  (disabled: List Pass, enabled_on: List Pass, unrecognised: List String, stats: Bool)
+  (disabled: List Pass, unrecognised: List String, stats: Bool)
 
 export fn pass_name(p: Pass) -> String =
   match p with
@@ -75,49 +71,28 @@ export fn implemented(p: Pass) -> Bool =
   | RecInline -> true
   | FnSpec -> true
 
-# A default-off pass runs only when SPROUT_OPT_ON names it.
-export fn default_off(p: Pass) -> Bool =
-  match p with
-  | Cse -> false
-  | Licm -> false
-  | Bce -> false
-  | Spec -> false
-  | Wsi -> false
-  | Scalar -> false
-  | RecInline -> false
-  | FnSpec -> true
-
-export fn parse(off: Maybe String, on: Maybe String, stats: Maybe String) -> OptConfig =
+export fn parse(off: Maybe String, stats: Maybe String) -> OptConfig =
   OptConfig(
     disabled = list_filter_map(pass_from_name, requested_names(off)),
-    enabled_on = list_filter_map(pass_from_name, requested_names(on)),
-    unrecognised = list_filter(is_unrecognised, requested_names(off) ++ requested_names(on)),
+    unrecognised = list_filter(is_unrecognised, requested_names(off)),
     stats = truthy(stats)
   )
 
 export fn from_env() -> OptConfig !{IO} =
   do
-    let off = switches.env_switch("SPROUT_OPT_OFF")
-    let on = switches.env_switch("SPROUT_OPT_ON")
-    let cfg = parse(off, on, switches.env_switch("SPROUT_OPT_STATS"))
-    _ <- warn_unrecognised("SPROUT_OPT_OFF", list_filter(is_unrecognised, requested_names(off)))
-    _ <- warn_unrecognised("SPROUT_OPT_ON", list_filter(is_unrecognised, requested_names(on)))
-    _ <- warn_unimplemented("SPROUT_OPT_OFF", "disabled", list_filter(is_pending, cfg.disabled))
-    _ <- warn_unimplemented("SPROUT_OPT_ON", "enabled", list_filter(is_pending, cfg.enabled_on))
-    _ <- warn_on_by_default(no_op_on(cfg))
+    let cfg = parse(switches.env_switch("SPROUT_OPT_OFF"), switches.env_switch("SPROUT_OPT_STATS"))
+    _ <- warn_unrecognised(cfg.unrecognised)
+    _ <- warn_unimplemented(list_filter(is_pending, cfg.disabled))
+    _ <- warn_removed_on(switches.env_switch("SPROUT_OPT_ON"))
     cfg
 
-# The ON names that enable nothing because the pass is on by default.
-export fn no_op_on(cfg: OptConfig) -> List Pass =
-  list_filter(\p -> !default_off(p), cfg.enabled_on)
-
 export fn enabled(cfg: OptConfig, p: Pass) -> Bool =
-  !list_member(p, cfg.disabled) && (!default_off(p) || list_member(p, cfg.enabled_on))
+  !list_member(p, cfg.disabled)
 
 # For a pass that runs below `compiler.lower_passes`, which has already reported
 # any unknown name: reads the switch without repeating the warnings.
 export fn pass_enabled(p: Pass) -> Bool !{IO} =
-  enabled(parse(switches.env_switch_quiet("SPROUT_OPT_OFF"), switches.env_switch_quiet("SPROUT_OPT_ON"), Nothing), p)
+  enabled(parse(switches.env_switch_quiet("SPROUT_OPT_OFF"), Nothing), p)
 
 fn requested_names(off: Maybe String) -> List String =
   match off with
@@ -148,23 +123,30 @@ fn is_truthy_word(v: String) -> Bool =
 fn is_pending(p: Pass) -> Bool =
   !implemented(p)
 
-fn warn_unimplemented(var: String, verb: String, passes: List Pass) -> Unit !{IO} =
+fn warn_unimplemented(passes: List Pass) -> Unit !{IO} =
   match passes with
   | [] -> ()
   | _ ->
-      eprint("[opt] warning: " ++ var ++ " names a pass that is not implemented yet: "
-             ++ string.join(",", list_map(pass_name, passes)) ++ " — nothing was " ++ verb)
+      eprint("[opt] warning: SPROUT_OPT_OFF names a pass that is not implemented yet: "
+             ++ string.join(",", list_map(pass_name, passes)) ++ " — nothing was disabled")
 
-fn warn_on_by_default(passes: List Pass) -> Unit !{IO} =
-  match passes with
-  | [] -> ()
-  | _ ->
-      eprint("[opt] warning: SPROUT_OPT_ON names a pass that is on by default: "
-             ++ string.join(",", list_map(pass_name, passes)) ++ " — nothing was enabled")
+# `SPROUT_OPT_ON` once turned a default-off pass on and is ignored now, so a script that
+# still sets it hears that nothing happens. Empty counts as unset, as for `SPROUT_OPT_OFF`.
+export fn removed_on_warning(on: Maybe String) -> Maybe String =
+  match on with
+  | Just raw ->
+      if string.is_empty(normalise(raw)) then Nothing
+      else Just("[opt] warning: SPROUT_OPT_ON was removed; every pass runs unless SPROUT_OPT_OFF names it")
+  | Nothing -> Nothing
 
-fn warn_unrecognised(var: String, names: List String) -> Unit !{IO} =
+fn warn_removed_on(on: Maybe String) -> Unit !{IO} =
+  match removed_on_warning(on) with
+  | Just msg -> eprint(msg)
+  | Nothing -> ()
+
+fn warn_unrecognised(names: List String) -> Unit !{IO} =
   match names with
   | [] -> ()
   | _ ->
-      eprint("[opt] warning: " ++ var ++ " names no such pass: " ++ string.join(",", names)
+      eprint("[opt] warning: SPROUT_OPT_OFF names no such pass: " ++ string.join(",", names)
              ++ " (known: " ++ string.join(",", list_map(pass_name, all_passes)) ++ ")")

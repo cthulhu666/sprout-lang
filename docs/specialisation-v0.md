@@ -37,7 +37,8 @@ Erasure costs on two more axes, which this pass does not target:
   but a store of an `a` cannot be classed, so inside a generic body every store at a barrier
   site (`ref_write`, `vector_mutset`, `vector_push`; §7 there) would pay it.
 - **Function values.** A combinator calls an unknown closure. So a `Maybe` that a lambda returns
-  is boxed (`BACKLOG.md`, "A `Maybe` returned by a lambda is boxed"), and a function built on
+  is boxed, except where `fnspec` copies the combinator per known function argument
+  (`docs/closure-specialisation-v0.md`, on by default), and a function built on
   another combinator pays an indirect call per layer per element: `count` wraps its `pred` in a
   `fold` step, two calls where a hand-written loop makes one, 1.6× on a `Vec`
   (`docs/collections-surface-v0.md` §4). A copy of `count` still calls an unknown closure, and
@@ -65,7 +66,7 @@ pass's.
 - **Function values** (§1). Inlining a combinator or copying it per function argument needs its
   own design: size limits, code growth, `local`/`once` closures and their borrowed captures, and
   rooting. M0 counts the sites; it does not choose the lever. That design is
-  `docs/closure-specialisation-v0.md`.
+  `docs/closure-specialisation-v0.md` (pass `fnspec`, on by default, after `specialise` and `scalar_copies`).
 - **A new IR tier or a general optimiser.** The pass is `TypedExpr` → `TypedExpr`. dead-let elimination (since removed) and CSE
   measured nil on real code (`docs/opt-passes-v0.md`), so nothing beyond this one pass is proposed.
 - **New syntax.** No `SPECIALIZE`-style annotation in v0; see §9.

@@ -80,44 +80,45 @@ declare i64 @time_now_micros()
 declare i64 @wall_time_micros()
 @.str.0 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 138, column 43)\00" }
 @.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 206, column 29)\00" }
-@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 32)\00" }
-@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 655, column 45)\00" }
-@.str.4 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 41)\00" }
-@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 28, column 47)\00" }
-@.str.6 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 28, column 66)\00" }
+@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 655, column 45)\00" }
+@.str.3 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 28, column 47)\00" }
+@.str.4 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 28, column 66)\00" }
 @__sprout_sclo.__sprout_ir_lambda_1 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_1 }
 @__sprout_sclo.__sprout_ir_eta___tc_Eq_Bool_eq_3 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_eta___tc_Eq_Bool_eq_3 }
-@__sprout_sclo.__sprout_ir_lambda_4 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_4 }
-@.str.8 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
-@.str.9 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.10 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 55, column 66)\00" }
-@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 53, column 31)\00" }
-@__sprout_sclo.__sprout_ir_lambda_8 = private unnamed_addr constant { i64, ptr } { i64 140737488355330, ptr @__sprout_ir_lambda_8 }
-@.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 56, column 14)\00" }
-@.str.13 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c" \00" }
-@.str.14 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c" primes up to \00" }
-@.str.15 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"  (\00" }
-@.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 63, column 56)\00" }
-@.str.17 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 63, column 62)\00" }
-@.str.19 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" ms)\00" }
-@.str.20 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in * (line 78, column 8)\00" }
-@.str.21 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 81, column 36)\00" }
-@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 82, column 23)\00" }
-@.str.23 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 85, column 63)\00" }
-@.str.24 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in * (line 92, column 8)\00" }
-@.str.25 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 95, column 44)\00" }
-@.str.26 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 96, column 31)\00" }
-@.str.27 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 99, column 71)\00" }
-@.str.28 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"vec_set:\00" }
-@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_vec_9 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_vec_9 }
-@.str.29 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"MutVec: \00" }
-@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_mutvec_10 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_mutvec_10 }
-@.str.30 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"LinVec: \00" }
-@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_linvec_11 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_linvec_11 }
-@.str.31 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"scatter:\00" }
-@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_scatter_12 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_scatter_12 }
+@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 53, column 31)\00" }
+@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 56, column 14)\00" }
+@.str.8 = private unnamed_addr constant { i64, [2 x i8] } { i64 16394, [2 x i8] c" \00" }
+@.str.9 = private unnamed_addr constant { i64, [15 x i8] } { i64 229386, [15 x i8] c" primes up to \00" }
+@.str.10 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"  (\00" }
+@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 63, column 56)\00" }
+@.str.12 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.13 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 63, column 62)\00" }
+@.str.14 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c" ms)\00" }
+@.str.15 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in * (line 78, column 8)\00" }
+@.str.16 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 81, column 36)\00" }
+@.str.17 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 82, column 23)\00" }
+@.str.18 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 85, column 63)\00" }
+@.str.19 = private unnamed_addr constant { i64, [38 x i8] } { i64 606218, [38 x i8] c"Int overflow in * (line 92, column 8)\00" }
+@.str.20 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 95, column 44)\00" }
+@.str.21 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 96, column 31)\00" }
+@.str.22 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 99, column 71)\00" }
+@.str.23 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"vec_set:\00" }
+@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_vec_4 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_vec_4 }
+@.str.24 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"MutVec: \00" }
+@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_mutvec_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_mutvec_5 }
+@.str.25 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"LinVec: \00" }
+@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_linvec_6 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_linvec_6 }
+@.str.26 = private unnamed_addr constant { i64, [9 x i8] } { i64 131082, [9 x i8] c"scatter:\00" }
+@__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_scatter_7 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_examples.sieve.sieve_scatter_7 }
+@.str.27 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
+@.str.28 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
+@.str.29 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 55, column 66)\00" }
+@.str.30 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 218, column 3)\00" }
+@.str.31 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 41)\00" }
+@.str.32 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 223, column 41)\00" }
+@.str.33 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 32)\00" }
+@.str.34 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 206, column 29)\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -384,227 +385,6 @@ entry:
   ret i64 %t$3
 }
 
-define i64 @range_each_go(i64 %p$f$in, i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in) {
-entry:
-  %t$20 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$20, i8 0, i64 8, i1 false)
-  %t$21 = call i64 @sprout_gc_push_scan_root(ptr %t$20, i64 8)
-  %t$15 = getelementptr i64, ptr %t$20, i64 0
-  store i64 %p$f$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$current$in, ptr %t$16
-  %t$17 = alloca i64
-  store i64 %p$end_value$in, ptr %t$17
-  %t$18 = alloca i64
-  store i64 %p$by$in, ptr %t$18
-  br label %tco_loop
-tco_loop:
-  %p$f = load i64, ptr %t$15
-  %p$current = load i64, ptr %t$16
-  %p$end_value = load i64, ptr %t$17
-  %p$by = load i64, ptr %t$18
-  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
-  %t$14 = trunc i64 %t$0 to i1
-  br i1 %t$14, label %then_1, label %else_1
-then_1:
-  %t$3 = add i64 0, 0
-  br label %join_1
-else_1:
-  %t$4 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
-  %t$13 = trunc i64 %t$4 to i1
-  br i1 %t$13, label %then_5, label %else_5
-then_5:
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$7$env_ptr = inttoptr i64 %p$f to ptr
-  %t$7$code = load ptr, ptr %t$7$env_ptr
-  %t$7 = call i64 (i64, i64) %t$7$code(i64 %p$f, i64 %p$current)
-  br label %join_5
-else_5:
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$8$env_ptr = inttoptr i64 %p$f to ptr
-  %t$8$code = load ptr, ptr %t$8$env_ptr
-  %t$8 = call i64 (i64, i64) %t$8$code(i64 %p$f, i64 %p$current)
-  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
-  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
-  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
-  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
-ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
-  %t$11 = ptrtoint ptr %t$10 to i64
-  call i64 @panic(i64 %t$11)
-  unreachable
-ovfok_9:
-  store i64 %p$f, ptr %t$15
-  store i64 %t$9, ptr %t$16
-  store i64 %p$end_value, ptr %t$17
-  store i64 %p$by, ptr %t$18
-  br label %tco_loop
-join_5:
-  %t$6 = phi i64 [%t$7, %then_5]
-  br label %join_1
-join_1:
-  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %join_5]
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @range_each(i64 %p$f, i64 %p$r) {
-entry:
-  %t$0 = call i64 @range_start(i64 %p$r)
-  %t$1 = call i64 @range_end(i64 %p$r)
-  %t$2 = call i64 @range_step(i64 %p$r)
-  %t$4 = alloca i64
-  store i64 %p$f, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @range_each_go(i64 %p$f, i64 %t$0, i64 %t$1, i64 %t$2)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
-}
-
-define i64 @list_fold_go(i64 %p$step$in, i64 %p$init$in, i64 %p$xs$in) {
-entry:
-  %t$15 = alloca [3 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 24, i1 false)
-  %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 24)
-  %t$11 = getelementptr i64, ptr %t$15, i64 0
-  store i64 %p$step$in, ptr %t$11
-  %t$12 = getelementptr i64, ptr %t$15, i64 1
-  store i64 %p$init$in, ptr %t$12
-  %t$13 = getelementptr i64, ptr %t$15, i64 2
-  store i64 %p$xs$in, ptr %t$13
-
-  %t$14 = call ptr @llvm.stacksave()
-  br label %tco_loop
-tco_loop:
-  %p$step = load i64, ptr %t$11
-  %p$init = load i64, ptr %t$12
-  %p$xs = load i64, ptr %t$13
-  %t$0 = call i64 @sprout_tag(i64 %p$xs)
-  br label %arm_0_1
-arm_0_1:
-  %t$3 = add i64 0, 5
-  %t$4 = icmp eq i64 %t$0, %t$3
-  br i1 %t$4, label %body_0_1, label %arm_1_1
-body_0_1:
-  br label %join_1
-arm_1_1:
-  %t$5 = add i64 0, 6
-  %t$6 = icmp eq i64 %t$0, %t$5
-  br i1 %t$6, label %body_1_1, label %arm_2_1
-body_1_1:
-  %t$7$fptr = inttoptr i64 %p$xs to ptr
-  %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 0
-  %t$7 = load i64, ptr %t$7$fgep
-  %t$8$fptr = inttoptr i64 %p$xs to ptr
-  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
-  %t$8 = load i64, ptr %t$8$fgep
-  %t$17 = alloca i64
-  store i64 %t$8, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  call void @sprout_closure_arity_check(i64 %p$step, i64 2)
-  %t$9$env_ptr = inttoptr i64 %p$step to ptr
-  %t$9$code = load ptr, ptr %t$9$env_ptr
-  %t$9 = call i64 (i64, i64, i64) %t$9$code(i64 %p$step, i64 %p$init, i64 %t$7)
-  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %p$step, ptr %t$11
-  store i64 %t$9, ptr %t$12
-  store i64 %t$8, ptr %t$13
-  call void @llvm.stackrestore(ptr %t$14)
-  br label %tco_loop
-arm_2_1:
-  call void @sprout_abort_match()
-  unreachable
-join_1:
-  %t$2 = phi i64 [%p$init, %body_0_1]
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @list_each_go(i64 %p$f$in, i64 %p$xs$in) {
-entry:
-  %t$15 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 16, i1 false)
-  %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 16)
-  %t$12 = getelementptr i64, ptr %t$15, i64 0
-  store i64 %p$f$in, ptr %t$12
-  %t$13 = getelementptr i64, ptr %t$15, i64 1
-  store i64 %p$xs$in, ptr %t$13
-
-  %t$14 = call ptr @llvm.stacksave()
-  br label %tco_loop
-tco_loop:
-  %p$f = load i64, ptr %t$12
-  %p$xs = load i64, ptr %t$13
-  %t$0 = call i64 @sprout_tag(i64 %p$xs)
-  br label %arm_0_1
-arm_0_1:
-  %t$3 = add i64 0, 5
-  %t$4 = icmp eq i64 %t$0, %t$3
-  br i1 %t$4, label %body_0_1, label %arm_1_1
-body_0_1:
-  %t$5 = add i64 0, 0
-  br label %join_1
-arm_1_1:
-  %t$6 = add i64 0, 6
-  %t$7 = icmp eq i64 %t$0, %t$6
-  br i1 %t$7, label %body_1_1, label %arm_2_1
-body_1_1:
-  %t$8$fptr = inttoptr i64 %p$xs to ptr
-  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
-  %t$8 = load i64, ptr %t$8$fgep
-  %t$9$fptr = inttoptr i64 %p$xs to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
-  %t$9 = load i64, ptr %t$9$fgep
-  %t$17 = alloca i64
-  store i64 %t$9, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$10$env_ptr = inttoptr i64 %p$f to ptr
-  %t$10$code = load ptr, ptr %t$10$env_ptr
-  %t$10 = call i64 (i64, i64) %t$10$code(i64 %p$f, i64 %t$8)
-  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %p$f, ptr %t$12
-  store i64 %t$9, ptr %t$13
-  call void @llvm.stackrestore(ptr %t$14)
-  br label %tco_loop
-arm_2_1:
-  call void @sprout_abort_match()
-  unreachable
-join_1:
-  %t$2 = phi i64 [%t$5, %body_0_1]
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$step, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$5 = alloca i64
-  store i64 %p$init, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
-  ret i64 %t$0
-}
-
-define i64 @list_each(i64 %p$f, i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$f, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$0 = call i64 @list_each_go(i64 %p$f, i64 %p$xs)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$0
-}
-
 define i64 @vec_get(i64 %p$index, i64 %p$vec) {
 entry:
   br label %arm_0_0
@@ -789,7 +569,7 @@ body_1_1:
   %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
   br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
 ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   call i64 @panic(i64 %t$11)
   unreachable
@@ -840,82 +620,6 @@ entry:
   %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
   %t$1 = call i64 @vector_get_direct(i64 %t$0, i64 %p$i)
   ret i64 %t$1
-}
-
-define i64 @stdlib.mutable.mutvec_fold_go(i64 %p$step$in, i64 %p$acc$in, i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
-entry:
-  %t$18 = alloca [3 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$18, i8 0, i64 24, i1 false)
-  %t$19 = call i64 @sprout_gc_push_scan_root(ptr %t$18, i64 24)
-  %t$12 = getelementptr i64, ptr %t$18, i64 0
-  store i64 %p$step$in, ptr %t$12
-  %t$13 = getelementptr i64, ptr %t$18, i64 1
-  store i64 %p$acc$in, ptr %t$13
-  %t$14 = getelementptr i64, ptr %t$18, i64 2
-  store i64 %p$raw$in, ptr %t$14
-  %t$15 = alloca i64
-  store i64 %p$i$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$total$in, ptr %t$16
-  br label %tco_loop
-tco_loop:
-  %p$step = load i64, ptr %t$12
-  %p$acc = load i64, ptr %t$13
-  %p$raw = load i64, ptr %t$14
-  %p$i = load i64, ptr %t$15
-  %p$total = load i64, ptr %t$16
-  %t$0 = icmp sge i64 %p$i, %p$total
-  %t$1 = zext i1 %t$0 to i64
-  %t$11 = trunc i64 %t$1 to i1
-  br i1 %t$11, label %then_2, label %else_2
-then_2:
-  br label %join_2
-else_2:
-  %t$4 = call i64 @vector_get_direct(i64 %p$raw, i64 %p$i)
-  call void @sprout_closure_arity_check(i64 %p$step, i64 2)
-  %t$5$env_ptr = inttoptr i64 %p$step to ptr
-  %t$5$code = load ptr, ptr %t$5$env_ptr
-  %t$5 = call i64 (i64, i64, i64) %t$5$code(i64 %p$step, i64 %p$acc, i64 %t$4)
-  %t$6 = add i64 0, 1
-  %t$7$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$6)
-  %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
-  %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
-  br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
-ovfpanic_7:
-  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
-  %t$9 = ptrtoint ptr %t$8 to i64
-  call i64 @panic(i64 %t$9)
-  unreachable
-ovfok_7:
-  store i64 %p$step, ptr %t$12
-  store i64 %t$5, ptr %t$13
-  store i64 %p$raw, ptr %t$14
-  store i64 %t$7, ptr %t$15
-  store i64 %p$total, ptr %t$16
-  br label %tco_loop
-join_2:
-  %t$3 = phi i64 [%p$acc, %then_2]
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
-}
-
-define i64 @stdlib.mutable.mutvec_fold(i64 %p$step, i64 %p$init, i64 %p$v) {
-entry:
-  %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
-  %t$1 = add i64 0, 0
-  %t$2 = call i64 @stdlib.mutable.mutvec_len(i64 %p$v)
-  %t$4 = alloca i64
-  store i64 %p$step, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$6 = alloca i64
-  store i64 %p$init, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$8 = alloca i64
-  store i64 %t$0, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$3 = call i64 @stdlib.mutable.mutvec_fold_go(i64 %p$step, i64 %p$init, i64 %t$0, i64 %t$1, i64 %t$2)
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 3)
-  ret i64 %t$3
 }
 
 define i64 @stdlib.linvec.linvec_set(i64 %p$i, i64 %p$x, i64 %p$v) {
@@ -1040,7 +744,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -1076,7 +780,7 @@ entry:
   %t$2 = icmp eq i64 %p$p, 0
   br i1 %t$2, label %divpanic_2, label %divchk2_2
 divpanic_2:
-  %t$3 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   call i64 @panic(i64 %t$4)
   unreachable
@@ -1087,7 +791,7 @@ divovfchk_2:
   %t$6 = icmp eq i64 %p$n, -9223372036854775808
   br i1 %t$6, label %divovfpanic_2, label %divok_2
 divovfpanic_2:
-  %t$7 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$7 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   call i64 @panic(i64 %t$8)
   unreachable
@@ -1244,201 +948,75 @@ entry:
   ret i64 %t$6
 }
 
-define i64 @__sprout_ir_lambda_4(i64 %p$env$, i64 %p$c, i64 %p$m) {
-entry:
-  %t$0 = add i64 0, 1
-  %t$2 = alloca i64
-  store i64 %p$m, ptr %t$2
-  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$4 = alloca i64
-  store i64 %p$c, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$1 = call i64 @vec_set(i64 %p$m, i64 %t$0, i64 %p$c)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$1
-}
-
 define i64 @examples.sieve.cross_out(i64 %p$n, i64 %p$composite, i64 %p$p) {
 entry:
-  %t$8 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$8, i8 0, i64 8, i1 false)
-  %t$9 = call i64 @sprout_gc_push_scan_root(ptr %t$8, i64 8)
-  %t$8$0 = getelementptr i64, ptr %t$8, i64 0
-  store i64 %p$composite, ptr %t$8$0
+  %t$7 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$7, i8 0, i64 8, i1 false)
+  %t$8 = call i64 @sprout_gc_push_scan_root(ptr %t$7, i64 8)
+  %t$7$0 = getelementptr i64, ptr %t$7, i64 0
+  store i64 %p$composite, ptr %t$7$0
   %t$0 = add i64 0, 1
   %t$1 = call i64 @vec_get_or(i64 %p$p, i64 %t$0, i64 %p$composite)
-  %t$7 = trunc i64 %t$1 to i1
-  br i1 %t$7, label %then_2, label %else_2
+  %t$6 = trunc i64 %t$1 to i1
+  br i1 %t$6, label %then_2, label %else_2
 then_2:
   br label %join_2
 else_2:
-  %t$4 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_4, i64 8) to i64
-  %t$5 = call i64 @examples.sieve.multiples(i64 %p$p, i64 %p$n)
-  %t$10 = alloca i64
-  store i64 %t$5, ptr %t$10
-  %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$6 = call i64 @list_fold(i64 %t$4, i64 %p$composite, i64 %t$5)
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$4 = call i64 @examples.sieve.multiples(i64 %p$p, i64 %p$n)
+  %t$9 = alloca i64
+  store i64 %t$4, ptr %t$9
+  %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
+  %t$5 = call i64 @list_fold$fn_0_examples_sieve_cross_out_lam0(i64 %p$composite, i64 %t$4)
+  %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 join_2:
-  %t$3 = phi i64 [%p$composite, %then_2], [%t$6, %else_2]
-  %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$3 = phi i64 [%p$composite, %then_2], [%t$5, %else_2]
+  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$3
-}
-
-define i64 @__sprout_ir_lambda_5(i64 %p$env$, i64 %p$$ph_0, i64 %p$$ph_1) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$2 = alloca i64
-  store i64 %p$$ph_1, ptr %t$2
-  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$4 = alloca i64
-  store i64 %p$$ph_0, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$1 = call i64 @examples.sieve.cross_out(i64 %t$0, i64 %p$$ph_0, i64 %p$$ph_1)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$1
 }
 
 define i64 @examples.sieve.sieve_vec(i64 %p$n) {
 entry:
-  %t$0 = call i64 @sprout_alloc_closure(i64 16, i64 2)
-  %t$0$raw = inttoptr i64 %t$0 to ptr
-  store ptr @__sprout_ir_lambda_5, ptr %t$0$raw
-  %t$0$raw$slot$1 = getelementptr i64, ptr %t$0$raw, i64 1
-  store i64 %p$n, ptr %t$0$raw$slot$1
-  %t$6 = alloca i64
-  store i64 %t$0, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$1 = call i64 @examples.sieve.none_marked(i64 %p$n)
-  %t$2 = add i64 0, 2
-  %t$8 = alloca i64
-  store i64 %t$1, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$3 = call i64 @range_up(i64 %t$2, i64 %p$n)
+  %t$0 = call i64 @examples.sieve.none_marked(i64 %p$n)
+  %t$1 = add i64 0, 2
+  %t$5 = alloca i64
+  store i64 %t$0, ptr %t$5
+  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
+  %t$2 = call i64 @range_up(i64 %t$1, i64 %p$n)
+  %t$7 = alloca i64
+  store i64 %t$2, ptr %t$7
+  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
+  %t$3 = call i64 @range_fold$fn_0_examples_sieve_sieve_vec_lam0(i64 %p$n, i64 %t$0, i64 %t$2)
+  %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$10 = alloca i64
   store i64 %t$3, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$4 = call i64 @range_fold(i64 %t$0, i64 %t$1, i64 %t$3)
-  %t$12 = call i64 @sprout_gc_pop_roots(i64 3)
-  %t$13 = alloca i64
-  store i64 %t$4, ptr %t$13
-  %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$5 = call i64 @examples.sieve.count_primes(i64 %p$n, i64 %t$4)
-  %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$5
-}
-
-define i64 @__sprout_ir_lambda_6(i64 %p$env$, i64 %p$m) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$1 = call i64 @stdlib.mutable.mutvec_raw(i64 %t$0)
-  %t$2 = add i64 0, 1
-  %t$3 = icmp eq i64 %t$1, 0
-  br i1 %t$3, label %vpanic_null_3, label %vok1_3
-vok1_3:
-  %t$4$vp = inttoptr i64 %t$1 to ptr
-  %t$4 = load i64, ptr %t$4$vp
-  %t$5 = icmp uge i64 %p$m, %t$4
-  br i1 %t$5, label %vpanic_oob_3, label %vok2_3
-vpanic_null_3:
-  %t$6 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
-  %t$7 = ptrtoint ptr %t$6 to i64
-  call i64 @panic(i64 %t$7)
-  unreachable
-vpanic_oob_3:
-  %t$8 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
-  %t$9 = ptrtoint ptr %t$8 to i64
-  call i64 @panic(i64 %t$9)
-  unreachable
-vok2_3:
-  %t$10$vp = inttoptr i64 %t$1 to ptr
-  %t$10$dp = getelementptr i64, ptr %t$10$vp, i64 2
-  %t$10$data = load ptr, ptr %t$10$dp
-  %t$10$ep = getelementptr i64, ptr %t$10$data, i64 %p$m
-  store i64 %t$2, ptr %t$10$ep
-  %t$10 = add i64 0, 0
-  ret i64 %t$10
+  %t$4 = call i64 @examples.sieve.count_primes(i64 %p$n, i64 %t$3)
+  %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$4
 }
 
 define i64 @examples.sieve.cross_out_mut(i64 %p$n, i64 %p$composite, i64 %p$p) {
 entry:
+  %t$7 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$7, i8 0, i64 8, i1 false)
+  %t$8 = call i64 @sprout_gc_push_scan_root(ptr %t$7, i64 8)
+  %t$7$0 = getelementptr i64, ptr %t$7, i64 0
+  store i64 %p$composite, ptr %t$7$0
   %t$0 = call i64 @stdlib.mutable.mutvec_at(i64 %p$composite, i64 %p$p)
-  %t$7 = trunc i64 %t$0 to i1
-  br i1 %t$7, label %then_1, label %else_1
+  %t$6 = trunc i64 %t$0 to i1
+  br i1 %t$6, label %then_1, label %else_1
 then_1:
   %t$3 = add i64 0, 0
   br label %join_1
 else_1:
-  %t$8 = alloca i64
-  store i64 %p$composite, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @sprout_alloc_closure(i64 16, i64 1)
-  %t$4$raw = inttoptr i64 %t$4 to ptr
-  store ptr @__sprout_ir_lambda_6, ptr %t$4$raw
-  %t$4$raw$slot$1 = getelementptr i64, ptr %t$4$raw, i64 1
-  store i64 %p$composite, ptr %t$4$raw$slot$1
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$11 = alloca i64
-  store i64 %t$4, ptr %t$11
-  %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$5 = call i64 @examples.sieve.multiples(i64 %p$p, i64 %p$n)
-  %t$13 = alloca i64
-  store i64 %t$5, ptr %t$13
-  %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$6 = call i64 @list_each(i64 %t$4, i64 %t$5)
-  %t$15 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$4 = call i64 @examples.sieve.multiples(i64 %p$p, i64 %p$n)
+  %t$5 = call i64 @list_each$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$composite, i64 %t$4)
   br label %join_1
 join_1:
-  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %else_1]
+  %t$2 = phi i64 [%t$3, %then_1], [%t$5, %else_1]
+  %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
-}
-
-define i64 @__sprout_ir_lambda_7(i64 %p$env$, i64 %p$$ph_0) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$1$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$1$slot_ptr = getelementptr i64, ptr %t$1$env_ptr, i64 2
-  %t$1 = load i64, ptr %t$1$slot_ptr
-  %t$3 = alloca i64
-  store i64 %p$$ph_0, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$5 = alloca i64
-  store i64 %t$0, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$2 = call i64 @examples.sieve.cross_out_mut(i64 %t$1, i64 %t$0, i64 %p$$ph_0)
-  %t$7 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$2
-}
-
-define i64 @__sprout_ir_lambda_8(i64 %p$env$, i64 %p$acc, i64 %p$c) {
-entry:
-  %t$6 = trunc i64 %p$c to i1
-  br i1 %t$6, label %then_0, label %else_0
-then_0:
-  br label %join_0
-else_0:
-  %t$2 = add i64 0, 1
-  %t$3$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$acc, i64 %t$2)
-  %t$3 = extractvalue { i64, i1 } %t$3$agg, 0
-  %t$3$ovf = extractvalue { i64, i1 } %t$3$agg, 1
-  br i1 %t$3$ovf, label %ovfpanic_3, label %ovfok_3
-ovfpanic_3:
-  %t$4 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
-  %t$5 = ptrtoint ptr %t$4 to i64
-  call i64 @panic(i64 %t$5)
-  unreachable
-ovfok_3:
-  br label %join_0
-join_0:
-  %t$1 = phi i64 [%p$acc, %then_0], [%t$3, %ovfok_3]
-  ret i64 %t$1
 }
 
 define i64 @examples.sieve.sieve_mutvec(i64 %p$n) {
@@ -1449,49 +1027,38 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
 ovfok_1:
   %t$4 = add i64 0, 0
   %t$5 = call i64 @stdlib.mutable.mutvec_new$Bool(i64 %t$1, i64 %t$4)
+  %t$6 = add i64 0, 2
+  %t$15 = alloca i64
+  store i64 %t$5, ptr %t$15
+  %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
+  %t$7 = call i64 @range_up(i64 %t$6, i64 %p$n)
   %t$17 = alloca i64
-  store i64 %t$5, ptr %t$17
+  store i64 %t$7, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$6 = call i64 @sprout_alloc_closure(i64 24, i64 1)
-  %t$6$raw = inttoptr i64 %t$6 to ptr
-  store ptr @__sprout_ir_lambda_7, ptr %t$6$raw
-  %t$6$raw$slot$1 = getelementptr i64, ptr %t$6$raw, i64 1
-  store i64 %t$5, ptr %t$6$raw$slot$1
-  %t$6$raw$slot$2 = getelementptr i64, ptr %t$6$raw, i64 2
-  store i64 %p$n, ptr %t$6$raw$slot$2
-  %t$7 = add i64 0, 2
-  %t$19 = alloca i64
-  store i64 %t$6, ptr %t$19
-  %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$8 = call i64 @range_up(i64 %t$7, i64 %p$n)
-  %t$21 = alloca i64
-  store i64 %t$8, ptr %t$21
-  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$9 = call i64 @range_each(i64 %t$6, i64 %t$8)
-  %t$23 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$10 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_8, i64 8) to i64
-  %t$11 = add i64 0, 0
-  %t$12 = call i64 @stdlib.mutable.mutvec_fold(i64 %t$10, i64 %t$11, i64 %t$5)
-  %t$24 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$13 = add i64 0, 2
-  %t$14$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$12, i64 %t$13)
-  %t$14 = extractvalue { i64, i1 } %t$14$agg, 0
-  %t$14$ovf = extractvalue { i64, i1 } %t$14$agg, 1
-  br i1 %t$14$ovf, label %ovfpanic_14, label %ovfok_14
-ovfpanic_14:
-  %t$15 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
-  %t$16 = ptrtoint ptr %t$15 to i64
-  call i64 @panic(i64 %t$16)
+  %t$8 = call i64 @range_each$fn_0_examples_sieve_sieve_mutvec_lam0(i64 %t$5, i64 %p$n, i64 %t$7)
+  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$9 = add i64 0, 0
+  %t$10 = call i64 @stdlib.mutable.mutvec_fold$fn_0_examples_sieve_sieve_mutvec_lam1(i64 %t$9, i64 %t$5)
+  %t$11 = add i64 0, 2
+  %t$12$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$10, i64 %t$11)
+  %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
+  %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
+  br i1 %t$12$ovf, label %ovfpanic_12, label %ovfok_12
+ovfpanic_12:
+  %t$13 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$14 = ptrtoint ptr %t$13 to i64
+  call i64 @panic(i64 %t$14)
   unreachable
-ovfok_14:
-  ret i64 %t$14
+ovfok_12:
+  ret i64 %t$12
 }
 
 define i64 @examples.sieve.timed(i64 %p$label, i64 %p$n, i64 %p$run) {
@@ -1517,7 +1084,7 @@ entry:
   %t$3 = call i64 @__tc_ToString_String_to_string(i64 %p$label)
   %t$38$0 = getelementptr i64, ptr %t$38, i64 0
   store i64 %t$3, ptr %t$38$0
-  %t$4 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   %t$38$1 = getelementptr i64, ptr %t$38, i64 1
   store i64 %t$5, ptr %t$38$1
@@ -1525,14 +1092,14 @@ entry:
   %t$38$2 = getelementptr i64, ptr %t$38, i64 2
   store i64 %t$6, ptr %t$38$2
   %t$46 = call i64 @sprout_gc_pop_roots(i64 3)
-  %t$7 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
+  %t$7 = getelementptr inbounds { i64, [15 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   %t$38$3 = getelementptr i64, ptr %t$38, i64 3
   store i64 %t$8, ptr %t$38$3
   %t$9 = call i64 @__tc_ToString_Int_to_string(i64 %p$n)
   %t$38$4 = getelementptr i64, ptr %t$38, i64 4
   store i64 %t$9, ptr %t$38$4
-  %t$10 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [4 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   %t$38$5 = getelementptr i64, ptr %t$38, i64 5
   store i64 %t$11, ptr %t$38$5
@@ -1541,7 +1108,7 @@ entry:
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
   br i1 %t$12$ovf, label %ovfpanic_12, label %ovfok_12
 ovfpanic_12:
-  %t$13 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
+  %t$13 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
   %t$14 = ptrtoint ptr %t$13 to i64
   call i64 @panic(i64 %t$14)
   unreachable
@@ -1550,7 +1117,7 @@ ovfok_12:
   %t$16 = icmp eq i64 %t$15, 0
   br i1 %t$16, label %divpanic_16, label %divchk2_16
 divpanic_16:
-  %t$17 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
+  %t$17 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
   %t$18 = ptrtoint ptr %t$17 to i64
   call i64 @panic(i64 %t$18)
   unreachable
@@ -1561,14 +1128,14 @@ divovfchk_16:
   %t$20 = icmp eq i64 %t$12, -9223372036854775808
   br i1 %t$20, label %divovfpanic_16, label %divok_16
 divovfpanic_16:
-  %t$21 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
+  %t$21 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
   %t$22 = ptrtoint ptr %t$21 to i64
   call i64 @panic(i64 %t$22)
   unreachable
 divok_16:
   %t$23 = sdiv i64 %t$12, %t$15
   %t$24 = call i64 @__tc_ToString_Int_to_string(i64 %t$23)
-  %t$25 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
+  %t$25 = getelementptr inbounds { i64, [5 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$26 = ptrtoint ptr %t$25 to i64
   %t$47 = alloca i64
   store i64 %t$24, ptr %t$47
@@ -1730,7 +1297,7 @@ tco_loop:
   %t$0$ovf = extractvalue { i64, i1 } %t$0$agg, 1
   br i1 %t$0$ovf, label %ovfpanic_0, label %ovfok_0
 ovfpanic_0:
-  %t$1 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
@@ -1761,7 +1328,7 @@ then_13:
   %t$16$ovf = extractvalue { i64, i1 } %t$16$agg, 1
   br i1 %t$16$ovf, label %ovfpanic_16, label %ovfok_16
 ovfpanic_16:
-  %t$17 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
+  %t$17 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
   %t$18 = ptrtoint ptr %t$17 to i64
   call i64 @panic(i64 %t$18)
   unreachable
@@ -1777,7 +1344,7 @@ else_13:
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
   br i1 %t$21$ovf, label %ovfpanic_21, label %ovfok_21
 ovfpanic_21:
-  %t$22 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
+  %t$22 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   call i64 @panic(i64 %t$23)
   unreachable
@@ -1811,7 +1378,7 @@ entry:
   %t$2$ovf = extractvalue { i64, i1 } %t$2$agg, 1
   br i1 %t$2$ovf, label %ovfpanic_2, label %ovfok_2
 ovfpanic_2:
-  %t$3 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   call i64 @panic(i64 %t$4)
   unreachable
@@ -1857,7 +1424,7 @@ tco_loop:
   %t$0$ovf = extractvalue { i64, i1 } %t$0$agg, 1
   br i1 %t$0$ovf, label %ovfpanic_0, label %ovfok_0
 ovfpanic_0:
-  %t$1 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [38 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
@@ -1888,7 +1455,7 @@ then_13:
   %t$16$ovf = extractvalue { i64, i1 } %t$16$agg, 1
   br i1 %t$16$ovf, label %ovfpanic_16, label %ovfok_16
 ovfpanic_16:
-  %t$17 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
+  %t$17 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
   %t$18 = ptrtoint ptr %t$17 to i64
   call i64 @panic(i64 %t$18)
   unreachable
@@ -1904,7 +1471,7 @@ else_13:
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
   br i1 %t$21$ovf, label %ovfpanic_21, label %ovfok_21
 ovfpanic_21:
-  %t$22 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
+  %t$22 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   call i64 @panic(i64 %t$23)
   unreachable
@@ -1939,7 +1506,7 @@ entry:
   %t$2$ovf = extractvalue { i64, i1 } %t$2$agg, 1
   br i1 %t$2$ovf, label %ovfpanic_2, label %ovfok_2
 ovfpanic_2:
-  %t$3 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.27, i64 0, i32 1, i64 0
+  %t$3 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
   %t$4 = ptrtoint ptr %t$3 to i64
   call i64 @panic(i64 %t$4)
   unreachable
@@ -1964,7 +1531,7 @@ ovfok_2:
   ret i64 %t$9
 }
 
-define i64 @__sprout_ir_eta_examples.sieve.sieve_vec_9(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta_examples.sieve.sieve_vec_4(i64 %p$env$, i64 %p$a0) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a0, ptr %t$0
@@ -1974,7 +1541,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta_examples.sieve.sieve_mutvec_10(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta_examples.sieve.sieve_mutvec_5(i64 %p$env$, i64 %p$a0) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a0, ptr %t$0
@@ -1984,7 +1551,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta_examples.sieve.sieve_linvec_11(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta_examples.sieve.sieve_linvec_6(i64 %p$env$, i64 %p$a0) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a0, ptr %t$0
@@ -1994,7 +1561,7 @@ entry:
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta_examples.sieve.sieve_scatter_12(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta_examples.sieve.sieve_scatter_7(i64 %p$env$, i64 %p$a0) {
 entry:
   %t$0 = alloca i64
   store i64 %p$a0, ptr %t$0
@@ -2007,33 +1574,33 @@ entry:
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = add i64 0, 10000
-  %t$1 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
-  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_vec_9, i64 8) to i64
+  %t$3 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_vec_4, i64 8) to i64
   %t$17 = alloca i64
   store i64 %t$2, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
   %t$4 = call i64 @examples.sieve.timed(i64 %t$2, i64 %t$0, i64 %t$3)
   %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$5 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.29, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
-  %t$7 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_mutvec_10, i64 8) to i64
+  %t$7 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_mutvec_5, i64 8) to i64
   %t$20 = alloca i64
   store i64 %t$6, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
   %t$8 = call i64 @examples.sieve.timed(i64 %t$6, i64 %t$0, i64 %t$7)
   %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$9 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.30, i64 0, i32 1, i64 0
+  %t$9 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
   %t$10 = ptrtoint ptr %t$9 to i64
-  %t$11 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_linvec_11, i64 8) to i64
+  %t$11 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_linvec_6, i64 8) to i64
   %t$23 = alloca i64
   store i64 %t$10, ptr %t$23
   %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
   %t$12 = call i64 @examples.sieve.timed(i64 %t$10, i64 %t$0, i64 %t$11)
   %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$13 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.31, i64 0, i32 1, i64 0
+  %t$13 = getelementptr inbounds { i64, [9 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
   %t$14 = ptrtoint ptr %t$13 to i64
-  %t$15 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_scatter_12, i64 8) to i64
+  %t$15 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_examples.sieve.sieve_scatter_7, i64 8) to i64
   %t$26 = alloca i64
   store i64 %t$14, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
@@ -2101,6 +1668,567 @@ entry:
   %t$0$nsh1 = or i64 %t$0$nsh0, -9223372036854775808
   store i64 %t$0$nsh1, ptr %t$0$nshp
   ret i64 %t$0
+}
+
+define i64 @examples.sieve.cross_out$lam0(i64 %p$c, i64 %p$m) {
+entry:
+  %t$0 = add i64 0, 1
+  %t$2 = alloca i64
+  store i64 %p$c, ptr %t$2
+  %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
+  %t$1 = call i64 @vec_set(i64 %p$m, i64 %t$0, i64 %p$c)
+  %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$1
+}
+
+define i64 @examples.sieve.cross_out_mut$lam0(i64 %p$composite, i64 %p$m) {
+entry:
+  %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$composite)
+  %t$1 = add i64 0, 1
+  %t$2 = icmp eq i64 %t$0, 0
+  br i1 %t$2, label %vpanic_null_2, label %vok1_2
+vok1_2:
+  %t$3$vp = inttoptr i64 %t$0 to ptr
+  %t$3 = load i64, ptr %t$3$vp
+  %t$4 = icmp uge i64 %p$m, %t$3
+  br i1 %t$4, label %vpanic_oob_2, label %vok2_2
+vpanic_null_2:
+  %t$5 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.27, i64 0, i32 1, i64 0
+  %t$6 = ptrtoint ptr %t$5 to i64
+  call i64 @panic(i64 %t$6)
+  unreachable
+vpanic_oob_2:
+  %t$7 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.28, i64 0, i32 1, i64 0
+  %t$8 = ptrtoint ptr %t$7 to i64
+  call i64 @panic(i64 %t$8)
+  unreachable
+vok2_2:
+  %t$9$vp = inttoptr i64 %t$0 to ptr
+  %t$9$dp = getelementptr i64, ptr %t$9$vp, i64 2
+  %t$9$data = load ptr, ptr %t$9$dp
+  %t$9$ep = getelementptr i64, ptr %t$9$data, i64 %p$m
+  store i64 %t$1, ptr %t$9$ep
+  %t$9 = add i64 0, 0
+  ret i64 %t$9
+}
+
+define i64 @examples.sieve.sieve_mutvec$lam0(i64 %p$composite, i64 %p$n, i64 %p$$ph_0) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$composite, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @examples.sieve.cross_out_mut(i64 %p$n, i64 %p$composite, i64 %p$$ph_0)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @examples.sieve.sieve_mutvec$lam1(i64 %p$acc, i64 %p$c) {
+entry:
+  %t$6 = trunc i64 %p$c to i1
+  br i1 %t$6, label %then_0, label %else_0
+then_0:
+  br label %join_0
+else_0:
+  %t$2 = add i64 0, 1
+  %t$3$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$acc, i64 %t$2)
+  %t$3 = extractvalue { i64, i1 } %t$3$agg, 0
+  %t$3$ovf = extractvalue { i64, i1 } %t$3$agg, 1
+  br i1 %t$3$ovf, label %ovfpanic_3, label %ovfok_3
+ovfpanic_3:
+  %t$4 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.29, i64 0, i32 1, i64 0
+  %t$5 = ptrtoint ptr %t$4 to i64
+  call i64 @panic(i64 %t$5)
+  unreachable
+ovfok_3:
+  br label %join_0
+join_0:
+  %t$1 = phi i64 [%p$acc, %then_0], [%t$3, %ovfok_3]
+  ret i64 %t$1
+}
+
+define i64 @examples.sieve.sieve_vec$lam0(i64 %p$n, i64 %p$$ph_0, i64 %p$$ph_1) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$$ph_0, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @examples.sieve.cross_out(i64 %p$n, i64 %p$$ph_0, i64 %p$$ph_1)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
+}
+
+define i64 @list_each$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$$c0_composite, i64 %p$xs) {
+entry:
+  %t$0 = call i64 @list_each_go$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$$c0_composite, i64 %p$xs)
+  ret i64 %t$0
+}
+
+define i64 @list_each_go$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$$c0_composite$in, i64 %p$xs$in) {
+entry:
+  %t$12 = alloca i64
+  store i64 %p$$c0_composite$in, ptr %t$12
+  %t$13 = alloca i64
+  store i64 %p$xs$in, ptr %t$13
+  br label %tco_loop
+tco_loop:
+  %p$$c0_composite = load i64, ptr %t$12
+  %p$xs = load i64, ptr %t$13
+  %t$0 = call i64 @sprout_tag(i64 %p$xs)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 5
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$5 = add i64 0, 0
+  br label %join_1
+arm_1_1:
+  %t$6 = add i64 0, 6
+  %t$7 = icmp eq i64 %t$0, %t$6
+  br i1 %t$7, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$8$fptr = inttoptr i64 %p$xs to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$9$fptr = inttoptr i64 %p$xs to ptr
+  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
+  %t$9 = load i64, ptr %t$9$fgep
+  %t$10 = call i64 @examples.sieve.cross_out_mut$lam0(i64 %p$$c0_composite, i64 %t$8)
+  store i64 %p$$c0_composite, ptr %t$12
+  store i64 %t$9, ptr %t$13
+  br label %tco_loop
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+join_1:
+  %t$2 = phi i64 [%t$5, %body_0_1]
+  ret i64 %t$2
+}
+
+define i64 @list_fold$fn_0_examples_sieve_cross_out_lam0(i64 %p$init, i64 %p$xs) {
+entry:
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$3 = alloca i64
+  store i64 %p$init, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$0 = call i64 @list_fold_go$fn_0_examples_sieve_cross_out_lam0(i64 %p$init, i64 %p$xs)
+  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %t$0
+}
+
+define i64 @list_fold_go$fn_0_examples_sieve_cross_out_lam0(i64 %p$init$in, i64 %p$xs$in) {
+entry:
+  %t$11 = alloca i64
+  store i64 %p$init$in, ptr %t$11
+  %t$12 = alloca i64
+  store i64 %p$xs$in, ptr %t$12
+  %t$13 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$init = load i64, ptr %t$11
+  %p$xs = load i64, ptr %t$12
+  %t$0 = call i64 @sprout_tag(i64 %p$xs)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 5
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  br label %join_1
+arm_1_1:
+  %t$5 = add i64 0, 6
+  %t$6 = icmp eq i64 %t$0, %t$5
+  br i1 %t$6, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$7$fptr = inttoptr i64 %p$xs to ptr
+  %t$7$fgep = getelementptr inbounds i64, ptr %t$7$fptr, i64 0
+  %t$7 = load i64, ptr %t$7$fgep
+  %t$8$fptr = inttoptr i64 %p$xs to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$14 = alloca i64
+  store i64 %p$init, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$16 = alloca i64
+  store i64 %t$7, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$18 = alloca i64
+  store i64 %t$8, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$9 = call i64 @examples.sieve.cross_out$lam0(i64 %p$init, i64 %t$7)
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 3)
+  store i64 %t$9, ptr %t$11
+  store i64 %t$8, ptr %t$12
+  call void @llvm.stackrestore(ptr %t$13)
+  br label %tco_loop
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+join_1:
+  %t$2 = phi i64 [%p$init, %body_0_1]
+  ret i64 %t$2
+}
+
+define i64 @stdlib.mutable.mutvec_fold$fn_0_examples_sieve_sieve_mutvec_lam1(i64 %p$init, i64 %p$v) {
+entry:
+  %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
+  %t$1 = add i64 0, 0
+  %t$2 = call i64 @stdlib.mutable.mutvec_len(i64 %p$v)
+  %t$3 = call i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1(i64 %p$init, i64 %t$0, i64 %t$1, i64 %t$2)
+  ret i64 %t$3
+}
+
+define i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1(i64 %p$acc, i64 %p$raw, i64 %p$i, i64 %p$total) {
+entry:
+  %t$1 = icmp ne i64 %p$raw, 0
+  %t$0 = zext i1 %t$1 to i64
+  %t$48 = trunc i64 %t$0 to i1
+  br i1 %t$48, label %then_2, label %else_2
+then_2:
+  %t$4 = add i64 0, -2147483648
+  %t$5 = icmp sle i64 %t$4, %p$total
+  %t$6 = zext i1 %t$5 to i64
+  %t$13 = trunc i64 %t$6 to i1
+  br i1 %t$13, label %then_7, label %else_7
+then_7:
+  %t$9 = add i64 0, 2147483648
+  %t$10 = icmp sle i64 %p$total, %t$9
+  %t$11 = zext i1 %t$10 to i64
+  br label %join_7
+else_7:
+  %t$12 = add i64 0, 0
+  br label %join_7
+join_7:
+  %t$8 = phi i64 [%t$11, %then_7], [%t$12, %else_7]
+  %t$46 = trunc i64 %t$8 to i1
+  br i1 %t$46, label %then_14, label %else_14
+then_14:
+  %t$16 = add i64 0, -2147483648
+  %t$17 = icmp sle i64 %t$16, %p$i
+  %t$18 = zext i1 %t$17 to i64
+  %t$25 = trunc i64 %t$18 to i1
+  br i1 %t$25, label %then_19, label %else_19
+then_19:
+  %t$21 = add i64 0, 2147483648
+  %t$22 = icmp sle i64 %p$i, %t$21
+  %t$23 = zext i1 %t$22 to i64
+  br label %join_19
+else_19:
+  %t$24 = add i64 0, 0
+  br label %join_19
+join_19:
+  %t$20 = phi i64 [%t$23, %then_19], [%t$24, %else_19]
+  %t$44 = trunc i64 %t$20 to i1
+  br i1 %t$44, label %then_26, label %else_26
+then_26:
+  %t$28 = add i64 0, -1
+  %t$29$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$total, i64 %t$28)
+  %t$29 = extractvalue { i64, i1 } %t$29$agg, 0
+  %t$29$ovf = extractvalue { i64, i1 } %t$29$agg, 1
+  br i1 %t$29$ovf, label %ovfpanic_29, label %ovfok_29
+ovfpanic_29:
+  %t$30 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.30, i64 0, i32 1, i64 0
+  %t$31 = ptrtoint ptr %t$30 to i64
+  call i64 @panic(i64 %t$31)
+  unreachable
+ovfok_29:
+  %t$32$vp = inttoptr i64 %p$raw to ptr
+  %t$32 = load i64, ptr %t$32$vp
+  %t$34 = icmp slt i64 %t$29, %t$32
+  %t$35 = zext i1 %t$34 to i64
+  %t$42 = trunc i64 %t$35 to i1
+  br i1 %t$42, label %then_36, label %else_36
+then_36:
+  %t$38 = add i64 0, 0
+  %t$39 = icmp sle i64 %t$38, %p$i
+  %t$40 = zext i1 %t$39 to i64
+  br label %join_36
+else_36:
+  %t$41 = add i64 0, 0
+  br label %join_36
+join_36:
+  %t$37 = phi i64 [%t$40, %then_36], [%t$41, %else_36]
+  br label %join_26
+else_26:
+  %t$43 = add i64 0, 0
+  br label %join_26
+join_26:
+  %t$27 = phi i64 [%t$37, %join_36], [%t$43, %else_26]
+  br label %join_14
+else_14:
+  %t$45 = add i64 0, 0
+  br label %join_14
+join_14:
+  %t$15 = phi i64 [%t$27, %join_26], [%t$45, %else_14]
+  br label %join_2
+else_2:
+  %t$47 = add i64 0, 0
+  br label %join_2
+join_2:
+  %t$3 = phi i64 [%t$15, %join_14], [%t$47, %else_2]
+  %t$53 = trunc i64 %t$3 to i1
+  br i1 %t$53, label %then_49, label %else_49
+then_49:
+  %t$51 = call i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1$fast(i64 %p$acc, i64 %p$raw, i64 %p$i, i64 %p$total)
+  br label %join_49
+else_49:
+  %t$52 = call i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1$chk(i64 %p$acc, i64 %p$raw, i64 %p$i, i64 %p$total)
+  br label %join_49
+join_49:
+  %t$50 = phi i64 [%t$51, %then_49], [%t$52, %else_49]
+  ret i64 %t$50
+}
+
+define i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1$chk(i64 %p$acc$in, i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
+entry:
+  %t$12 = alloca i64
+  store i64 %p$acc$in, ptr %t$12
+  %t$13 = alloca i64
+  store i64 %p$raw$in, ptr %t$13
+  %t$14 = alloca i64
+  store i64 %p$i$in, ptr %t$14
+  %t$15 = alloca i64
+  store i64 %p$total$in, ptr %t$15
+  br label %tco_loop
+tco_loop:
+  %p$acc = load i64, ptr %t$12
+  %p$raw = load i64, ptr %t$13
+  %p$i = load i64, ptr %t$14
+  %p$total = load i64, ptr %t$15
+  %t$0 = icmp sge i64 %p$i, %p$total
+  %t$1 = zext i1 %t$0 to i64
+  %t$11 = trunc i64 %t$1 to i1
+  br i1 %t$11, label %then_2, label %else_2
+then_2:
+  br label %join_2
+else_2:
+  %t$4 = call i64 @vector_get_direct(i64 %p$raw, i64 %p$i)
+  %t$5 = call i64 @examples.sieve.sieve_mutvec$lam1(i64 %p$acc, i64 %t$4)
+  %t$6 = add i64 0, 1
+  %t$7$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$6)
+  %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
+  %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
+  br i1 %t$7$ovf, label %ovfpanic_7, label %ovfok_7
+ovfpanic_7:
+  %t$8 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.31, i64 0, i32 1, i64 0
+  %t$9 = ptrtoint ptr %t$8 to i64
+  call i64 @panic(i64 %t$9)
+  unreachable
+ovfok_7:
+  store i64 %t$5, ptr %t$12
+  store i64 %p$raw, ptr %t$13
+  store i64 %t$7, ptr %t$14
+  store i64 %p$total, ptr %t$15
+  br label %tco_loop
+join_2:
+  %t$3 = phi i64 [%p$acc, %then_2]
+  ret i64 %t$3
+}
+
+define i64 @stdlib.mutable.mutvec_fold_go$fn_0_examples_sieve_sieve_mutvec_lam1$fast(i64 %p$acc$in, i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
+entry:
+  %t$13 = alloca i64
+  store i64 %p$acc$in, ptr %t$13
+  %t$14 = alloca i64
+  store i64 %p$raw$in, ptr %t$14
+  %t$15 = alloca i64
+  store i64 %p$i$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$total$in, ptr %t$16
+  br label %tco_loop
+tco_loop:
+  %p$acc = load i64, ptr %t$13
+  %p$raw = load i64, ptr %t$14
+  %p$i = load i64, ptr %t$15
+  %p$total = load i64, ptr %t$16
+  %t$0 = icmp sge i64 %p$i, %p$total
+  %t$1 = zext i1 %t$0 to i64
+  %t$12 = trunc i64 %t$1 to i1
+  br i1 %t$12, label %then_2, label %else_2
+then_2:
+  br label %join_2
+else_2:
+  %t$4$vp = inttoptr i64 %p$raw to ptr
+  %t$4$dp = getelementptr i64, ptr %t$4$vp, i64 2
+  %t$4$data = load ptr, ptr %t$4$dp
+  %t$4$ep = getelementptr i64, ptr %t$4$data, i64 %p$i
+  %t$4 = load i64, ptr %t$4$ep
+  %t$6 = call i64 @examples.sieve.sieve_mutvec$lam1(i64 %p$acc, i64 %t$4)
+  %t$7 = add i64 0, 1
+  %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$7)
+  %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
+  %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
+  br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
+ovfpanic_8:
+  %t$9 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.32, i64 0, i32 1, i64 0
+  %t$10 = ptrtoint ptr %t$9 to i64
+  call i64 @panic(i64 %t$10)
+  unreachable
+ovfok_8:
+  store i64 %t$6, ptr %t$13
+  store i64 %p$raw, ptr %t$14
+  store i64 %t$8, ptr %t$15
+  store i64 %p$total, ptr %t$16
+  br label %tco_loop
+join_2:
+  %t$3 = phi i64 [%p$acc, %then_2]
+  ret i64 %t$3
+}
+
+define i64 @range_each$fn_0_examples_sieve_sieve_mutvec_lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %p$r) {
+entry:
+  %t$0 = call i64 @range_start(i64 %p$r)
+  %t$1 = call i64 @range_end(i64 %p$r)
+  %t$2 = call i64 @range_step(i64 %p$r)
+  %t$4 = alloca i64
+  store i64 %p$$c0_composite, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$3 = call i64 @range_each_go$fn_0_examples_sieve_sieve_mutvec_lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %t$0, i64 %t$1, i64 %t$2)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
+}
+
+define i64 @range_each_go$fn_0_examples_sieve_sieve_mutvec_lam0(i64 %p$$c0_composite$in, i64 %p$$c0_n$in, i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in) {
+entry:
+  %t$21 = alloca [1 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$21, i8 0, i64 8, i1 false)
+  %t$22 = call i64 @sprout_gc_push_scan_root(ptr %t$21, i64 8)
+  %t$15 = getelementptr i64, ptr %t$21, i64 0
+  store i64 %p$$c0_composite$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$$c0_n$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$current$in, ptr %t$17
+  %t$18 = alloca i64
+  store i64 %p$end_value$in, ptr %t$18
+  %t$19 = alloca i64
+  store i64 %p$by$in, ptr %t$19
+  br label %tco_loop
+tco_loop:
+  %p$$c0_composite = load i64, ptr %t$15
+  %p$$c0_n = load i64, ptr %t$16
+  %p$current = load i64, ptr %t$17
+  %p$end_value = load i64, ptr %t$18
+  %p$by = load i64, ptr %t$19
+  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
+  %t$14 = trunc i64 %t$0 to i1
+  br i1 %t$14, label %then_1, label %else_1
+then_1:
+  %t$3 = add i64 0, 0
+  br label %join_1
+else_1:
+  %t$4 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
+  %t$13 = trunc i64 %t$4 to i1
+  br i1 %t$13, label %then_5, label %else_5
+then_5:
+  %t$7 = call i64 @examples.sieve.sieve_mutvec$lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %p$current)
+  br label %join_5
+else_5:
+  %t$8 = call i64 @examples.sieve.sieve_mutvec$lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %p$current)
+  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
+  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
+  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
+  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
+ovfpanic_9:
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.33, i64 0, i32 1, i64 0
+  %t$11 = ptrtoint ptr %t$10 to i64
+  call i64 @panic(i64 %t$11)
+  unreachable
+ovfok_9:
+  store i64 %p$$c0_composite, ptr %t$15
+  store i64 %p$$c0_n, ptr %t$16
+  store i64 %t$9, ptr %t$17
+  store i64 %p$end_value, ptr %t$18
+  store i64 %p$by, ptr %t$19
+  br label %tco_loop
+join_5:
+  %t$6 = phi i64 [%t$7, %then_5]
+  br label %join_1
+join_1:
+  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %join_5]
+  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
+}
+
+define i64 @range_fold$fn_0_examples_sieve_sieve_vec_lam0(i64 %p$$c0_n, i64 %p$init, i64 %p$r) {
+entry:
+  %t$0 = call i64 @range_start(i64 %p$r)
+  %t$1 = call i64 @range_end(i64 %p$r)
+  %t$2 = call i64 @range_step(i64 %p$r)
+  %t$4 = alloca i64
+  store i64 %p$init, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$3 = call i64 @range_fold_go$fn_4_examples_sieve_sieve_vec_lam0(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$init, i64 %p$$c0_n)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$3
+}
+
+define i64 @range_fold_go$fn_4_examples_sieve_sieve_vec_lam0(i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in, i64 %p$acc$in, i64 %p$$c4_n$in) {
+entry:
+  %t$14 = alloca i64
+  store i64 %p$current$in, ptr %t$14
+  %t$15 = alloca i64
+  store i64 %p$end_value$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$by$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$acc$in, ptr %t$17
+  %t$18 = alloca i64
+  store i64 %p$$c4_n$in, ptr %t$18
+  %t$19 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$current = load i64, ptr %t$14
+  %p$end_value = load i64, ptr %t$15
+  %p$by = load i64, ptr %t$16
+  %p$acc = load i64, ptr %t$17
+  %p$$c4_n = load i64, ptr %t$18
+  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
+  %t$13 = trunc i64 %t$0 to i1
+  br i1 %t$13, label %then_1, label %else_1
+then_1:
+  br label %join_1
+else_1:
+  %t$3 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
+  %t$12 = trunc i64 %t$3 to i1
+  br i1 %t$12, label %then_4, label %else_4
+then_4:
+  %t$20 = alloca i64
+  store i64 %p$acc, ptr %t$20
+  %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
+  %t$6 = call i64 @examples.sieve.sieve_vec$lam0(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
+  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
+  br label %join_4
+else_4:
+  %t$23 = alloca i64
+  store i64 %p$acc, ptr %t$23
+  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$7 = call i64 @examples.sieve.sieve_vec$lam0(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
+  %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
+  %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
+  %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
+  br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
+ovfpanic_8:
+  %t$9 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.34, i64 0, i32 1, i64 0
+  %t$10 = ptrtoint ptr %t$9 to i64
+  call i64 @panic(i64 %t$10)
+  unreachable
+ovfok_8:
+  store i64 %t$8, ptr %t$14
+  store i64 %p$end_value, ptr %t$15
+  store i64 %p$by, ptr %t$16
+  store i64 %t$7, ptr %t$17
+  store i64 %p$$c4_n, ptr %t$18
+  call void @llvm.stackrestore(ptr %t$19)
+  br label %tco_loop
+join_4:
+  %t$5 = phi i64 [%t$6, %then_4]
+  br label %join_1
+join_1:
+  %t$2 = phi i64 [%p$acc, %then_1], [%t$5, %join_4]
+  ret i64 %t$2
 }
 
 define i64 @__cm_Eq_eq(i64 %p$left, i64 %p$right, i64 %p$__tc_Eq_0_eq) {

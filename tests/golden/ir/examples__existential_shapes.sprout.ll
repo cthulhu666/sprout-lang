@@ -72,16 +72,15 @@ declare i64 @ref_new(i64)
 declare i64 @ref_read(i64)
 declare void @ref_write(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c": \00" }
-@__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
 @.str.1 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"circle\00" }
 @.str.2 = private unnamed_addr constant { i64, [5 x i8] } { i64 65546, [5 x i8] c"rect\00" }
 @.str.3 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"square\00" }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1 }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2 }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3 }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4 }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5 }
-@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_0 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_1 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_1 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_2 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_3 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_3 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_4 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_4 }
+@__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_5 }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -219,75 +218,6 @@ declare void @ref_write(i64, i64)
 @stdlib.math.pi_lo = global i64 zeroinitializer
 @examples.existential_shapes.scene = global i64 zeroinitializer
 
-define i64 @list_each_go(i64 %p$f$in, i64 %p$xs$in) {
-entry:
-  %t$15 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$15, i8 0, i64 16, i1 false)
-  %t$16 = call i64 @sprout_gc_push_scan_root(ptr %t$15, i64 16)
-  %t$12 = getelementptr i64, ptr %t$15, i64 0
-  store i64 %p$f$in, ptr %t$12
-  %t$13 = getelementptr i64, ptr %t$15, i64 1
-  store i64 %p$xs$in, ptr %t$13
-
-  %t$14 = call ptr @llvm.stacksave()
-  br label %tco_loop
-tco_loop:
-  %p$f = load i64, ptr %t$12
-  %p$xs = load i64, ptr %t$13
-  %t$0 = call i64 @sprout_tag(i64 %p$xs)
-  br label %arm_0_1
-arm_0_1:
-  %t$3 = add i64 0, 5
-  %t$4 = icmp eq i64 %t$0, %t$3
-  br i1 %t$4, label %body_0_1, label %arm_1_1
-body_0_1:
-  %t$5 = add i64 0, 0
-  br label %join_1
-arm_1_1:
-  %t$6 = add i64 0, 6
-  %t$7 = icmp eq i64 %t$0, %t$6
-  br i1 %t$7, label %body_1_1, label %arm_2_1
-body_1_1:
-  %t$8$fptr = inttoptr i64 %p$xs to ptr
-  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
-  %t$8 = load i64, ptr %t$8$fgep
-  %t$9$fptr = inttoptr i64 %p$xs to ptr
-  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
-  %t$9 = load i64, ptr %t$9$fgep
-  %t$17 = alloca i64
-  store i64 %t$9, ptr %t$17
-  %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$10$env_ptr = inttoptr i64 %p$f to ptr
-  %t$10$code = load ptr, ptr %t$10$env_ptr
-  %t$10 = call i64 (i64, i64) %t$10$code(i64 %p$f, i64 %t$8)
-  %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
-  store i64 %p$f, ptr %t$12
-  store i64 %t$9, ptr %t$13
-  call void @llvm.stackrestore(ptr %t$14)
-  br label %tco_loop
-arm_2_1:
-  call void @sprout_abort_match()
-  unreachable
-join_1:
-  %t$2 = phi i64 [%t$5, %body_0_1]
-  %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @list_each(i64 %p$f, i64 %p$xs) {
-entry:
-  %t$1 = alloca i64
-  store i64 %p$xs, ptr %t$1
-  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$3 = alloca i64
-  store i64 %p$f, ptr %t$3
-  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$0 = call i64 @list_each_go(i64 %p$f, i64 %p$xs)
-  %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$0
-}
-
 define i64 @stdlib.math.sq(i64 %p$v) {
 entry:
   %t$0$la = bitcast i64 %p$v to double
@@ -379,7 +309,22 @@ join_0:
   ret i64 %t$1
 }
 
-define i64 @__sprout_ir_lambda_0(i64 %p$env$, i64 %p$d) {
+define i64 @__sprout_user_main() {
+entry:
+  %t$0 = load i64, ptr @examples.existential_shapes.scene
+  %t$1 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$0)
+  ret i64 %t$1
+}
+
+define i64 @print$spec_String(i64 %p$value) {
+entry:
+  %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
+  call void @print_str(i64 %t$0)
+  %t$1 = add i64 0, 0
+  ret i64 %t$1
+}
+
+define i64 @$entry.main$lam0(i64 %p$d) {
 entry:
   %t$2 = alloca i64
   store i64 %p$d, ptr %t$2
@@ -390,20 +335,61 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @__sprout_user_main() {
+define i64 @list_each$fn_0__entry_main_lam0(i64 %p$xs) {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_0, i64 8) to i64
-  %t$1 = load i64, ptr @examples.existential_shapes.scene
-  %t$2 = call i64 @list_each(i64 %t$0, i64 %t$1)
-  ret i64 %t$2
+  %t$1 = alloca i64
+  store i64 %p$xs, ptr %t$1
+  %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
+  %t$0 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %p$xs)
+  %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$0
 }
 
-define i64 @print$spec_String(i64 %p$value) {
+define i64 @list_each_go$fn_0__entry_main_lam0(i64 %p$xs$in) {
 entry:
-  %t$0 = call i64 @__tc_ToString_String_to_string(i64 %p$value)
-  call void @print_str(i64 %t$0)
-  %t$1 = add i64 0, 0
-  ret i64 %t$1
+  %t$12 = alloca i64
+  store i64 %p$xs$in, ptr %t$12
+  %t$13 = call ptr @llvm.stacksave()
+  br label %tco_loop
+tco_loop:
+  %p$xs = load i64, ptr %t$12
+  %t$0 = call i64 @sprout_tag(i64 %p$xs)
+  br label %arm_0_1
+arm_0_1:
+  %t$3 = add i64 0, 5
+  %t$4 = icmp eq i64 %t$0, %t$3
+  br i1 %t$4, label %body_0_1, label %arm_1_1
+body_0_1:
+  %t$5 = add i64 0, 0
+  br label %join_1
+arm_1_1:
+  %t$6 = add i64 0, 6
+  %t$7 = icmp eq i64 %t$0, %t$6
+  br i1 %t$7, label %body_1_1, label %arm_2_1
+body_1_1:
+  %t$8$fptr = inttoptr i64 %p$xs to ptr
+  %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 0
+  %t$8 = load i64, ptr %t$8$fgep
+  %t$9$fptr = inttoptr i64 %p$xs to ptr
+  %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
+  %t$9 = load i64, ptr %t$9$fgep
+  %t$14 = alloca i64
+  store i64 %t$8, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$16 = alloca i64
+  store i64 %t$9, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$10 = call i64 @$entry.main$lam0(i64 %t$8)
+  %t$18 = call i64 @sprout_gc_pop_roots(i64 2)
+  store i64 %t$9, ptr %t$12
+  call void @llvm.stackrestore(ptr %t$13)
+  br label %tco_loop
+arm_2_1:
+  call void @sprout_abort_match()
+  unreachable
+join_1:
+  %t$2 = phi i64 [%t$5, %body_0_1]
+  ret i64 %t$2
 }
 
 define i64 @__cm_examples.existential_shapes.Shape_area(i64 %p$s, i64 %p$__tc_examples.existential_shapes.Shape_0_area, i64 %p$__tc_examples.existential_shapes.Shape_0_name) {
@@ -537,37 +523,37 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_0(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area(i64 %p$a0)
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_1(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name(i64 %p$a0)
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_2(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area(i64 %p$a0)
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_3(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name(i64 %p$a0)
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_4(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area(i64 %p$a0)
   ret i64 %ret
 }
 
-define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6(i64 %p$env$, i64 %p$a0) {
+define i64 @__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_5(i64 %p$env$, i64 %p$a0) {
 entry:
   %ret = call i64 @__tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name(i64 %p$a0)
   ret i64 %ret
@@ -791,8 +777,8 @@ entry:
   %t$99$ptr = inttoptr i64 %t$99 to ptr
   %t$99$f0 = getelementptr i64, ptr %t$99$ptr, i64 0
   store i64 %t$98, ptr %t$99$f0
-  %t$100 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_1, i64 8) to i64
-  %t$101 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_2, i64 8) to i64
+  %t$100 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_area_0, i64 8) to i64
+  %t$101 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Circle_name_1, i64 8) to i64
   %t$118 = alloca i64
   store i64 %t$99, ptr %t$118
   %t$119 = call i64 @sprout_gc_push_i64_root(ptr %t$118)
@@ -816,8 +802,8 @@ entry:
   store i64 %t$103, ptr %t$105$f0
   %t$105$f1 = getelementptr i64, ptr %t$105$ptr, i64 1
   store i64 %t$104, ptr %t$105$f1
-  %t$106 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_3, i64 8) to i64
-  %t$107 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_4, i64 8) to i64
+  %t$106 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_area_2, i64 8) to i64
+  %t$107 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Rect_name_3, i64 8) to i64
   %t$123 = alloca i64
   store i64 %t$105, ptr %t$123
   %t$124 = call i64 @sprout_gc_push_i64_root(ptr %t$123)
@@ -838,8 +824,8 @@ entry:
   %t$110$ptr = inttoptr i64 %t$110 to ptr
   %t$110$f0 = getelementptr i64, ptr %t$110$ptr, i64 0
   store i64 %t$109, ptr %t$110$f0
-  %t$111 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_5, i64 8) to i64
-  %t$112 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_6, i64 8) to i64
+  %t$111 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_area_4, i64 8) to i64
+  %t$112 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta___tc_examples.existential_shapes.Shape_examples_existential_shapes_Square_name_5, i64 8) to i64
   %t$128 = alloca i64
   store i64 %t$110, ptr %t$128
   %t$129 = call i64 @sprout_gc_push_i64_root(ptr %t$128)

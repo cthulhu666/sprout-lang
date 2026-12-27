@@ -3,8 +3,10 @@
 #
 # Compiles every golden-IR corpus file (examples/*.sprout, tests/smoke_shapes/*.spr) with the
 # pass off and on, using the invocation the golden scripts use. The pass is `spec` (off is
-# SPROUT_OPT_OFF=spec, on is the default) or, with `--pass fnspec`, `fnspec` (off is the default,
-# on is SPROUT_OPT_ON=fnspec). The sentinel is some `$spec_` define, or some `$fn_` define for
+# SPROUT_OPT_OFF=spec,fnspec, on is SPROUT_OPT_OFF=fnspec) or, with `--pass fnspec`, `fnspec`
+# (off is SPROUT_OPT_OFF=fnspec, on is the default). `spec` runs with fnspec off in both builds:
+# fnspec's budget reacts to the copies spec adds, so a function fnspec had copied away can stay
+# defined, and the check would flag a define that is not spec's. The sentinel is some `$spec_` define, or some `$fn_` define for
 # fnspec, so a pass that copies nothing fails. `just gate` runs both modes. Checks:
 #   A (--off-golden-ref <ref> only): the pass-off output equals the golden at <ref>, byte for byte.
 #   B: every define the pass adds is a `$spec_` clone, a `$fn_` copy or a `$lam<k>` lambda of a
@@ -42,7 +44,7 @@ case "$PASS" in
   *) echo "$USAGE" >&2; exit 2 ;;
 esac
 # The switches must not leak in from the caller.
-unset SPROUT_OPT_ON SPROUT_OPT_OFF
+unset SPROUT_OPT_OFF
 
 if [[ "$(uname)" == "Darwin" ]]; then
   CLANG_EXTRA=(-framework Security -framework CoreFoundation)
@@ -62,15 +64,16 @@ gold_show() { # <src>
   if [ -n "$ref" ]; then git show "$ref:$GOLD/$(flatten_name "$1")"; else cat "$GOLD/$(flatten_name "$1")"; fi
 }
 
-# <on|off> -> sets ENVS to the env argv for the compiler: `env` plus the pass's switch
-# (SPROUT_OPT_OFF=spec when off, SPROUT_OPT_ON=fnspec when on).
+# <on|off> -> sets ENVS to the env argv for the compiler: `env` plus the pass's SPROUT_OPT_OFF.
 # Starts with `env` so the array is never empty (macOS bash 3.2 errors on "${empty[@]}" under -u).
 set_envs() {
   ENVS=(env)
   if [ "$PASS" = fnspec ]; then
-    [ "$1" = on ] && ENVS+=(SPROUT_OPT_ON=fnspec)
+    [ "$1" = off ] && ENVS+=(SPROUT_OPT_OFF=fnspec)
+  elif [ "$1" = off ]; then
+    ENVS+=(SPROUT_OPT_OFF=spec,fnspec)
   else
-    [ "$1" = off ] && ENVS+=(SPROUT_OPT_OFF=spec)
+    ENVS+=(SPROUT_OPT_OFF=fnspec)
   fi
   return 0
 }

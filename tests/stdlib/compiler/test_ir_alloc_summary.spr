@@ -1,0 +1,96 @@
+import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_rooting as ir_rooting
+
+# The may-trigger-GC summary (ir_rooting.compute_alloc_summary): may[F] is true iff F reaches a
+# function with a local trigger through call edges. An unknown callee is a local trigger.
+
+fn call(callee: String) -> sprout_ir.IROp =
+  sprout_ir.IRCall("%r_" ++ callee, sprout_ir.IRTUnknown, callee, Nil)
+
+# A concat allocates, so a function holding one triggers on its own.
+let concat: List sprout_ir.IROp =
+  [sprout_ir.IRStrConst("%a", "%a_raw", "x"), sprout_ir.IRStrConst("%b", "%b_raw", "y"),
+   sprout_ir.IRStrConcat("%c", "%a", "%b")]
+
+fn fn_with(name: String, callees: List String, triggers: Bool) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(name, Nil, "i64", [
+    sprout_ir.IRBlock("entry",
+      (if triggers then concat else Nil) ++ list_map(call, callees)
+        ++ [sprout_ir.IRConst("%z", 0), sprout_ir.IRRet("%z")])])
+
+fn pure_fn(name: String, callees: List String) -> sprout_ir.IRFunction = fn_with(name, callees, false)
+
+fn trig_fn(name: String, callees: List String) -> sprout_ir.IRFunction = fn_with(name, callees, true)
+
+fn node(i: Int) -> String = "c" ++ int_to_string(i)
+
+# c0 -> c1 -> ... -> c(n-1), each listed before its callee, so the leaf is last. `leaf` builds
+# the last function.
+fn chain(i: Int, n: Int, leaf: String -> sprout_ir.IRFunction) -> List sprout_ir.IRFunction =
+  if i == n - 1 then [leaf(node(i))]
+  else Cons(pure_fn(node(i), [node(i + 1)]), chain(i + 1, n, leaf))
+
+fn no_callees(name: String) -> sprout_ir.IRFunction = pure_fn(name, Nil)
+
+fn no_callees_trig(name: String) -> sprout_ir.IRFunction = trig_fn(name, Nil)
+
+fn names_of(i: Int, n: Int) -> List String =
+  if i == n then Nil else Cons(node(i), names_of(i + 1, n))
+
+fn may(fns: List sprout_ir.IRFunction, name: String) -> Maybe Bool =
+  dict_get(name, ir_rooting.compute_alloc_summary(fns))
+
+fn all_may(fns: List sprout_ir.IRFunction, names: List String, want: Bool) -> Bool =
+  match names with
+  | Nil -> true
+  | Cons n rest -> may(fns, n) == Just(want) && all_may(fns, rest, want)
+
+fn size_of(fns: List sprout_ir.IRFunction) -> Int =
+  dict_size(ir_rooting.compute_alloc_summary(fns))
+
+let long: Int = 12
+
+fn main() -> Unit !{IO} =
+  do
+    run_suite("ir_alloc_summary", [
+      check_true("a chain of non-allocating calls: no function may trigger",
+                 all_may(chain(0, long, no_callees), names_of(0, long), false)),
+      check_true("a chain ending in a trigger: every function may trigger",
+                 all_may(chain(0, long, no_callees_trig), names_of(0, long), true)),
+      check_true("the same chain listed callee-first",
+                 all_may(list_reverse(chain(0, long, no_callees_trig)), names_of(0, long), true)),
+      check_eq("every function is a key", size_of(chain(0, long, no_callees_trig)), long),
+
+      check_eq("a function with no callees and no trigger", may([pure_fn("p", Nil)], "p"), Just(false)),
+      check_eq("a function with no callees that allocates", may([trig_fn("t", Nil)], "t"), Just(true)),
+      check_eq("an unknown callee is a trigger", may([pure_fn("u", ["mystery"])], "u"), Just(true)),
+      check_eq("a caller of an unknown-calling function", may([pure_fn("v", ["u"]), pure_fn("u", ["mystery"])], "v"),
+               Just(true)),
+      check_eq("an unknown callee is not a key", may([pure_fn("u", ["mystery"])], "mystery"), Nothing),
+      check_eq("an allow-listed extern read is no trigger", may([pure_fn("r", ["vector_get_direct"])], "r"),
+               Just(false)),
+
+      check_eq("self recursion without a trigger", may([pure_fn("s", ["s"])], "s"), Just(false)),
+      check_eq("self recursion with a trigger", may([trig_fn("s", ["s"])], "s"), Just(true)),
+      check_true("a cycle without a trigger",
+                 all_may([pure_fn("a", ["b"]), pure_fn("b", ["c"]), pure_fn("c", ["a"])], ["a", "b", "c"], false)),
+      check_true("a cycle with one trigger: all members and their callers",
+                 all_may([pure_fn("a", ["b"]), pure_fn("b", ["c"]), trig_fn("c", ["a"]), pure_fn("d", ["a"])],
+                         ["a", "b", "c", "d"], true)),
+      check_eq("a callee of a trigger does not inherit it",
+               may([trig_fn("t", ["p"]), pure_fn("p", Nil)], "p"), Just(false)),
+      check_eq("a diamond with one trigger arm",
+               may([pure_fn("top", ["l", "r"]), pure_fn("l", ["leaf"]), pure_fn("r", ["leaf"]),
+                    trig_fn("leaf", Nil)], "top"),
+               Just(true)),
+
+      check_true("a repeated name triggers if its first entry does, and so does its caller",
+                 all_may([trig_fn("f", Nil), pure_fn("f", Nil), pure_fn("g", ["f"])], ["f", "g"], true)),
+      check_true("a repeated name triggers if its last entry does, and so does its caller",
+                 all_may([pure_fn("f", Nil), trig_fn("f", Nil), pure_fn("g", ["f"])], ["f", "g"], true)),
+      check_true("a repeated pure name stays pure",
+                 all_may([pure_fn("f", Nil), pure_fn("f", Nil), pure_fn("g", ["f"])], ["f", "g"], false)),
+      check_eq("a repeated name is one key",
+               size_of([trig_fn("f", Nil), pure_fn("f", Nil), pure_fn("g", ["f"])]), 2)
+    ])

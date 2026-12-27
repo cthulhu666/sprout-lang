@@ -11,7 +11,7 @@ panic. It removed 0 nodes from real programs, so nothing was lost. The harness b
 
 | milestone | outcome |
 |---|---|
-| **M0** — A/B harness | **landed.** `SPROUT_OPT_OFF`/`SPROUT_OPT_ON`/`SPROUT_OPT_STATS`, `just bench-opt`, `just opt-harness-check`. Baseline: `bench/results-2026-09-11-opt.md` |
+| **M0** — A/B harness | **landed.** `SPROUT_OPT_OFF`/`SPROUT_OPT_STATS`, `just bench-opt`, `just opt-harness-check`. Baseline: `bench/results-2026-09-11-opt.md` |
 | **M1** — CSE | **measured and declined.** Opportunity real, payoff nil: `bench/results-2026-09-11-cse-census.md` |
 | **M2** — LICM | **open, not refuted by M1.** `BACKLOG.md` P3, gated on a hand-applied-hoist A/B |
 | **M3** — LLVM `declare` attributes / LTO | **open**, untouched by this arc. `BACKLOG.md` |
@@ -19,7 +19,7 @@ panic. It removed 0 nodes from real programs, so nothing was lost. The harness b
 | **WSI** — wrapper store inline | **landed**, a typed-AST pass under `SPROUT_OPT_OFF=wsi`: a scalar store through a wrapper such as `mutvec_set` becomes a direct inline `vector_mutset`, with no barrier: [scalar-store-inline-v0.md](scalar-store-inline-v0.md) |
 | **RecInline** — record scalar replacement | **stages 1 to 3 landed**, a typed-AST pass under `SPROUT_OPT_OFF=rec_inline`: a `let` bound to a record literal and read only by `.field` becomes one scalar `let` per field, so the record is never allocated; a small pure callee (its body may hold `if` and `match`) inlines where a record goes away, a callee that branches into records is split through its branches where its result is read by field, and a record field built by a call splits in turn: [record-sra-v0.md](record-sra-v0.md) |
 | **Scalar copies** — per-scalar copies of vector-creating generics | **landed**, a typed-AST pass: a generic function that creates a vector (`vec_map`, `mutvec_new`, …) gets a copy per `Int`/`Double`/`Bool`/`Char` instantiation (`vec_map$Int`), calls and value references are retargeted, and the copy's vector is flagged NOSCAN. `SPROUT_OPT_OFF=scalar` turns it off, `SPROUT_TRACE_SCALAR=1` lists the copies: [pointer-free-vectors-v0.md](pointer-free-vectors-v0.md) §4.3 |
-| **FnSpec** — a copy per known function argument | **default off**, a typed-AST pass: a call that passes a named function or a lambda to a higher-order function gets a copy of that function with the argument bound, so the call is direct. `SPROUT_OPT_ON=fnspec` turns it on, `SPROUT_TRACE_FNSPEC=1` lists the sites and copies: [closure-specialisation-v0.md](closure-specialisation-v0.md) |
+| **FnSpec** — a copy per known function argument | a typed-AST pass, on by default: a call that passes a named function or a lambda to a higher-order function gets a copy of that function with the argument bound, so the call is direct. `SPROUT_OPT_OFF=fnspec` turns it off, `SPROUT_TRACE_FNSPEC=1` lists the sites and copies: [closure-specialisation-v0.md](closure-specialisation-v0.md) |
 
 **What this arc established, in one line:** the two passes it set out to add turned out not to be
 worth adding, and the instrument that proved it is the durable result. DLE removed zero nodes from
@@ -108,7 +108,7 @@ What shipped, and where:
 
 | piece | file |
 |---|---|
-| `SPROUT_OPT_OFF` / `SPROUT_OPT_ON` / `SPROUT_OPT_STATS` switchboard | `stdlib/compiler/opt_config.sprout` |
+| `SPROUT_OPT_OFF` / `SPROUT_OPT_STATS` switchboard | `stdlib/compiler/opt_config.sprout` |
 | node census (`node_count`) | `stdlib/compiler/typed_ast.sprout` |
 | pipeline seam (`lower_passes`, `copying_checked`) | `stdlib/compiler/compiler.sprout` |
 | self-check gate | `just opt-harness-check`, in `just ci-fast-gates` |
@@ -154,15 +154,11 @@ Stash-and-rebootstrap per measurement is slow and cannot run in CI.
 `SPROUT_VERIFY_DISPATCH_STATS` as a stats reporter:
 
 ```
-SPROUT_OPT_OFF=cse,licm,spec   # comma list; absent = every pass that is not default-off runs
-SPROUT_OPT_ON=fnspec           # comma list of default-off passes to enable
+SPROUT_OPT_OFF=cse,licm,spec   # comma list; absent = every pass runs
 SPROUT_OPT_STATS=1             # eprint static counts per pass
 ```
 
-A pass is **default-off** when `opt_config.default_off` says so; today that is `fnspec` alone
-([closure-specialisation-v0.md](closure-specialisation-v0.md)). It runs only when
-`SPROUT_OPT_ON` names it. `SPROUT_OPT_OFF` wins when both name a pass. `SPROUT_OPT_ON` naming a
-pass that is on by default enables nothing and warns.
+Every pass is on unless `SPROUT_OPT_OFF` names it; there is no default-off set.
 
 Env vars rather than CLI flags: `compile_driver.sprout:446-482` dispatches on positional list
 patterns, so an orthogonal flag would have to be threaded through every arm. `compiler.sprout`
@@ -266,8 +262,7 @@ pass, so both apply it identically — but the first landing needs the 2-step pr
 
 ## Compatibility and migration
 
-None. The passes are semantics-preserving and default ON, except default-off `fnspec`, which
-`SPROUT_OPT_ON=fnspec` enables. `SPROUT_OPT_OFF` and `SPROUT_OPT_ON` exist for measurement and
+None. The passes are semantics-preserving and default ON. `SPROUT_OPT_OFF` exists for measurement and
 bisection, not as a supported user-facing knob.
 
 ## Tests

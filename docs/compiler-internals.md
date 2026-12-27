@@ -986,6 +986,31 @@ On by default; `SPROUT_OPT_OFF=spec` turns it off.
   CPR routes it to that fn's `_worker` — the returned `Maybe`/tuple stays unboxed. This is what makes
   the rivers-demo `bake_tile` fully allocation-free (tuple SRA + devirt).
 
+## Copies at function arguments (`fnspec`)
+
+Design: `docs/closure-specialisation-v0.md`. `fnspec.sprout` runs after `specialise` and
+`scalar_copies`, on the resolved typed tree, on by default. The order matters: a function value at
+a scalar type is its scalar copy by then (`vec_from_list$Int`), so the copy binds a concrete creator
+and keeps the NOSCAN write. A call of a top-level function that
+passes a lambda literal or a top-level function name for a parameter the callee only calls, or
+passes on, goes to a copy of the callee with that parameter bound. The closure is never built and
+`match f(x)` is a direct call, which CPR routes. `fn_admit.sprout` decides which calls qualify;
+`fn_census.sprout` counts the same verdicts.
+
+- **Names.** A copy is `g$fn_<binds>`: `<i>_<f>` per bound position, joined by `_`, with every
+  character of `f` outside `[A-Za-z0-9_]` written `_`. A lifted lambda is `<holder>$lam<k>`:
+  `<holder>` is the IR name of the declaration holding it (`$spec_` suffix kept), `<k>` its ordinal.
+- **Captures.** The lifted lambda takes its captures (sorted by name), then its own parameters, all
+  `borrowing`, so in-place reuse never fires on a value the caller still holds. In the copy the
+  bound parameter becomes one `borrowing` parameter per capture, `$c<j>_<name>`. A `local`, `once`,
+  `borrowing` or linear capture declines the call.
+- **Budget.** `B_g` = `fnspec.max_chain_nodes` per chain, depth at most 3; `B_p` =
+  `fnspec.program_share` parts per ten thousand of the live nodes (never below `B_g`) per program.
+  Calls in a self-tail-calling holder are admitted first, then smallest chain first; one over
+  budget is declined (`budget_g`, `budget_p`).
+- **Debugging.** `SPROUT_OPT_OFF=fnspec` turns the pass off; `SPROUT_TRACE_FNSPEC=1` prints a line
+  per admitted call, copy and decline (`docs/debugging.md`).
+
 ## A function is live only if some `TVar` names it
 
 `dce.elim_unreachable` (`stdlib/compiler/dce.sprout`) drops every declaration the

@@ -80,13 +80,22 @@ closure_target() { grep -oE '@__sprout_sclo\.[^ ,)]+' <<<"$1" | head -1 | sed 's
 
 calls() { grep -qF -e "call i64 @$2(" <<<"$1"; }
 
-# Whether a body reaches `$2`: a call, or a closure whose function calls it or is it.
+# Whether a body reaches `$2`: a call, or a closure whose function calls it or is it. A call
+# into a `fnspec` copy (`g$fn_<binds>`) is followed too, to depth `$3` (default 4): the copy
+# binds the function argument, so the creator sits below it, not in the caller.
 reaches() {
-  local target; target="$(closure_target "$1")"
+  local depth="${3:-4}" target callee
   calls "$1" "$2" && return 0
-  [ -n "$target" ] || return 1
-  [ "$target" = "$2" ] && return 0
-  calls "$(ir_fn_body "$CLL" "$target")" "$2"
+  [ "$depth" -gt 0 ] || return 1
+  target="$(closure_target "$1")"
+  if [ -n "$target" ]; then
+    [ "$target" = "$2" ] && return 0
+    reaches "$(ir_fn_body "$CLL" "$target")" "$2" $((depth - 1)) && return 0
+  fi
+  for callee in $(grep -oE 'call [^@]*@[^ (]*\$fn_[^ (]*\(' <<<"$1" | sed -E 's/^call [^@]*@//; s/\($//'); do
+    reaches "$(ir_fn_body "$CLL" "$callee")" "$2" $((depth - 1)) && return 0
+  done
+  return 1
 }
 
 # A function in the fixture calls the copy `$2` and no longer the original `$3`.
