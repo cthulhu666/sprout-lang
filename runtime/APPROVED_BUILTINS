@@ -53,6 +53,11 @@
 #     name with `sprout_chandle_` in place of `c_handle_` (listed below), with the type key the
 #     compiler adds, so there is no @c_handle_* symbol to allowlist. Their `extern fn` is never
 #     declared.
+#   c_listener — stdlib.foreign, docs/c-listeners-v0.md. A COMPILER INTRINSIC with no C definition:
+#     `c_listener(f, capacity)` is a call of `sprout_listener_open` with the slot and the word count
+#     the compiler writes for top-level function `f`, so there is no @c_listener symbol to
+#     allowlist. Its `extern fn` is never declared. The other `c_listener_*` names are Sprout code
+#     over the eight `sprout_listener_*` symbols below.
 #   sprout_callback_no_park — the runtime's own failure for a parking operation inside a callback,
 #     called from C by every may-park entry. No Sprout name and no `declare`: not a builtin.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
@@ -146,6 +151,14 @@ sprout_handler_pop  # removes the head frame; traps when it is not the head, whi
 sprout_handler_lookup  # the first installed frame carrying a label, for a perform; traps when none does. Reads the per-task list head, as sprout_handler_push. docs/effect-handlers-v0.md §8.
 sprout_handler_mask  # runs a branch outside its own handle: saves the head and masked frame in the frame, which may be old, so each store takes the write barrier. Per-task scheduler state, as sprout_handler_push. docs/effect-handlers-v0.md §8.
 sprout_handler_unmask  # restores the head and masked frame saved by the latest mask. Per-task scheduler state, as sprout_handler_push. docs/effect-handlers-v0.md §8.
+sprout_listener_close  # closes a C listener: stops it, bumps the generation, frees the ring, closes the pipe and reports the dropped, refused and late counts (docs/c-listeners-v0.md L3a). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_count  # reads a C listener's refused, late or stopped count, or the process-wide unheard count (docs/c-listeners-v0.md §6). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_open  # opens the queue of a C listener: allocates the state block, ring and pipe, bumps the generation and publishes the state in the function's slot (docs/c-listeners-v0.md §7). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_park  # parks the task on a C listener's pipe through the poller with a deadline, and is a parking entry (`sprout_no_park_check`) (docs/c-listeners-v0.md §6). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_post  # queues one call of a C listener from any thread, under the state's mutex, with no GC call and no Sprout code (docs/c-listeners-v0.md §6). a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_queued  # the count of calls a C listener has queued, read under its mutex by `poll` and `wait` (docs/c-listeners-v0.md §6). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_stop  # marks a C listener stopped under its mutex and wakes a waiter (docs/c-listeners-v0.md L3a). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
+sprout_listener_take  # takes the oldest queued call of a C listener into a word buffer on the runtime thread, keeping the pipe invariant (docs/c-listeners-v0.md §6). Same justification as sprout_listener_post: a foreign thread may not touch GC memory or run Sprout, so the queue it posts to and the state it shares with the runtime thread are C (docs/c-listeners-v0.md §7); correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6). Approved by Kuba, c-listeners §7
 sprout_register_ctor
 sprout_set_argv
 sprout_tag

@@ -1,1 +1,1 @@
-runtime error: callback called from a thread the runtime did not start
+runtime error: callback called from a thread the runtime did not start; a callback C calls from its own threads needs `c_listener`

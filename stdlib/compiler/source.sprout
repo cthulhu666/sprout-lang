@@ -393,11 +393,16 @@ export let foreign_handle_live_name: String = "c_handle_live"
 export fn is_keyed_handle_name(name: String) -> Bool =
   name == foreign_handle_new_name || name == foreign_handle_get_name || name == foreign_handle_free_name
 
+# `c_listener(f, capacity)`, a C function pointer any thread may call (docs/c-listeners-v0.md §6). Checked
+# at the call site like `c_callback`, and never a value; ast_to_ir writes the slot, the thunk and the
+# dispatch of `f` and calls `sprout_listener_open`.
+export let foreign_listener_name: String = "c_listener"
+
 let foreign_intrinsic_set: Set String =
   set_from_list(list_append(list_append(foreign_load_names, foreign_store_names),
                             [foreign_copy_name, foreign_fill_name, foreign_lend_name,
                              foreign_callback_name, foreign_handle_new_name, foreign_handle_get_name,
-                             foreign_handle_free_name, foreign_handle_live_name]))
+                             foreign_handle_free_name, foreign_handle_live_name, foreign_listener_name]))
 
 export fn is_foreign_intrinsic(name: String) -> Bool =
   set_member(name, foreign_intrinsic_set)
@@ -418,7 +423,14 @@ export fn handle_value_message(name: String) -> String =
   let arg = if name == foreign_handle_new_name then "v" else "p"
   in `${name} is no value: call it as \`${name}(${arg})\``
 
+export let listener_value_message: String =
+  "c_listener is not a value: call it as `c_listener(f, capacity)`"
+
 export let callback_argument_message: String = "c_callback needs a top-level function name"
+
+export let listener_argument_message: String = "c_listener needs a top-level function name"
+
+export let listener_main_message: String = "`main` cannot be a C listener"
 
 export let callback_main_message: String = "`main` cannot be a C callback"
 

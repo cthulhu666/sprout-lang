@@ -256,7 +256,10 @@ A C function pointer carries no closure: the thunk is a static function per `f` 
 - *Typical workloads.* Completion callbacks of thread pools, job systems and async libraries (one
   call per job, scalars and a userdata pointer). Not audio, not struct-view callbacks (non-goals).
 - *Performance is measured.* §8: post cost on the foreign thread, latency to `f`, the cost of
-  parking per `wait` batch.
+  parking per `wait` batch. Measured (`bench/results-2026-12-27-listener.md`, Apple M3 Pro): a post
+  is 5.6 ns; post to `f` is p50 15 us and p99 136 us with the runtime thread idle in `wait`, p50 27 us
+  and p99 75 us with it busy in 50 us slices and polling; a `wait` loop ran 17.5 x 10^6 calls/s
+  against 10.7 x 10^6 for a `poll` loop, in bursts of 100.
 - *Cited premises.* The prior-art rows are facts about those systems; none is relied on as a theorem.
 
 ## 6. Semantics (with L1a, L2a, L3a, L4a, L5a, L6a)
@@ -414,9 +417,9 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
   closed, `task_spawn` capturing a borrowed `CListener`, `c_handle_new` of a `CListener`; the
   remaining `c_callback` signature errors under `c_listener`.
 - A user's own type named `CListener` in another module still compiles.
-- Measurements, `bench/results-<date>-listener.md`: post cost on a foreign thread (median ns),
-  latency from post to `f` with an idle and a busy runtime thread (p50, p99), and calls per second
-  through a `wait` loop against a `poll` loop.
+- Measurements, `bench/results-2026-12-27-listener.md` (`bench/c_listener/bench.sh`): post cost on a
+  foreign thread (median ns), latency from post to `f` with an idle and a busy runtime thread (p50,
+  p99), and calls per second through a `wait` loop against a `poll` loop. Numbers in §5.
 - Stage 2 only (`check-approved-builtins` fails on a name no `extern fn` or `declare` uses, so the
   entries cannot land with the runtime alone): the eight `APPROVED_BUILTINS` entries; a smoke shape
   `18_c_listener.spr` added to the header-IR inputs of the `check-approved-builtins` recipe, as
@@ -434,7 +437,27 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
    closed listener or for `ms <= 0`; on Windows `open` returns the Resources code until the loopback
    pair lands. `just c-runtime-test-tsan` runs the post-from-threads test under ThreadSanitizer
    (`tests/c_runtime/listeners.c`, `queue` mode; the `park` mode runs in the plain and ASan runs).
-2. Compiler and stdlib: the intrinsic, thunk, dispatch, poll, wait, stop, e2e, type errors, docs.
+2. ~~Compiler and stdlib: the intrinsic, thunk, dispatch, poll, wait, stop, e2e, type errors, docs.~~
+   Landed. Deviations from §7:
+   - **The thunk converts the words fully.** `§7` had the dispatch convert each word "as an extern
+     result is converted". The thunk does it (`callback_param_convs`, the same conversion a
+     `c_callback` thunk makes), so the stack array holds Sprout `i64`s and the dispatch only loads
+     them and calls `f`. One conversion routine, and no C class in the dispatch.
+   - **Three of the eight builtins are compiler-declared, five are private externs.** `open`, `post`
+     and `take` are `declare`s the module writes itself (`listener_runtime_text`; a user `extern fn`
+     of one of the names is `extern_header_conflict`); `queued`, `park`, `stop`, `count` and `close`
+     are `extern fn`s in `stdlib/foreign.sprout`, not exported.
+   - **`wait` always calls `sprout_listener_park(st, 0)` first.** `park` runs
+     `sprout_no_park_check("c_listener_wait")` before its `ms <= 0` shortcut, so the call is the entry
+     check: `wait` traps in a callback whatever `ms` is and whether or not a call is queued, as a
+     parking entry must (D3a), instead of only when it would have parked.
+   - **`close` reads its counts through a `Buffer`.** `out3` is a 24-byte `buffer_alloc` lent with
+     `unsafe_with_ptr` and read with `unsafe_peek_i64`: no runtime change was needed.
+   - **`IRListenerAddr`** is the one new IR op: the address of a function's slot global or of its
+     thunk. Lowering writes the slot, the thunk and the three declares the first time a module meets
+     the function. The dispatch is an ordinary lifted function (`__sprout_listen$<f>`), memoised in
+     `eta_wrappers_ref` under `ls$<f>`, and `CListener` holds it as a static closure.
+   - Measurements: `bench/results-2026-12-27-listener.md`.
 
 ## 10. Compatibility and docs
 

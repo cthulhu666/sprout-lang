@@ -1,0 +1,20 @@
+module main
+
+import stdlib.foreign (CWait, WaitRan, WaitTimedOut, WaitStopped)
+import stdlib.task (TaskStatus, Running, Cancelled, TimedOut)
+
+# `CWait`'s constructors carry a `Wait` prefix because `stdlib.task.TaskStatus` exports a `TimedOut`, and
+# two imported constructors of one name are an error: both import, side by side (docs/c-listeners-v0.md §7).
+
+fn describe(w: CWait, s: TaskStatus) -> String =
+  let wait_text = match w with
+                  | WaitRan n -> `ran ${n}`
+                  | WaitTimedOut -> "timed out"
+                  | WaitStopped -> "stopped"
+      status_text = match s with
+                    | Running -> "running"
+                    | Cancelled -> "cancelled"
+                    | TimedOut -> "task timed out"
+  in `${wait_text}, ${status_text}`
+
+fn main() -> Unit !{IO} = print(describe(WaitTimedOut, TimedOut))

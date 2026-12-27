@@ -1,0 +1,25 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback, c_listener, c_listener_fn, c_listener_wait, c_listener_close)
+
+# The trap does not depend on the queue: a `wait` with a call already queued traps too, on entry,
+# before it would have run it (D3a, docs/c-callbacks-v0.md), so a program cannot pass a test by luck.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_void(f: Ptr Const Unit) -> Unit !{IO}
+
+fn ran() -> Unit !{IO} = print("ran")
+
+fn cb() -> Int !{IO} =
+  do
+    let Ok l = c_listener(ran, 4) else Err _ -> 1
+    call_void(c_listener_fn(l))
+    let w = c_listener_wait(l, 100)
+    print("waited")
+    let closed = c_listener_close(l)
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

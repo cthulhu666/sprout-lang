@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (c_listener, c_listener_poll)
+
+# A listener is linear: polling it borrows it, so a program that never closes it leaks it.
+
+fn done(job: Int) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l -> print(to_string(c_listener_poll(l)))
+  | Err _ -> ()

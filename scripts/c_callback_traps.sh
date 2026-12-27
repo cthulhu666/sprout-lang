@@ -25,6 +25,9 @@
 #   foreign_thread   C calls the callback from a pthread: exit 70 and the message, no Sprout code runs.
 #   depth_restored   two nested callbacks that return leave nothing behind: a parking operation after
 #                    them works.
+#   listener_poll_parks, listener_wait_in_callback, listener_wait_queued
+#                    a C listener inside a callback (docs/c-listeners-v0.md §6): `poll` runs a function that
+#                    parks and it traps; `wait` traps on entry, the queue empty or not.
 #   nested_park      the converse: an inner callback that returns lowers the depth by one, not to zero,
 #                    so the outer callback, still running, traps on a parking operation after it.
 #
@@ -71,7 +74,10 @@ abort_match|1
 terminal_restore|1
 foreign_thread|70
 depth_restored|0
-nested_park|1"
+nested_park|1
+listener_poll_parks|1
+listener_wait_in_callback|1
+listener_wait_queued|1"
 
 # `openpty` (helper.c) is in libutil on an older glibc.
 case "$(uname -s)" in Linux) LIBS="-lm -lutil" ;; *) LIBS="-lm" ;; esac

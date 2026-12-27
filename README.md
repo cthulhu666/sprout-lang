@@ -263,8 +263,14 @@ write `range_down(5, 1)`
 - **C calling Sprout** — `c_callback(f)` gives C a function pointer to a top-level Sprout function
   with scalar, `Ptr` and by-value extern-type (struct) parameters and result, for libraries such as
   `qsort` and WebGPU (a struct needs `--target`). A closure, a name C can look up and a call from a
-  thread the runtime did not start are not supported (the last exits the process); a callback that would park the task (a channel, sleep or
+  thread the runtime did not start are not supported (the last exits the process, and names
+  `c_listener`); a callback that would park the task (a channel, sleep or
   socket wait) stops the program. See [c-callbacks-v0.md](./docs/c-callbacks-v0.md), #926.
+- **C calling Sprout from its own threads** — `c_listener(f, capacity)` gives C a function pointer any
+  thread may call: the call is queued and the program runs `f` on its own task with
+  `c_listener_poll` or `c_listener_wait`. `f` returns `Unit` and takes scalars and pointers, so C
+  gets no result and no struct by value; a pointer argument is the library's, valid only during
+  its call. One listener per function is open at a time. See [c-listeners-v0.md](./docs/c-listeners-v0.md), #926.
 - **C userdata** — `c_handle_new(v)` keeps a Sprout value alive and gives C a pointer to pass as
   userdata; `c_handle_get(p)` returns it inside a callback, typed, and `c_handle_free(p)` frees it.
   The value's type is ground and not linear, and the target has 64-bit pointers. A handle is a

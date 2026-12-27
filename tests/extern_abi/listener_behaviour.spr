@@ -1,0 +1,293 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, CListener, CListenerError, CListenerClosed, CWait, ListenerBusy, ListenerCapacity)
+import stdlib.foreign (ListenerResources, WaitRan, WaitTimedOut, WaitStopped, c_listener, c_listener_fn, c_listener_wait)
+import stdlib.foreign (c_listener_poll, c_listener_close, c_listener_stopper, c_listener_stop, c_listener_refused)
+import stdlib.foreign (c_listener_late, c_listener_unheard, c_handle_new, c_handle_get, c_handle_free, cast_ptr, null_ptr)
+import stdlib.task (Scope, with_scope, task_spawn, task_yield, task_sleep)
+import stdlib.time (now_micros)
+
+# What a C listener does at its edges (docs/c-listeners-v0.md §6, §8): a call from the runtime thread
+# inside a foreign call, a wait that times out, `ms <= 0`, a timeout with calls queued, a drain stopped
+# from another task, a function that posts to its own listener, a busy function, a bad capacity, a
+# reopen with a late call, a stale stop token, the counts, and a steady producer beside a timer task.
+# The recipe runs this at -O0, -O2 and under SPROUT_GC_STRESS=1.
+
+extern fn call_direct(f: Ptr Const Unit, job: Int, ctx: Ptr Const Unit) -> Unit !{IO}
+extern fn call_direct1(f: Ptr Const Unit, job: Int) -> Unit !{IO}
+extern fn remember(f: Ptr Const Unit, ctx: Ptr Const Unit) -> Unit !{IO}
+extern fn recall(job: Int) -> Unit !{IO}
+extern fn recall1(job: Int) -> Unit !{IO}
+extern fn post_later(f: Ptr Const Unit, ctx: Ptr Const Unit, job: Int, delay_ms: Int) -> Unit !{IO}
+extern fn post_steady(f: Ptr Const Unit, ctx: Ptr Const Unit, count: Int, gap_us: Int) -> Unit !{IO}
+extern fn threads_join() -> Unit !{IO}
+
+# The calls the sections post: `done` says what ran, `quiet` only counts (the steady producer posts
+# hundreds), `again` posts to its own listener through C.
+fn done(job: Int, ctx: Ptr Const (CHandle (Ref Int))) -> Unit !{IO} =
+  match c_handle_get(ctx) with
+  | Ok total ->
+      do
+        print(`ran ${job}`)
+        ref_write(total, ref_read(total) + job)
+  | Err _ -> print(`stale context, job ${job}`)
+
+fn quiet(job: Int, ctx: Ptr Const (CHandle (Ref Int))) -> Unit !{IO} =
+  match c_handle_get(ctx) with
+  | Ok total -> ref_write(total, ref_read(total) + 1)
+  | Err _ -> print("quiet: stale context")
+
+fn again(n: Int) -> Unit !{IO} =
+  do
+    print(`again ${n}`)
+    if n > 0 then recall1(n - 1) else ()
+
+fn show_wait(w: CWait) -> String =
+  match w with
+  | WaitRan n -> `WaitRan ${n}`
+  | WaitTimedOut -> "WaitTimedOut"
+  | WaitStopped -> "WaitStopped"
+
+fn show_error(e: CListenerError) -> String =
+  match e with
+  | ListenerBusy -> "ListenerBusy"
+  | ListenerCapacity n -> `ListenerCapacity ${n}`
+  | ListenerResources -> "ListenerResources"
+
+fn show_closed(name: String, c: CListenerClosed) -> Unit !{IO} =
+  print(`${name}: closed, dropped ${c.dropped} refused ${c.refused} late ${c.late}`)
+
+fn release(ctx: Ptr Const (CHandle (Ref Int))) -> Unit !{IO} =
+  match c_handle_free(ctx) with
+  | Ok _ -> ()
+  | Err _ -> print("release: stale handle")
+
+fn close_quiet(l: CListener) -> Unit !{IO} =
+  do
+    let c = c_listener_close(l)
+    ()
+
+# --- a call from the runtime thread inside a foreign call is queued, not run there ---
+
+fn section_inline() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx = c_handle_new(total)
+    let Ok l = c_listener(done, 8) else Err e -> print(`inline: ${show_error(e)}`)
+    let thunk = c_listener_fn(l)
+    call_direct(thunk, 7, cast_ptr(ctx))
+    call_direct(thunk, 8, cast_ptr(ctx))
+    print(`inline: total before poll ${ref_read(total)}`)
+    print(`inline: poll ran ${c_listener_poll(l)}`)
+    print(`inline: total ${ref_read(total)}`)
+    show_closed("inline", c_listener_close(l))
+    release(ctx)
+
+# --- a wait that times out, ms <= 0, and a zero wait that still runs what is queued ---
+
+fn section_timeouts() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx = c_handle_new(total)
+    let Ok l = c_listener(done, 8) else Err e -> print(`timeouts: ${show_error(e)}`)
+    let thunk = c_listener_fn(l)
+    print(`timeouts: wait 20 ms, ${show_wait(c_listener_wait(l, 20))}`)
+    print(`timeouts: wait 0 ms, ${show_wait(c_listener_wait(l, 0))}`)
+    print(`timeouts: wait -5 ms, ${show_wait(c_listener_wait(l, -5))}`)
+    call_direct(thunk, 1, cast_ptr(ctx))
+    call_direct(thunk, 2, cast_ptr(ctx))
+    print(`timeouts: wait 0 ms with 2 queued, ${show_wait(c_listener_wait(l, 0))}`)
+    print(`timeouts: wait 0 ms again, ${show_wait(c_listener_wait(l, 0))}`)
+    show_closed("timeouts", c_listener_close(l))
+    release(ctx)
+
+# --- a timeout with a call queued runs the call: another task keeps the pump from the poller, so
+# the deadline has passed, and the byte is in the pipe, by the time the wait wakes ---
+
+fn spin_until(deadline_us: Int) -> Unit !{IO} =
+  if now_micros() >= deadline_us then ()
+  else
+    do
+      task_yield()
+      spin_until(deadline_us)
+
+fn queued_timeout(s: Scope) -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx = c_handle_new(total)
+    let Ok l = c_listener(done, 8) else Err e -> print(`late: ${show_error(e)}`)
+    task_spawn(s, \_ -> spin_until(now_micros() + 100000))
+    post_later(c_listener_fn(l), cast_ptr(ctx), 5, 10)
+    print(`late: wait 30 ms, ${show_wait(c_listener_wait(l, 30))}`)
+    threads_join()
+    show_closed("late", c_listener_close(l))
+    release(ctx)
+
+fn section_queued_timeout() -> Unit !{IO} = with_scope(queued_timeout)
+
+# --- a drain task owns the listener and ends when another task stops it ---
+
+fn drain_until_stopped(l: CListener) -> CListenerClosed !{IO} =
+  match c_listener_wait(l, 5000) with
+  | WaitRan _ -> drain_until_stopped(l)
+  | WaitTimedOut -> drain_until_stopped(l)
+  | WaitStopped -> c_listener_close(l)
+
+fn stop_scope(s: Scope) -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx = c_handle_new(total)
+    let Ok l = c_listener(done, 8) else Err e -> print(`stop: ${show_error(e)}`)
+    let thunk = c_listener_fn(l)
+    let stop = c_listener_stopper(l)
+    task_spawn(s, \_ -> show_closed("stop", drain_until_stopped(l)))
+    task_yield()
+    call_direct(thunk, 1, cast_ptr(ctx))
+    task_sleep(20)
+    c_listener_stop(stop)
+    call_direct(thunk, 2, cast_ptr(ctx))
+    task_sleep(20)
+    print(`stop: total ${ref_read(total)}`)
+    release(ctx)
+
+fn section_stop() -> Unit !{IO} = with_scope(stop_scope)
+
+# --- a function that posts to its own listener while `poll` runs it: the new call waits for the
+# next entry ---
+
+fn section_reposter() -> Unit !{IO} =
+  do
+    let Ok l = c_listener(again, 8) else Err e -> print(`reposter: ${show_error(e)}`)
+    remember(c_listener_fn(l), null_ptr)
+    call_direct1(c_listener_fn(l), 2)
+    print(`reposter: poll ${c_listener_poll(l)}`)
+    print(`reposter: poll ${c_listener_poll(l)}`)
+    print(`reposter: poll ${c_listener_poll(l)}`)
+    print(`reposter: poll ${c_listener_poll(l)}`)
+    close_quiet(l)
+
+# --- one open listener per function, and the capacities that cannot be ---
+
+fn try_open(label: String, capacity: Int) -> Unit !{IO} =
+  match c_listener(done, capacity) with
+  | Ok l ->
+      do
+        print(`${label}: open`)
+        close_quiet(l)
+  | Err e -> print(`${label}: ${show_error(e)}`)
+
+fn section_busy() -> Unit !{IO} =
+  do
+    let Ok l = c_listener(done, 8) else Err e -> print(`busy: ${show_error(e)}`)
+    try_open("busy: second open", 8)
+    close_quiet(l)
+    try_open("busy: after close", 8)
+
+fn section_capacity() -> Unit !{IO} =
+  do
+    try_open("capacity 1", 1)
+    try_open("capacity 0", 0)
+    try_open("capacity -3", -3)
+    try_open("capacity 2^32 + 1", 4294967297)
+    try_open("capacity max", 9223372036854775807)
+
+# --- a call made for one listener that arrives after the next opened runs under the next: its stale
+# handle is an Err, as a value ---
+
+fn section_reopen() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx1 = c_handle_new(total)
+    let Ok l1 = c_listener(done, 8) else Err e -> print(`reopen: ${show_error(e)}`)
+    remember(c_listener_fn(l1), cast_ptr(ctx1))
+    close_quiet(l1)
+    release(ctx1)
+    let Ok l2 = c_listener(done, 8) else Err e -> print(`reopen: ${show_error(e)}`)
+    recall(9)
+    print(`reopen: poll ${c_listener_poll(l2)}`)
+    close_quiet(l2)
+
+# --- a stop token of a closed listener does nothing, to the closed one or the next ---
+
+fn section_stale_stop() -> Unit !{IO} =
+  do
+    let Ok l1 = c_listener(done, 8) else Err e -> print(`stale stop: ${show_error(e)}`)
+    let stale = c_listener_stopper(l1)
+    close_quiet(l1)
+    let Ok l2 = c_listener(done, 8) else Err e -> print(`stale stop: ${show_error(e)}`)
+    c_listener_stop(stale)
+    print(`stale stop: next listener, ${show_wait(c_listener_wait(l2, 0))}`)
+    close_quiet(l2)
+
+# --- the counts: a full ring refuses, a stopped listener counts late, a closed function is unheard ---
+
+fn section_counts() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let ctx = c_handle_new(total)
+    let Ok l = c_listener(done, 2) else Err e -> print(`counts: ${show_error(e)}`)
+    let thunk = c_listener_fn(l)
+    call_direct(thunk, 1, cast_ptr(ctx))
+    call_direct(thunk, 2, cast_ptr(ctx))
+    call_direct(thunk, 3, cast_ptr(ctx))
+    call_direct(thunk, 4, cast_ptr(ctx))
+    call_direct(thunk, 5, cast_ptr(ctx))
+    print(`counts: refused ${c_listener_refused(l)}, late ${c_listener_late(l)}`)
+    c_listener_stop(c_listener_stopper(l))
+    call_direct(thunk, 6, cast_ptr(ctx))
+    print(`counts: refused ${c_listener_refused(l)}, late ${c_listener_late(l)}`)
+    print(`counts: wait after stop, ${show_wait(c_listener_wait(l, 0))}`)
+    print(`counts: wait when drained, ${show_wait(c_listener_wait(l, 0))}`)
+    show_closed("counts", c_listener_close(l))
+    let before = c_listener_unheard()
+    call_direct(thunk, 7, cast_ptr(ctx))
+    print(`counts: unheard after close +${c_listener_unheard() - before}`)
+    release(ctx)
+
+# --- a steady producer and a drain loop: a timer task still fires while calls keep arriving ---
+
+fn tick(ticks: Ref Int, left: Int) -> Unit !{IO} =
+  if left <= 0 then ()
+  else
+    do
+      task_sleep(10)
+      ref_write(ticks, ref_read(ticks) + 1)
+      tick(ticks, left - 1)
+
+fn drain_count(l: borrowing CListener, seen: Ref Int, total: Int) -> Unit !{IO} =
+  if ref_read(seen) >= total then ()
+  else
+    match c_listener_wait(l, 2000) with
+    | WaitRan _ -> drain_count(l, seen, total)
+    | w -> print(`steady: ${show_wait(w)}`)
+
+fn steady_scope(s: Scope) -> Unit !{IO} =
+  do
+    let seen = ref_new(0)
+    let ticks = ref_new(0)
+    let ctx = c_handle_new(seen)
+    let Ok l = c_listener(quiet, 512) else Err e -> print(`steady: ${show_error(e)}`)
+    task_spawn(s, \_ -> tick(ticks, 3))
+    post_steady(c_listener_fn(l), cast_ptr(ctx), 400, 200)
+    drain_count(l, seen, 400)
+    threads_join()
+    print(`steady: seen ${ref_read(seen)}`)
+    show_closed("steady", c_listener_close(l))
+    release(ctx)
+    print(`steady: timer ticks so far ${ref_read(ticks)}`)
+
+fn section_steady() -> Unit !{IO} = with_scope(steady_scope)
+
+fn main() -> Unit !{IO} =
+  do
+    section_inline()
+    section_timeouts()
+    section_queued_timeout()
+    section_stop()
+    section_reposter()
+    section_busy()
+    section_capacity()
+    section_reopen()
+    section_stale_stop()
+    section_counts()
+    section_steady()

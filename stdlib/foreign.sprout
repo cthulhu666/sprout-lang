@@ -7,10 +7,12 @@ import stdlib.bytes as bytes
 # byte offset, bulk copy and fill, and a `Buffer` of GC-owned mutable bytes. Design:
 # docs/foreign-memory-v0.md.
 #
-# The loads, stores, copy, fill, `c_callback`, `c_handle_*` and the private lend are compiler
-# intrinsics, like `stdlib.bits`: a load or store is one unaligned LLVM instruction, and a
+# The loads, stores, copy, fill, `c_callback`, `c_listener`, `c_handle_*` and the private lend are
+# compiler intrinsics, like `stdlib.bits`: a load or store is one unaligned LLVM instruction, and a
 # `c_handle_*` call is one call of a `sprout_chandle_*` runtime function with a type key the
-# compiler adds. The other `unsafe_` names are Sprout functions. Only this module may declare the
+# compiler adds. `c_listener` is one call of `sprout_listener_open` with the slot and the thunk
+# the compiler writes for `f`; the other `c_listener_*` functions are Sprout over the private
+# `sprout_listener_*` externs. The other `unsafe_` names are Sprout functions. Only this module may declare the
 # intrinsics; call them by bare name, since an extern is never qualified.
 
 # Capability markers. Abstract: no importer builds a value; they only index a `Ptr`.
@@ -190,6 +192,141 @@ export extern fn c_handle_new(v: a) -> Ptr Const (CHandle a) !{IO}
 export extern fn c_handle_get(p: Ptr m (CHandle a)) -> Result CHandleError a !{IO}
 export extern fn c_handle_free(p: Ptr m (CHandle a)) -> Result CHandleError Unit !{IO}
 export extern fn c_handle_live() -> Int !{IO}
+
+# --- C listeners: C calls Sprout from a thread of its own (docs/c-listeners-v0.md) ---
+
+# What `c_listener(f, capacity)` returns: a queue of calls to `f` that any C thread may post to, and
+# that the program drains with `c_listener_poll` or `c_listener_wait`. Linear, so it is closed exactly
+# once. Holds the state address and the generation of this open, the address of the thunk C calls, and
+# the dispatch that takes the oldest call and runs `f`; no program builds one.
+export type linear CListener =
+  | CListener Int Int Int (Int -> Bool !{IO})
+
+# Names one open of a listener. Plain and copyable, so a task can stop a drain it does not hold.
+export type CListenerStop =
+  | CListenerStop Int Int
+
+export type CListenerError (..) =
+  | ListenerBusy
+  | ListenerCapacity Int
+  | ListenerResources
+
+# The outcome of `c_listener_wait`. Prefixed: `stdlib.task.TaskStatus` has a `TimedOut`.
+export type CWait (..) =
+  | WaitRan Int
+  | WaitTimedOut
+  | WaitStopped
+
+# What a closed listener counted: calls still queued and not run, calls refused for a full queue,
+# and calls that arrived after the stop.
+export type CListenerClosed (..) = (dropped: Int, refused: Int, late: Int)
+
+# `c_listener(f, capacity)` opens a queue of `capacity` calls to top-level function `f`, which C
+# calls through `c_listener_fn(l)` from any thread. `f` is held to what `c_callback` takes, its
+# result is `Unit` and its parameters are scalars or pointers. `f` is named, and the call is no
+# value. One listener per function is open at a time: a second open is `Err(ListenerBusy)`. A
+# `capacity` below 1 or above 2^32 is `Err(ListenerCapacity capacity)`.
+export extern fn c_listener(f: a, capacity: Int) -> Result CListenerError CListener !{IO}
+
+# The address of the thunk to hand to C, the same for every listener of `f`.
+export fn c_listener_fn(l: borrowing CListener) -> Ptr Const Unit =
+  match l with
+  | CListener _ _ thunk _ -> ptr_from_int(thunk)
+
+# The runtime half. Private: each takes the state address `c_listener` returned, which only this
+# module sees, and `park` is a parking entry (`sprout_no_park_check`).
+extern fn sprout_listener_queued(st: Int) -> Int !{IO}
+extern fn sprout_listener_park(st: Int, ms: Int) -> Int !{IO}
+extern fn sprout_listener_stop(st: Int, generation: Int) -> Int !{IO}
+extern fn sprout_listener_count(st: Int, which: Int) -> Int !{IO}
+extern fn sprout_listener_close(st: Int, generation: Int, out3: Ptr Mut Unit) -> Int !{IO}
+
+# Runs at most the `left` calls queued when the entry began, and counts those that ran. A call
+# queued while one runs waits for the next entry, so a steady producer cannot hold a drain.
+fn run_queued(st: Int, dispatch: Int -> Bool !{IO}, left: Int, ran: Int) -> Int !{IO} =
+  if left <= 0 then ran
+  else
+    do
+      took <- dispatch(st)
+      if took then run_queued(st, dispatch, left - 1, ran + 1) else ran
+
+fn drain_queued(st: Int, dispatch: Int -> Bool !{IO}) -> Int !{IO} =
+  do
+    k <- sprout_listener_queued(st)
+    run_queued(st, dispatch, k, 0)
+
+# Runs the calls queued now, without parking, and returns how many ran. For a loop that owns the
+# thread and may never reach the poller. Inside a `c_callback` the calls run at callback depth, so
+# `f` may not park there.
+export fn c_listener_poll(l: borrowing CListener) -> Int !{IO} =
+  match l with
+  | CListener st _ _ dispatch -> drain_queued(st, dispatch)
+
+# Runs the calls already queued; with none, parks on the listener until a call arrives, the
+# listener is stopped or `ms` milliseconds pass, then runs those queued. `WaitRan n` for n > 0 calls
+# run, `WaitStopped` once stopped with nothing queued, else `WaitTimedOut`. `ms <= 0` never parks. A
+# timeout never leaves a queued call unrun. A parking entry: it traps inside a `c_callback`, and the
+# park returns only once the pump reaches the poller, so it is no entry for a loop of `task_yield`.
+export fn c_listener_wait(l: borrowing CListener, ms: Int) -> CWait !{IO} =
+  match l with
+  | CListener st _ _ dispatch ->
+      do
+        # The entry check, before any fast path, so a call from a callback traps with calls queued too.
+        _ <- sprout_listener_park(st, 0)
+        n <- drain_queued(st, dispatch)
+        stopped <- sprout_listener_count(st, 3)
+        if n > 0 then WaitRan(n)
+        else if stopped != 0 then WaitStopped
+        else if ms <= 0 then WaitTimedOut
+        else
+          do
+            _ <- sprout_listener_park(st, ms)
+            m <- drain_queued(st, dispatch)
+            stopped_now <- sprout_listener_count(st, 3)
+            if m > 0 then WaitRan(m) else if stopped_now != 0 then WaitStopped else WaitTimedOut
+
+export fn c_listener_stopper(l: borrowing CListener) -> CListenerStop =
+  match l with
+  | CListener st generation _ _ -> CListenerStop(st, generation)
+
+# Marks the listener stopped: every later call counts as late, and a waiter wakes. Calls queued
+# before the stop still run. A token whose listener was closed does nothing.
+export fn c_listener_stop(t: CListenerStop) -> Unit !{IO} =
+  match t with
+  | CListenerStop st generation ->
+      do
+        _ <- sprout_listener_stop(st, generation)
+        ()
+
+# Calls refused for a full queue, and calls that arrived after the stop, since the open.
+export fn c_listener_refused(l: borrowing CListener) -> Int !{IO} =
+  match l with
+  | CListener st _ _ _ -> sprout_listener_count(st, 0)
+
+export fn c_listener_late(l: borrowing CListener) -> Int !{IO} =
+  match l with
+  | CListener st _ _ _ -> sprout_listener_count(st, 1)
+
+# Calls to a function with no open listener (never opened, or closed), since the process began.
+export fn c_listener_unheard() -> Int !{IO} =
+  sprout_listener_count(0, 2)
+
+# Stops the listener if no one did and frees it. Never parks and runs no user code. After a stop and
+# a drain `dropped` is 0.
+export fn c_listener_close(l: CListener) -> CListenerClosed !{IO} =
+  match l with
+  | CListener st generation _ _ ->
+      do
+        b <- buffer_alloc(24)
+        unsafe_with_ptr(\p -> closed_counts(st, generation, p), b)
+
+fn closed_counts(st: Int, generation: Int, p: Ptr Mut Unit) -> CListenerClosed !{IO} =
+  do
+    _ <- sprout_listener_close(st, generation, p)
+    dropped <- unsafe_peek_i64(0, p)
+    refused <- unsafe_peek_i64(8, p)
+    late <- unsafe_peek_i64(16, p)
+    CListenerClosed(dropped = dropped, refused = refused, late = late)
 
 # --- the lend and the allocation behind it ---
 

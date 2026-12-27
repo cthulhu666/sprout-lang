@@ -1,0 +1,46 @@
+module main
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.foreign (CListener, CWait, WaitRan, WaitTimedOut, c_listener, c_listener_close, c_listener_wait)
+import testsupport.c_listener_user as user
+
+# The listener surface is `stdlib.foreign`'s only where those names are the ones in scope. A module's
+# own `CListener`, `CWait` and `c_listener*` live under its own canonical names, and a local named
+# `c_listener` is a local (docs/c-listeners-v0.md §10).
+
+fn done() -> Unit !{IO} = ()
+
+fn local_one(n: Int) -> Int =
+  let c_listener = \k -> k * 2
+  in c_listener(n)
+
+fn user_wait(ms: Int) -> String =
+  let l = user.c_listener(40, 2)
+      w = user.c_listener_wait(l, ms)
+      closed = user.c_listener_close(l)
+  in match w with
+     | user.WaitRan n -> `ran ${n} ${closed}`
+     | user.WaitTimedOut -> `timed out ${closed}`
+     | user.WaitStopped -> `stopped ${closed}`
+
+# The real one beside it, on the same names: open, wait with nothing queued, close.
+fn real_wait() -> String !{IO} =
+  match c_listener(done, 4) with
+  | Ok l ->
+      do
+        let w = c_listener_wait(l, 0)
+        let closed = c_listener_close(l)
+        match w with
+        | WaitRan n -> `ran ${n}`
+        | WaitTimedOut -> `timed out, dropped ${closed.dropped}`
+        | _ -> "stopped"
+  | Err _ -> "no listener"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "a module's own CListener and c_listener are ordinary", user_wait(10), "ran 42 84")
+    assert_eq(state, "a module's own CWait has its own constructors", user_wait(100), "timed out 84")
+    assert_eq(state, "a local named c_listener is called, not lowered", local_one(21), 42)
+    real_wait_text <- real_wait()
+    assert_eq(state, "the stdlib.foreign listener still opens beside them", real_wait_text, "timed out, dropped 0")
+    summary(state)

@@ -1959,11 +1959,6 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   cannot catch because a hand-written list is not a `match`. Left at `P3` per the report; raise on a
   second consumer.
 
-- [ ] `P2` **A C callback from a thread the runtime did not start exits the process.** The thunk
-  stops it (`docs/c-callbacks-v0.md` D4a), so thread-pool, job-system and async-library completion
-  callbacks cannot call Sprout. Stage 2B: a queue the foreign thread fills and the program drains
-  on the runtime thread (Node-API thread-safe functions, Dart `NativeCallable.listener`). Design:
-  `docs/c-listeners-v0.md`.
 - [ ] `P3` **A C listener cannot return a result to the foreign thread.** `c_listener` queues the
   call and C gets `void` (`docs/c-listeners-v0.md` L1c), so audio callbacks (PortAudio's
   `PaStreamCallback` returns `int` and fills a buffer) cannot be Sprout. A queue-and-wait form

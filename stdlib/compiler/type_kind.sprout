@@ -58,6 +58,10 @@ export let struct_call_result: ScalarWhy = ByRepresentation
 # a heap pointer (docs/c-handles-v0.md §6).
 export let c_handle_word: ScalarWhy = ByRepresentation
 
+# A C listener's state address, its open's generation and its word count: numbers, never a heap
+# pointer (docs/c-listeners-v0.md §7).
+export let c_listener_word: ScalarWhy = ByRepresentation
+
 # A constructor tag word (the `_argw` wrapper's tag parameter).
 export let ctor_tag: ScalarWhy = CtorTag
 

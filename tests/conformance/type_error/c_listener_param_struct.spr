@@ -1,0 +1,19 @@
+module main
+
+import stdlib.foreign (c_listener, c_listener_close)
+
+# A listener copies each argument into a queue slot, and a struct by value would copy a view of memory
+# the library frees on return (docs/c-listeners-v0.md L5a): scalars and pointers only.
+
+extern type Pair = (a: Int, b: Int)
+
+fn done(v: Pair) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l ->
+      do
+        let c = c_listener_close(l)
+        ()
+  | Err _ -> ()
+#~^^^^^^ ERROR

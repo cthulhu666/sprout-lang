@@ -783,6 +783,45 @@ by `ast_to_ir.translate_handle_call`, beside `c_callback`'s `translate_call_site
   triple for the ones `parse_triple` does not know; `x32`, `n32` and `ilp32` triples no longer
   parse). No target, or a 64-bit one, is accepted.
 
+### C listeners (`c_listener`)
+
+Design: `docs/c-listeners-v0.md`. `c_listener` is in `source.foreign_intrinsic_set`; a call is lowered
+by `ast_to_ir.translate_listener_call`, beside `translate_callback_call`.
+
+- **The check is `c_callback`'s.** `infer.listener_argument_error` takes the same name rule and
+  `unifier.record_callback_site` records the call with a listener flag; `checker.enforce_c_callbacks`
+  runs `callback_signature_error` for it with the prefix ``c_listener `f` `` and adds the two listener
+  rules (a `Unit` result, no struct parameter). No effect of `f` flows into the call: `f` runs in
+  `poll` and `wait`, so `c_listener` is `!{IO}` as declared.
+- **`IRListenerAddr r f slot? abi`** is the address of `f`'s slot global (`@"__sprout_listener.<f>"`) or
+  of its thunk (`@"<f>$listen"`). In `ir_rooting` it is a non-trigger with a never-heap result that
+  uses nothing, as `IRCFnPtr` is. `walk_listener_global` writes, once per `f` per module, the slot
+  (`linkonce_odr global ptr null`, not `constant`, not `unnamed_addr`), the thunk (`linkonce_odr`, so a
+  link of two modules keeps one) and, ahead of the first, `declare`s of `sprout_listener_open`, `post`
+  and `take`. A user `extern fn` of one of the three is `extern_header_conflict`
+  (`listener_runtime_names`).
+- **The thunk is text only** (`listener_thunk_text`): a `c_callback` thunk's parameter list and
+  conversions (`callback_decls`, `callback_param_convs`), each word stored into an `alloca [n x i64]`
+  (`n >= 1`), then `call void @sprout_listener_post(ptr @slot, ptr %w)`. No thread check, no depth
+  counter, no GC call and no root push: a foreign thread has no task and no root stack, and the code
+  touches only its own stack and the runtime's queue. The conversion is the thunk's, so the words are
+  Sprout `i64`s.
+- **The dispatch** (`build_listener_dispatch`) is an ordinary lifted function `__sprout_listen$<f>(env,
+  st)`, minted at the first reference in `listener_dispatch_for` (memo `ls$<f>` in `eta_wrappers_ref`,
+  registered in `lifted_idx_ref`) and held in the `CListener` as a static closure. It `IRCSlot`s the
+  words, calls `sprout_listener_take`, and on 1 loads each word with `IRLoad` and calls `f`. Its values
+  are scalars (`type_kind.c_listener_word`): a state address, a count and a stack address are never
+  traced, so no root is held across `f`.
+- **No new root source.** The slot is a C global and the state block is C heap, neither GC memory; the
+  queue holds words, not Sprout values, so a call that carries a heap pointer must name it through a
+  value handle (`docs/c-handles-v0.md`). `listener_open` builds the `Result` at the block layer as
+  `handle_result` does: the sign of the generation picks `Err(ListenerBusy)`, `Err(ListenerCapacity
+  capacity)` or `Err(ListenerResources)`, else `Ok(CListener state generation thunk dispatch)` with the
+  state read back from the slot.
+- **The rest is Sprout.** `poll` and `wait` are `stdlib/foreign.sprout` over private `extern fn`s
+  (`sprout_listener_queued`, `park`, `stop`, `count`, `close`); `close` reads its three counts through
+  a lent `Buffer`.
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

@@ -7977,7 +7977,8 @@ __attribute__((noreturn)) void sprout_callback_no_park(const char* op) {
  * run on it. Writes as `sov_write` does and leaves through `_exit`: `exit` would run the atexit
  * collection on this thread, and a stdio flush could wait for a lock the runtime thread holds. */
 __attribute__((noreturn)) void sprout_callback_foreign_thread(void) {
-  sov_write("runtime error: callback called from a thread the runtime did not start\n");
+  sov_write("runtime error: callback called from a thread the runtime did not start; "
+            "a callback C calls from its own threads needs `c_listener`\n");
   _exit(70);
 }
 
