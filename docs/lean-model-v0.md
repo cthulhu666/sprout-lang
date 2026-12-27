@@ -576,8 +576,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          argument reverse direction; no `Solved` premise), the inversions of `Flows`, `Peel`
          through a flow (`Peel.of_flows`; both types `Solved`, `b` for the `rest` case's `mkArr`),
          and `Ty.skSubst`, which keeps a type `Solved` and preserves `Flows` and `Peel`.
-       - **2d-4b:** the runtime judgment `HasTypeR`: `HasType` into it under `Expr.resolve`, and
-         regularity (every type in a derivation `Solved`).
+       - ~~**2d-4b: run-time judgment.**~~ Landed (`RtTyping.lean`). `HasTypeR` is `HasType`
+         without `ArityOk`, `covers` and `unreachableAt`, plus a subsumption rule; `HasType.toR`
+         embeds the source judgment. Weakening and renaming go through `LookupLe` (a binding used
+         at a subset of the types): `HasTypeR.rename` types `e.subst σ` for a `σ` that only
+         renames, and `HasTypeR.resolve` is the case `Expr.resolve` (`RenOk`), under
+         `Expr.NoAt` (a binder `@g` would capture; no premise on `bd`). Regularity,
+         `HasTypeR.solved`, takes `T.WF` (`checkTypes_wf`) and `CtxOk Γ` (every binding of the
+         context solved); that a program's top-level context is `CtxOk` is left to 2d-5.
        - **2d-4c:** value and skolem substitution for `HasTypeR`, under `Program.NoAt` (a value
          inserted under a binder `@g` is captured without it).
      - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.

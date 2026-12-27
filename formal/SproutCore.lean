@@ -37,3 +37,4 @@ import SproutCore.MatchSound
 import SproutCore.VarianceSound
 import SproutCore.Eval
 import SproutCore.TestsEval
+import SproutCore.RtTyping
