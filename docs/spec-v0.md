@@ -688,9 +688,11 @@ exports:
   task must end is stopped, not cancelled: a cancelled task that holds the `CListener` loses it, and
   the function stays busy for the rest of the process.
 - `c_listener_close(l: CListener) -> CListenerClosed !{IO}` stops the listener if no one did, frees
-  it and returns the calls still queued and not run (`dropped`), the calls refused for a full queue
-  (`refused`) and the calls that arrived after the stop (`late`). It never parks and runs no user
-  code. `c_listener_refused(l)` and `c_listener_late(l)` read the last two while open.
+  its queue and pipe and returns the calls still queued and not run (`dropped`), the calls refused
+  for a full queue (`refused`) and the calls that arrived after the stop (`late`). It never parks and
+  runs no user code. The function's state block stays for the life of the process, so a stale
+  `CListenerStop` and a late post are safe. `c_listener_refused(l)` and `c_listener_late(l)` read
+  the last two while open.
 - `f` runs inside `poll` and `wait`, on the caller's task. Called from inside a `c_callback` it runs at
   callback depth, so a `f` that parks traps there (``runtime error: callback cannot park: `op` ``), and
   `c_listener_wait` itself traps on entry. `wait` parks through the poller, so it returns only once the

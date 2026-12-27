@@ -335,7 +335,9 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
   leaves a byte that registration sees, premise 4); then, whether the fd or the timer won (or the
   timer could not be armed), run as `poll` does and return `WaitRan n` for `n > 0`, `WaitStopped` if
   stopped, else `WaitTimedOut`. A timeout therefore never leaves queued calls unrun. A parking entry
-  (`sprout_no_park_check`, spec §3 list): it traps inside a `c_callback`.
+  (`sprout_no_park_check`, spec §3 list): it traps inside a `c_callback`. The listener comes first,
+  not last, as in `stdlib.net`'s `read_avail_timeout(conn, timeout_ms)`: the borrowed linear
+  resource leads.
 - **One waiter per listener.** Only the task holding or borrowing the linear `CListener` can call
   `poll` or `wait`, and a borrowed value cannot reach a second task (premise 8), so at most one task
   waits on the pipe (premise 4's one token per descriptor).
