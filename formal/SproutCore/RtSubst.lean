@@ -27,8 +27,8 @@ types the call picks; then value substitution of the arguments. The run-time con
   (with `ArmsTyR`, `HasExprsR`, `HasStepsR`) is the typing under it; `Expr.bindOk_subst` says a
   reduct keeps `Expr.BindNoAt`. `HasTypeR.subst1` is one variable (`lam`, `let`, `do` `let`);
   `HasTypeR.substParams` is a call of a `fn`, last name wins on both sides.
-* Not here, left to 2d-5: that a value typed at an effect is typed pure at its type, and
-  substitution into a `match` arm (`Pat.bind` against `PatOk`).
+* Not here, in `RtInversion.lean` (2d-5a): that a value typed at an effect is typed pure at its
+  type, and substitution into a `match` arm (`Pat.bind` against `PatOk`).
 -/
 
 namespace SproutCore
