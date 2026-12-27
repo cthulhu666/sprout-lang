@@ -1,0 +1,48 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda that captures a local
+# of each rooting kind (Int, Double, String, list, record, tuple, function value), and a
+# zero-parameter lambda (`() -> Int`). Each is lifted with its captures as leading parameters and
+# called directly from the copy of `apply1`, so no closure is built at the call site and the copy
+# makes no indirect call.
+type P = (x: Int, y: Int)
+
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn apply_d(f: Int -> Double, x: Int) -> Double = f(x)
+
+fn apply_s(f: Int -> String, x: Int) -> String = f(x)
+
+fn k_int(k: Int, x: Int) -> Int = apply1(\n -> n + k, x)
+
+fn k_double(d: Double, x: Int) -> Double = apply_d(\n -> to_double(n) * d + 0.5, x)
+
+fn k_string(s: String, x: Int) -> String = apply_s(\n -> s ++ "-" ++ int_to_string(n), x)
+
+fn k_list(xs: List Int, x: Int) -> Int = apply1(\n -> n + list_length(xs), x)
+
+fn k_record(p: P, x: Int) -> Int = apply1(\n -> n + p.x * p.y, x)
+
+fn k_tuple(t: (Int, String), x: Int) -> String =
+  apply_s(\n -> let (a, b) = t in b ++ int_to_string(a + n), x)
+
+fn k_fn(g: Int -> Int, x: Int) -> Int = apply1(\n -> g(n) + 1, x)
+
+fn or_else(m: Maybe Int, d: () -> Int) -> Int =
+  match m with
+  | Just v -> v
+  | Nothing -> d()
+
+fn k_thunk(k: Int, m: Maybe Int) -> Int = or_else(m, \ () -> k * 2)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(k_int(10, 5))
+    _ <- print(k_double(1.5, 4))
+    _ <- print(k_string("n", 7))
+    _ <- print(k_list([1, 2, 3], 5))
+    _ <- print(k_record(P(x = 3, y = 4), 5))
+    _ <- print(k_tuple((2, "t"), 5))
+    _ <- print(k_fn(\v -> v * 3, 5))
+    _ <- print(k_thunk(21, Nothing))
+    print(k_thunk(21, Just(4)))

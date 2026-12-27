@@ -1,0 +1,11 @@
+# The captures sort as `$l_list_length`, `_l_list_length` (`$` is below `_`). The lifted lambda
+# and the copy both take them by raw name; sanitising would give both copy parameters one name.
+stress
+agree
+on trace has copy main.apply1$fn_0_main_renamed_lam0
+on has define i64 @main.renamed$lam0(i64 %p$$l_list_length, i64 %p$_l_list_length, i64 %p$n)
+on has define i64 @main.apply1$fn_0_main_renamed_lam0(i64 %p$$c0_$l_list_length, i64 %p$$c0__l_list_length, i64 %p$x)
+on body main.apply1$fn_0_main_renamed_lam0 lacks sprout_closure_arity_check
+on body main.renamed lacks sprout_alloc_closure
+off lacks $fn_
+off lacks $lam

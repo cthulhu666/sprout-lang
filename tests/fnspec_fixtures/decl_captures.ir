@@ -1,9 +1,15 @@
 stress
 agree
-on trace has : captures
-on lacks main.add_to$lam0
+# A plain capture is copied, like a captureless lambda. A `local`, `borrowing` or linear capture
+# (owned or borrowed) is declined with the census's reason, and its closure is kept.
+on trace has copy main.apply1$fn_0_main_add_to_lam0
+on has define i64 @main.add_to$lam0(i64 %p$k, i64 %p$n)
 on has define i64 @main.plain$lam0(
 on has main.apply1$fn_0_main_plain_lam0
-on lacks main.apply1$fn_0_main_add_to_lam0
+on lacks main.apply_loc$fn_
+on lacks main.through_local$lam0
+on lacks main.through_borrowing$lam0
+on lacks main.through_owned$lam0
+on body main.add_to lacks sprout_alloc_closure
 off lacks $fn_
 off lacks $lam

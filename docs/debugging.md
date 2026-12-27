@@ -122,8 +122,10 @@ Bisect a miscompile against the Sprout-level passes without rebuilding the compi
 - `SPROUT_TRACE_FNSPEC=1` — with `fnspec` on, a stderr line per call admitted
   (`[fnspec] site <g> at L:C in <holder>`), per copy made (`[fnspec] copy <copy> for the call at
   L:C in <holder>`) and per argument declined beyond the census verdicts
-  (`[fnspec] declined <g> at L:C in <holder>: <reason>`, a reason being `captures`, `constrained`,
-  `ambiguous`, `budget_g`, `name` or `budget_p`), and a last line
+  (`[fnspec] declined <g> at L:C in <holder>: <reason>`, a reason being `constrained`,
+  `ambiguous`, `budget_g`, `name` or `budget_p`), per lifted lambda that leaves a capture
+  unannotated (`[fnspec] unannotated <lambda>: <names>`: a capture whose type has a type variable
+  or is a function type), and a last line
   `[fnspec] budget <used> of <B_p> nodes (<live> live)`: `B_p` is `fnspec.program_share` parts
   per ten thousand of the live nodes, at least `fnspec.max_chain_nodes`. Only calls in functions
   that survive dead-declaration elimination are considered, as in the census.

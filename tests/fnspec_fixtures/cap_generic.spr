@@ -1,0 +1,15 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a capture whose type is a type
+# variable of the holder. The lifted lambda leaves it unannotated, so it is rooted conservatively
+# (a pointer is never under-rooted), and the pass traces the lambda and the capture.
+fn tag_all(label: a, xs: List Int) -> List(a, Int) = list_map(\n -> (label, n), xs)
+
+fn pick(label: a, xs: List Int) -> List a = list_map(\n -> if n > 1 then label else label, xs)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(list_length(tag_all("s", [1, 2, 3])))
+    _ <- print(list_fold(\ (acc, p) -> let (_, v) = p in acc + v, 0, tag_all(true, [4, 5, 6])))
+    _ <- print(list_fold(\ (acc, s) -> acc ++ s, "", pick("w", [1, 2, 3])))
+    print(list_fold(\ (acc, d) -> acc + d, 0.0, pick(2.5, [1, 2])))

@@ -1,0 +1,13 @@
+# The generic holders' lambdas are lifted with an unannotated capture, and the trace names it.
+# `list_map` is copied onto each. The lifted lambda takes the capture first.
+stress
+agree
+on trace has unannotated main.tag_all$lam0: label
+on trace has unannotated main.pick$lam0: label
+on trace has copy list_map$fn_0_main_tag_all_lam0
+on trace has copy list_map$fn_0_main_pick_lam0
+on has define i64 @main.tag_all$lam0(i64 %p$label, i64 %p$n)
+on body main.tag_all lacks sprout_alloc_closure
+on body main.pick lacks sprout_alloc_closure
+off lacks $fn_
+off lacks $lam

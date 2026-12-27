@@ -1,0 +1,11 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a local named like a prelude
+# value, which the bundler renames to `$l_list_length`, captured beside a local written
+# `_l_list_length`. The copy names its capture parameters by the raw names, so the two stay apart.
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn renamed(list_length: Int, _l_list_length: Int, x: Int) -> Int =
+  apply1(\n -> n * list_length + _l_list_length, x)
+
+fn main() -> Unit !{IO} = print(renamed(3, 100, 5))

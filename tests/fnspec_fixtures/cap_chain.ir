@@ -1,0 +1,25 @@
+# `list_filter_map_go`'s copy calls the lifted lambda's CPR worker, so the capturing lambda
+# builds no `Just` either. The pass-through at another position and the self call keep the
+# capture parameters. Off has no copy.
+stress
+agree
+on trace has copy list_filter_map$fn_0_main_keep_big_lam0
+on trace has copy list_filter_map_go$fn_0_main_keep_big_lam0
+on trace has copy main.outer$fn_0_main_via_outer_lam0
+on trace has copy main.inner$fn_1_main_via_outer_lam0
+on trace has copy range_fold$fn_0_main_weighted_lam0
+on trace has copy range_fold_go$fn_4_main_weighted_lam0
+on trace has copy main.count_down$fn_0_main_pow_sum_lam0
+on has define i64 @main.keep_big$lam0(i64 %p$lo, i64 %p$n)
+on body list_filter_map_go$fn_0_main_keep_big_lam0 has call i128 @main.keep_big$lam0_worker(
+on body list_filter_map_go$fn_0_main_keep_big_lam0 lacks sprout_alloc_obj(i64 1, i64 1)
+on body list_filter_map_go$fn_0_main_keep_big_lam0 lacks sprout_closure_arity_check
+on body main.keep_big lacks sprout_alloc_closure
+on body main.inner$fn_1_main_via_outer_lam0 lacks sprout_closure_arity_check
+on body main.count_down$fn_0_main_pow_sum_lam0 lacks sprout_closure_arity_check
+on body range_fold_go$fn_4_main_weighted_lam0 lacks sprout_closure_arity_check
+on body main.via_outer lacks sprout_alloc_closure
+on body main.weighted lacks sprout_alloc_closure
+on body main.pow_sum lacks sprout_alloc_closure
+off lacks $fn_
+off lacks $lam

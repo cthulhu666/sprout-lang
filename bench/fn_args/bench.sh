@@ -7,13 +7,16 @@
 # per path, the gap (A - B) and the ratio A / B. Not a gate: the numbers are wall-clock. A pair
 # whose two checksums differ fails the run. `fm_lambda0` (a lambda with no capture) is paired with
 # `fm_direct` at GRID_W=1000 only, so `fm_direct` is timed twice per round and its median is over
-# both runs.
+# both runs. `fm_lambda_gen` (the same work, with a capture `fnspec` leaves unannotated) is paired
+# with `fm_lambda`, which is then timed in two pairs. `fm_lambda_tag` is `fm_lambda_gen` with the
+# capture annotated; that pair prices the unannotated type.
 #
 # usage: bench.sh [rounds]   (default 5)
 # env:   SPROUT_STAGE1  compiler binary (default build/compile_driver_bin_stage1)
-#        FNSPEC         1: compile with SPROUT_OPT_ON=fnspec, and check that `fm_lambda0` calls the
-#                       lifted lambda's worker and allocates no `Just` (the compiler must have the
-#                       pass; the committed seed does not)
+#        FNSPEC         1: compile with SPROUT_OPT_ON=fnspec, and check that each lambda site calls
+#                       a copy that calls the lifted lambda directly, builds no closure and
+#                       allocates no `Just` (the compiler must have the pass; the committed seed
+#                       does not)
 #        BENCH_OUT      output directory (default: a temporary one, removed on exit)
 #        GRID_W         grid width (default 1000, so 1,000,000 cells)
 #        GC_THRESHOLD   SPROUT_GC_THRESHOLD for the timed runs (default: unset)
@@ -98,52 +101,80 @@ expect 'main\.neighbours_direct' 'call i128 @main\.checked_index_worker' 1 "fm_d
 expect 'main\.neighbours_direct' 'call i64 @main\.checked_index\(' 0 "fm_direct: no boxed call"
 expect 'main\.fold_loop' 'call i128 @main\.checked_index_worker' 1 "fold_direct: calls the worker"
 expect 'main\.fold_loop' 'call i64 @main\.checked_index\(' 0 "fold_direct: no boxed call"
-# Lambda path: the lambda returns checked_index's boxed result to list_filter_map_go.
-# `fm_lambda0`'s lambda also calls it (it loads `grid_bound`, and is gone under FNSPEC).
-GB_LAMBDA="$(lambda_loading 'main\.grid_bound')"
-FM_LAMBDA="$(comm -23 <(lambda_calling 'main\.checked_index') <(printf '%s\n' "$GB_LAMBDA"))"
-if [[ "$(printf '%s\n' "$FM_LAMBDA" | grep -c .)" != 1 ]]; then
-  printf '  FAIL  %-44s want exactly one lambda calling the boxed form, got: %s\n' \
-    "fm_lambda: lambda body" "${FM_LAMBDA:-none}"
-  FAIL=1
-else
-  expect "$FM_LAMBDA" 'call i64 @main\.checked_index\(' 1 "fm_lambda: lambda calls the boxed form"
-  expect "$FM_LAMBDA" 'checked_index_worker' 0 "fm_lambda: lambda has no worker"
-fi
-expect 'list_filter_map_go' 'call i64 \(i64, i64\) %t\$[0-9]+\$code' 1 "fm_lambda: go calls the closure"
-expect 'list_filter_map_go' 'checked_index' 0 "fm_lambda: go names no worker"
-# Captureless lambda: a closure like fm_lambda, or a copy that calls the lifted lambda's worker.
+# Fold step: `fold_step` matches at the call site, so it calls the worker.
+expect 'main\.fold_step' 'call i128 @main\.checked_index_worker' 1 "fold_lambda: step calls the worker"
+
+# An indirect call through a closure's code pointer, whatever its signature.
+INDIRECT='call i64 \([^)]*\) %t\$[0-9]+\$code'
+# Pass on: the holder of each lambda site calls the copy and builds no closure; the copy of the
+# `_go` helper calls the lifted lambda directly (`<callee>`, a regex), makes no indirect call and
+# allocates no `Just`. <holder> <copy of the entry function> <copy of go> <callee> <name>
+expect_copy() {
+  expect "main\\.$1" "call i64 @$2\\(" 1 "$5: calls the copy"
+  expect "main\\.$1" 'sprout_alloc_closure' 0 "$5: builds no closure"
+  expect "$3" "call [^@]*@$4\\(" 1 "$5: copy calls the lambda"
+  expect "$3" "$INDIRECT" 0 "$5: copy makes no indirect call"
+  expect "$3" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "$5: copy allocates no Just"
+}
+
 if [[ -z "${FNSPEC:-}" ]]; then
-  if [[ "$(printf '%s\n' "$GB_LAMBDA" | grep -c .)" != 1 ]]; then
-    printf '  FAIL  %-44s want exactly one lambda loading grid_bound, got: %s\n' \
-      "fm_lambda0: lambda body" "${GB_LAMBDA:-none}"
+  # Pass off: each lambda is a closure that returns checked_index's boxed result to
+  # list_filter_map_go. `fm_lambda0`'s loads `grid_bound`, the `_gen` and `_tag` lambdas call `tag_never`.
+  GB_LAMBDA="$(lambda_loading 'main\.grid_bound')"
+  GEN_LAMBDA="$(lambda_calling 'main\.tag_never')"
+  FM_LAMBDA="$(comm -23 <(lambda_calling 'main\.checked_index') \
+    <(printf '%s\n%s\n' "$GB_LAMBDA" "$GEN_LAMBDA" | sort -u))"
+  if [[ "$(printf '%s\n' "$FM_LAMBDA" | grep -c .)" != 1 ]]; then
+    printf '  FAIL  %-44s want exactly one lambda calling the boxed form, got: %s\n' \
+      "fm_lambda: lambda body" "${FM_LAMBDA:-none}"
     FAIL=1
   else
-    expect "$GB_LAMBDA" 'call i64 @main\.checked_index\(' 1 "fm_lambda0: lambda calls the boxed form"
+    expect "$FM_LAMBDA" 'call i64 @main\.checked_index\(' 1 "fm_lambda: lambda calls the boxed form"
+    expect "$FM_LAMBDA" 'checked_index_worker' 0 "fm_lambda: lambda has no worker"
   fi
-else
-  GO='list_filter_map_go[$]fn_0_main_cells_lambda0_lam0'
-  LAM='main\.cells_lambda0[$]lam0'
-  if [[ -n "$GB_LAMBDA" ]]; then
-    printf '  FAIL  %-44s a closure still loads grid_bound: %s\n' "fm_lambda0: no closure" "$GB_LAMBDA"
+  # `fm_lambda_gen` and `fm_lambda_tag` have the same lambda body: two lambdas call `tag_never`.
+  if [[ "$(printf '%s\n' "$GEN_LAMBDA" | grep -c .)" != 2 ]]; then
+    printf '  FAIL  %-44s want exactly two lambdas, got: %s\n' "fm_lambda_gen, fm_lambda_tag: lambda bodies" "${GEN_LAMBDA:-none}"
+    FAIL=1
+  else
+    for l in $GEN_LAMBDA; do
+      expect "$l" 'call i64 @main\.checked_index\(' 1 "fm_lambda_gen, tag: lambda calls the boxed form"
+    done
+  fi
+  for want in "fm_lambda0:$GB_LAMBDA"; do
+    if [[ "$(printf '%s\n' "${want#*:}" | grep -c .)" != 1 ]]; then
+      printf '  FAIL  %-44s want exactly one lambda, got: %s\n' "${want%%:*}: lambda body" "${want#*:}"
+      FAIL=1
+    else
+      expect "${want#*:}" 'call i64 @main\.checked_index\(' 1 "${want%%:*}: lambda calls the boxed form"
+    fi
+  done
+  expect 'list_filter_map_go' "$INDIRECT" 1 "fm_lambda: go calls the closure"
+  expect 'list_filter_map_go' 'checked_index' 0 "fm_lambda: go names no worker"
+  # The placeholder `fold_step(vals, bound, _, _)` is a closure that calls the step.
+  FOLD_LAMBDA="$(lambda_calling 'main\.fold_step')"
+  if [[ "$(printf '%s\n' "$FOLD_LAMBDA" | grep -c .)" != 1 ]]; then
+    printf '  FAIL  %-44s want exactly one closure calling fold_step, got: %s\n' \
+      "fold_lambda: closure body" "${FOLD_LAMBDA:-none}"
     FAIL=1
   fi
-  expect 'main\.cells_lambda0' 'call i64 @list_filter_map[$]fn_0_main_cells_lambda0_lam0\(' 1 "fm_lambda0: calls the copy"
-  expect "$GO" "call i128 @${LAM}_worker" 1 "fm_lambda0: copy calls the worker"
-  expect "$GO" 'call i64 \(i64, i64\) %t\$[0-9]+\$code' 0 "fm_lambda0: copy makes no closure call"
-  expect "$GO" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "fm_lambda0: copy allocates no Just"
-  expect "${LAM}_worker" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "fm_lambda0: worker allocates no Just"
+  expect 'list_fold_go' "$INDIRECT" 1 "fold_lambda: go calls the closure"
+else
+  # No lambda that calls a step is left as a closure.
+  LEFT="$(lambda_calling 'main\.(checked_index|tag_never|fold_step)'; lambda_loading 'main\.grid_bound')"
+  if [[ -n "$LEFT" ]]; then
+    printf '  FAIL  %-44s a closure is still built: %s\n' "no closure left" "$(printf '%s' "$LEFT" | tr '\n' ' ')"
+    FAIL=1
+  fi
+  for h in cells_lambda:fm_lambda cells_lambda0:fm_lambda0 cells_gen:fm_lambda_gen cells_tag:fm_lambda_tag; do
+    holder="${h%%:*}"; name="${h##*:}"
+    expect_copy "$holder" "list_filter_map[\$]fn_0_main_${holder}_lam0" \
+      "list_filter_map_go[\$]fn_0_main_${holder}_lam0" "main\\.${holder}[\$]lam0_worker" "$name"
+    expect "main\\.${holder}[\$]lam0_worker" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "$name: worker allocates no Just"
+  done
+  expect_copy folds_lambda "list_fold[\$]fn_0_main_folds_lambda_lam0" \
+    "list_fold_go[\$]fn_0_main_folds_lambda_lam0" 'main\.folds_lambda[$]lam0' fold_lambda
 fi
-# Fold step: `fold_step` matches at the call site, so it calls the worker; the placeholder
-# `fold_step(vals, bound, _, _)` is a closure that calls it; go calls the closure.
-expect 'main\.fold_step' 'call i128 @main\.checked_index_worker' 1 "fold_lambda: step calls the worker"
-FOLD_LAMBDA="$(lambda_calling 'main\.fold_step')"
-if [[ "$(printf '%s\n' "$FOLD_LAMBDA" | grep -c .)" != 1 ]]; then
-  printf '  FAIL  %-44s want exactly one closure calling fold_step, got: %s\n' \
-    "fold_lambda: closure body" "${FOLD_LAMBDA:-none}"
-  FAIL=1
-fi
-expect 'list_fold_go' 'call i64 \(i64, i64, i64\) %t\$[0-9]+\$code' 1 "fold_lambda: go calls the closure"
 
 if [[ "$FAIL" != 0 ]]; then
   echo "ERROR: the IR does not match the paths' claims" >&2
@@ -171,9 +202,9 @@ run_one() {
     | awk '{ split($3, t, "="); split($4, c, "="); printf "%s\t%s\t%s\n", $1, t[2], c[2] }' >> "$SAMPLES"
 }
 
-PAIRS="fm_lambda:fm_direct fm_lambda0:fm_direct fold_lambda:fold_direct"
+PAIRS="fm_lambda:fm_direct fm_lambda0:fm_direct fold_lambda:fold_direct fm_lambda_gen:fm_lambda fm_lambda_gen:fm_lambda_tag"
 # fm_lambda0 names the 1000 x 1000 grid, so the program refuses another width.
-if [[ "$W" != 1000 ]]; then PAIRS="fm_lambda:fm_direct fold_lambda:fold_direct"; fi
+if [[ "$W" != 1000 ]]; then PAIRS="fm_lambda:fm_direct fold_lambda:fold_direct fm_lambda_gen:fm_lambda fm_lambda_gen:fm_lambda_tag"; fi
 for r in $(seq 1 "$ROUNDS"); do
   echo "==> round $r/$ROUNDS" >&2
   for pair in $PAIRS; do
@@ -199,6 +230,6 @@ for pair in $PAIRS; do
     exit 1
   fi
   ma="$(median "$a")"; mb="$(median "$b")"
-  awk -v n="$a" -v a="$ma" -v b="$mb" -v c="$ca" 'BEGIN {
+  awk -v n="$a vs $b" -v a="$ma" -v b="$mb" -v c="$ca" 'BEGIN {
     printf "| %s (checksum %s) | %.1f | %.1f | %.1f | %.2f |\n", n, c, a / 1000, b / 1000, (a - b) / 1000, a / b }'
 done

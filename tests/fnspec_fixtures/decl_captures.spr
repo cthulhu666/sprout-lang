@@ -1,14 +1,46 @@
 module main
 
-# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda that captures a local
-# is left a closure; a captureless one is copied. Both print the same either way.
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda that captures a plain
+# local is copied, like a captureless one. A lambda that captures a `local` or a `borrowing`
+# binding, or an owned or borrowed linear value, keeps its closure (the census's `capture`
+# verdict). The linear captures are passed to a `local` parameter, the one place the checker
+# lets a lambda hold one.
+# Both print the same either way.
+type linear Tally = Tally Int
+
 fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
 
 fn add_to(k: Int, x: Int) -> Int = apply1(\n -> n + k, x)
 
 fn plain(x: Int) -> Int = apply1(\n -> n * 2, x)
 
+fn apply_loc(f: local Int -> Int, x: Int) -> Int = f(x)
+
+fn through_local(g: local Int -> Int, x: Int) -> Int = apply_loc(\n -> g(n), x)
+
+fn read_tally(t: borrowing Tally) -> Int =
+  match t with
+  | Tally n -> n
+
+fn through_borrowing(t: borrowing Tally, x: Int) -> Int = apply_loc(\n -> n + read_tally(t), x)
+
+fn run_tally() -> Int =
+  let t = Tally(3)
+      r = through_borrowing(t, 5)
+  in
+    match t with
+    | Tally n -> r + n
+
+fn through_owned(t: Tally, x: Int) -> Int =
+  let r = apply_loc(\n -> n + read_tally(t), x)
+  in
+    match t with
+    | Tally m -> r + m
+
 fn main() -> Unit !{IO} =
   do
     _ <- print(add_to(10, 5))
-    print(plain(5))
+    _ <- print(plain(5))
+    _ <- print(through_local(\v -> v + 1, 5))
+    _ <- print(run_tally())
+    print(through_owned(Tally(4), 5))

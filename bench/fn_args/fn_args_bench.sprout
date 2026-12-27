@@ -12,6 +12,10 @@ module main
 #   fm_direct     a recursive helper that matches `checked_index(n, bound)` at the call site
 #   fm_lambda0    `list_filter_map(\n -> checked_index(n, grid_bound), candidates)`: a lambda with
 #                 no capture, so `fnspec` can copy it. Runs at w = 1000 only (`grid_bound` is w * w)
+#   fm_lambda_gen `fm_lambda`'s work, but the lambda also captures `tag`, a value of the holder's type
+#                 variable, which `fnspec` leaves unannotated (rooted as a possible pointer). The
+#                 branch that uses `tag` never runs; it costs one comparison per element
+#   fm_lambda_tag `fm_lambda_gen` with a holder written at `tag: Int`, so the capture is annotated
 #   fold_lambda   `list_fold` whose step lambda matches `checked_index(...)`
 #   fold_direct   a recursive loop with the same match
 
@@ -61,6 +65,28 @@ fn cells_lambda0(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
     let js = list_filter_map(\n -> checked_index(n, grid_bound), candidates(i, w))
     in cells_lambda0(i + 1, w, bound, vals, sum_values(vals, js, acc))
 
+# Always `Nothing`; it only gives `tag` a use that fixes nothing about its type.
+fn tag_never(tag: a) -> Maybe Int =
+  if list_length([tag]) < 0 then Just(0) else Nothing
+
+# `tag` has the type variable `a`; the caller instantiates it at Int.
+fn cells_gen(i: Int, w: Int, bound: Int, tag: a, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let js = list_filter_map(
+          \n -> if n < -1000000000 then tag_never(tag) else checked_index(n, bound),
+          candidates(i, w))
+    in cells_gen(i + 1, w, bound, tag, vals, sum_values(vals, js, acc))
+
+# `cells_gen` with `tag: Int`, so the capture is annotated.
+fn cells_tag(i: Int, w: Int, bound: Int, tag: Int, vals: Vec Int, acc: Int) -> Int =
+  if i >= bound then acc
+  else
+    let js = list_filter_map(
+          \n -> if n < -1000000000 then tag_never(tag) else checked_index(n, bound),
+          candidates(i, w))
+    in cells_tag(i + 1, w, bound, tag, vals, sum_values(vals, js, acc))
+
 fn cells_direct(i: Int, w: Int, bound: Int, vals: Vec Int, acc: Int) -> Int =
   if i >= bound then acc
   else
@@ -104,6 +130,8 @@ fn run_path(name: String, w: Int) -> Int =
       vals = vec_from_list(build_vals(bound - 1, bound, Nil))
   in if name == "fm_lambda" then cells_lambda(0, w, bound, vals, 0)
   else if name == "fm_lambda0" then cells_lambda0(0, w, bound, vals, 0)
+  else if name == "fm_lambda_gen" then cells_gen(0, w, bound, 0, vals, 0)
+  else if name == "fm_lambda_tag" then cells_tag(0, w, bound, 0, vals, 0)
   else if name == "fm_direct" then cells_direct(0, w, bound, vals, 0)
   else if name == "fold_lambda" then folds_lambda(0, w, bound, vals, 0)
   else if name == "fold_direct" then folds_direct(0, w, bound, vals, 0)

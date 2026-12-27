@@ -1,0 +1,21 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): captures named like the
+# callee's parameters and pattern variables, and two bound positions of one call that capture
+# the same name. A capture keeps its name in the lifted lambda and gets a fresh one in the copy,
+# so `scan`'s own `x`, `rest`, `acc`, `xs` and `f` are never taken for it.
+fn scan(f: Int -> Int, xs: List Int, acc: Int) -> Int =
+  match xs with
+  | Nil -> acc
+  | Cons x rest -> scan(f, rest, acc + f(x))
+
+fn same_names(x: Int, rest: Int, acc: Int, f: Int, xs: List Int) -> Int =
+  scan(\n -> n + x * rest + acc * 100 + f * 1000 + list_length(xs), [1, 2, 3], 0)
+
+fn two_positions(k: Int, xs: List Int) -> Int =
+  list_fold_while(\ (acc, x) -> acc + x + k, \acc -> acc < k * 10, 0, xs)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(same_names(2, 3, 4, 5, [7, 8]))
+    print(two_positions(3, [5, 6, 7, 8, 9, 10]))

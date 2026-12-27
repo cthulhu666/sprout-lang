@@ -1,0 +1,13 @@
+# The captured list is rebuilt into a new cell, never written in place. `bump_pair` shows the
+# in-place form (`add i64 <cell>, 0`) for an owned linear parameter; the lifted lambda has none.
+stress
+agree
+on trace has copy main.apply_l$fn_0_main_bump_lam0
+on has define i64 @main.bump$lam0(
+on body main.bump_pair has add i64 %p$p, 0
+on body main.bump$lam0 lacks add i64 %p$ys, 0
+on body main.bump$lam0 has sprout_alloc_obj(
+on body main.bump lacks sprout_alloc_closure
+on body main.apply_l$fn_0_main_bump_lam0 lacks sprout_closure_arity_check
+off lacks $fn_
+off lacks $lam
