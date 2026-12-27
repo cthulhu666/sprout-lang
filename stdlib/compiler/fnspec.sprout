@@ -12,15 +12,17 @@ import stdlib.string as string
 import stdlib.sort (sort_by)
 
 # Function specialisation (docs/closure-specialisation-v0.md §4): a call that passes a named
-# function or a captureless lambda to a top-level function calls a copy of it with that
-# function bound, called directly. Default-off (`SPROUT_OPT_ON=fnspec`). Runs on the RESOLVED
-# program, after `specialise`.
+# function or a lambda to a top-level function calls a copy of it with that function bound,
+# called directly. Default-off (`SPROUT_OPT_ON=fnspec`). Runs on the RESOLVED program, after
+# `specialise`.
 #
 # `fn_admit` decides which calls qualify (the census counts the same); this pass adds the
-# declines only it can make (`captures`, `constrained`, `ambiguous`, `budget_g`,
-# `name`, `budget_p`) and builds the copies. Each admitted lambda is lifted to a top-level
-# function `<holder>$lam<k>`, whose parameters are all `borrowing`, so in-place reuse never
-# fires on a value the caller still holds. A copy `g$fn_<i>_<f>` drops the bound parameters.
+# declines only it can make (`constrained`, `ambiguous`, `budget_g`, `name`, `budget_p`) and
+# builds the copies. Each admitted lambda is lifted to a top-level function `<holder>$lam<k>`
+# taking its captures, then its own parameters, all `borrowing`, so in-place reuse never fires
+# on a value the caller still holds. A copy `g$fn_<i>_<f>` replaces each bound parameter by one
+# `borrowing` parameter per capture (`$c<i>_<name>`); the call passes the captured locals there.
+# The lifted lambda, the copy and the call all take the captures from `fn_admit.Known.captures`.
 
 # `added` holds the lifted lambdas and copies, which `program` ends with; `notes` is keyed by
 # their names (`spec_keys.copy_note`); `trace` is one line per event (`SPROUT_TRACE_FNSPEC`).
@@ -39,8 +41,9 @@ export let program_share: Int = 273
 type Fn = (name: String, params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),
            constraints: List ast.TypeConstraint, body: typed_ast.TypedExpr)
 
-# A known function: its label and the effect labels it performs.
-type Fun = (label: String, labels: List String)
+# A known function: its label, the effect labels it performs, and the locals it captures with
+# their types, sorted by name (a named function has none).
+type Fun = (label: String, labels: List String, caps: List (String, types.Type))
 
 type Env = (t: fn_admit.Table, fns: Dict String Fn, counts: Dict String Int)
 
@@ -63,9 +66,13 @@ type Adm = (keys: Dict String Admitted, names: Dict String String, order: List A
 type Rcx = (sites: Dict String (List (Int, String)), copies: Dict String String, funs: Dict String Fun,
             lams: Set String, holder: String)
 
+# What a bound parameter stands for in a copy: the known function, and the copy's parameter
+# for each of its captures (name and type, in the order of `Fun.caps`).
+type Bound = (fun: Fun, vars: List (String, types.Type))
+
 # The names that stand for bound parameters in a copy's body, and the names a binder has
 # rebound since.
-type Sc = (shadow: Set String, bound: Dict String Fun)
+type Sc = (shadow: Set String, bound: Dict String Bound)
 
 export fn run(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Output =
   match prog with
@@ -170,17 +177,14 @@ fn declined_arg(site: fn_admit.Site, j: (fn_admit.Arg, Maybe String)) -> Maybe S
 
 fn judge(e: Env, site: fn_admit.Site, a: fn_admit.Arg) -> Maybe String =
   if dict_get_or(site_key(site.holder, site.at, site.callee_name), 0, e.counts) > 1 then Just("ambiguous")
-  else s2_reason(e, a)
+  else decline_reason(e, a)
 
-# What the pass declines beyond the verdict: a lambda with a capture, and a named function
-# whose constraints a direct call would have to satisfy. (A name a copied function binds
-# locally cannot capture the call: the bundler renames such locals.)
-fn s2_reason(e: Env, a: fn_admit.Arg) -> Maybe String =
+# What the pass declines beyond the verdict: a named function whose constraints a direct call
+# would have to satisfy. (A name a copied function binds locally cannot capture the call: the
+# bundler renames such locals.)
+fn decline_reason(e: Env, a: fn_admit.Arg) -> Maybe String =
   match a.kind with
-  | fn_admit.ArgLambda ->
-      match a.known with
-      | Just k -> if k.captures > 0 then Just("captures") else Nothing
-      | Nothing -> Nothing
+  | fn_admit.ArgLambda -> Nothing
   | fn_admit.ArgNamed -> if is_constrained(e, a.label) then Just("constrained") else Nothing
   | fn_admit.ArgParam -> Nothing
   | fn_admit.ArgOther -> Nothing
@@ -222,7 +226,12 @@ fn lambda_of(a: fn_admit.Arg) -> Maybe (String, Int) =
   | fn_admit.ArgParam -> Nothing
   | fn_admit.ArgOther -> Nothing
 
-fn fun_of(e: Env, a: fn_admit.Arg) -> Fun = Fun(label = a.label, labels = arg_labels(e, a))
+fn fun_of(e: Env, a: fn_admit.Arg) -> Fun = Fun(label = a.label, labels = arg_labels(e, a), caps = arg_caps(a))
+
+fn arg_caps(a: fn_admit.Arg) -> List (String, types.Type) =
+  match a.known with
+  | Just k -> k.captures
+  | Nothing -> []
 
 # The effect labels a call of the argument performs: a lambda's closed row, a named
 # function's declared labels.
@@ -289,7 +298,19 @@ fn admitted(adm: Adm, r: Request, fresh: List fn_admit.Key, new_lams: List (Stri
        hits = set_insert(r.site.holder, adm.hits),
        nodes = adm.nodes + cost,
        notes = list_fold(\ (d, n) -> dict_set(fst(n), snd(n), d), adm.notes, lam_notes ++ copy_notes),
-       trace = list_fold(\ (tr, a) -> Cons(copy_line(a.name, r.site), tr), Cons(site_line(r.site), adm.trace), made))
+       trace = list_fold(\ (tr, line) -> Cons(line, tr),
+                         list_fold(\ (tr, a) -> Cons(copy_line(a.name, r.site), tr), Cons(site_line(r.site), adm.trace), made),
+                         list_filter_map(unannotated_line(r.funs, _), new_lams)))
+
+# The lambda's captures the lifted function leaves unannotated, which it roots conservatively.
+fn unannotated_line(funs: List Fun, l: (String, Int)) -> Maybe String =
+  let label = lam_label(l)
+      Just f = find(\x -> x.label == label, funs) else Nothing
+      names = list_map(fst, list_filter(\c -> !closed(snd(c)), f.caps))
+  in
+    match names with
+    | [] -> Nothing
+    | _ -> Just(`[fnspec] unannotated ${label}: ${string.join(", ", names)}`)
 
 fn fst(p: (a, b)) -> a =
   let (x, _) = p
@@ -382,9 +403,14 @@ fn lift_bind(b: (Int, String), args: List typed_ast.TypedExpr, rcx: Rcx, acc: Di
           | Nothing -> acc
       | _ -> acc
 
-# `<holder>$lam<k>`: the lambda's own parameters, all `borrowing`; the effects its row names.
+# `<holder>$lam<k>`: the captures, which keep their names, then the lambda's own parameters, all
+# `borrowing`; the effects its row names.
 fn lift(f: Fun, params: List ast.Param, body: typed_ast.TypedExpr, ty: types.Type) -> typed_ast.TypedDecl =
-  typed_ast.TFnDecl(f.label, lifted_params(params, ty), Nothing, Just(f.labels), [], body)
+  typed_ast.TFnDecl(f.label, cap_params(f.caps) ++ lifted_params(params, ty), Nothing, Just(f.labels), [], body)
+
+# A `borrowing` parameter per capture, annotated when its type is closed.
+fn cap_params(caps: List (String, types.Type)) -> List ast.Param =
+  list_map(\c -> ast.Param(fst(c), closed_type_expr(snd(c)), ast.ModeBorrowing), caps)
 
 # A parameter keeps a written type and otherwise takes the inferred one when it is closed.
 fn lifted_params(params: List ast.Param, ty: types.Type) -> List ast.Param =
@@ -425,13 +451,15 @@ fn is_dict(a: typed_ast.TypedExpr) -> Bool =
 # Copies
 # ---------------------------------------------------------------------------
 
-# `g` without the bound parameters, its body calling each bound function directly and passing
-# the rest of the chain on to the copies of the functions it reaches.
+# `g` with each bound parameter replaced by one per capture of the function bound there, its
+# body calling each bound function directly and passing the rest of the chain on to the copies
+# of the functions it reaches.
 fn make_copy(e: Env, rcx: Rcx, a: Admitted) -> typed_ast.TypedDecl =
   let k = a.key
       Just g = dict_get(k.fn_name, e.fns) else panic("fnspec.make_copy: a key names no function (internal error)")
       bound = list_fold(\ (d, b) -> bind_param(g, rcx, b, d), dict_empty(), k.binds)
-  in typed_ast.TFnDecl(a.name, params_without(g.params, list_map(bind_pos, k.binds), 0), g.ret,
+      caps = list_fold(\ (d, b) -> dict_set(bind_pos(b), cap_params(bind_vars(rcx, b)), d), dict_empty(), k.binds)
+  in typed_ast.TFnDecl(a.name, splice_params(g.params, caps, 0), g.ret,
                        copy_effects(g, k, rcx), g.constraints,
                        rw(g.body, Sc(shadow = set_empty(), bound = bound), rcx with (holder = g.name)))
 
@@ -439,17 +467,30 @@ fn bind_pos(b: (Int, String)) -> Int =
   let (j, _) = b
   in j
 
-# The parameter at the bound position stands for the known function.
-fn bind_param(g: Fn, rcx: Rcx, b: (Int, String), acc: Dict String Fun) -> Dict String Fun =
+# The parameter at the bound position stands for the known function and its capture parameters.
+fn bind_param(g: Fn, rcx: Rcx, b: (Int, String), acc: Dict String Bound) -> Dict String Bound =
   let (j, label) = b
       Just p = nth_of(g.params, j) else panic("fnspec.bind_param: a bound position names no parameter (internal error)")
       Just f = dict_get(label, rcx.funs) else panic("fnspec.bind_param: a bound function is unknown (internal error)")
-  in dict_set(ast.param_name(p), f, acc)
+  in dict_set(ast.param_name(p), Bound(fun = f, vars = bind_vars(rcx, b)), acc)
 
-fn params_without(params: List ast.Param, drop: List Int, i: Int) -> List ast.Param =
+# The copy's parameters for the captures of the function bound at position `j`: `$c<j>_<name>`,
+# the raw name, since a sanitised one merges the bundler's `$l_x` with a local `_l_x`. `g` binds
+# no name that starts `$c`, and a name never starts with a digit, so `j` and `name` cannot blur
+# into another parameter's.
+fn bind_vars(rcx: Rcx, b: (Int, String)) -> List (String, types.Type) =
+  let (j, label) = b
+      Just f = dict_get(label, rcx.funs) else panic("fnspec.bind_vars: a bound function is unknown (internal error)")
+  in list_map(\c -> ("$c" ++ int_to_string(j) ++ "_" ++ fst(c), snd(c)), f.caps)
+
+# The parameters with those at the listed positions replaced.
+fn splice_params(params: List ast.Param, repl: Dict Int (List ast.Param), i: Int) -> List ast.Param =
   match params with
   | [] -> []
-  | [p | rest] -> if list_member(i, drop) then params_without(rest, drop, i + 1) else Cons(p, params_without(rest, drop, i + 1))
+  | [p | rest] ->
+      match dict_get(i, repl) with
+      | Just caps -> caps ++ splice_params(rest, repl, i + 1)
+      | Nothing -> Cons(p, splice_params(rest, repl, i + 1))
 
 # `g`'s written effects, each variable a bound parameter's row names replaced by the labels of
 # the function bound there. A variable an unbound parameter's row also names stays.
@@ -502,7 +543,7 @@ fn sc_empty() -> Sc = Sc(shadow = set_empty(), bound = dict_empty())
 
 fn shadow_names(names: List String, sc: Sc) -> Sc = sc with (shadow = add_names(names, sc.shadow))
 
-fn bound_fun(name: String, sc: Sc) -> Maybe Fun =
+fn bound_fun(name: String, sc: Sc) -> Maybe Bound =
   if set_member(name, sc.shadow) then Nothing else dict_get(name, sc.bound)
 
 fn rewrite_decl(rcx: Rcx, hits: Set String, d: typed_ast.TypedDecl) -> typed_ast.TypedDecl =
@@ -585,7 +626,9 @@ fn rw_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr, t: types
   match callee with
   | typed_ast.TVar name cty cpos ->
       match bound_fun(name, sc) with
-      | Just f -> typed_ast.TCall(typed_ast.TVar(f.label, cty, cpos), list_map(rw(_, sc, rcx), args), t, pos)
+      | Just b ->
+          typed_ast.TCall(typed_ast.TVar(b.fun.label, with_caps(list_map(snd, b.vars), cty), cpos),
+                          cap_vars(b.vars, cpos) ++ list_map(rw(_, sc, rcx), args), t, pos)
       | Nothing -> rw_top_call(name, cty, cpos, args, t, pos, sc, rcx)
   | _ -> typed_ast.TCall(rw(callee, sc, rcx), list_map(rw(_, sc, rcx), args), t, pos)
 
@@ -598,12 +641,12 @@ fn rw_top_call(name: String, cty: types.Type, cpos: source.SourcePos, args: List
       | Nothing -> typed_ast.TCall(typed_ast.TVar(name, cty, cpos), list_map(rw(_, sc, rcx), args), t, pos)
   | passed -> to_copy(name, cty, cpos, list_map(\p -> pass_bind(p), passed), args, t, pos, sc, rcx)
 
-fn pass_bind(p: (Int, Fun)) -> (Int, String) =
-  let (j, f) = p
-  in (j, f.label)
+fn pass_bind(p: (Int, Bound)) -> (Int, String) =
+  let (j, b) = p
+  in (j, b.fun.label)
 
-# (callee position, function) for each value argument that is a bound parameter.
-fn passed_funs(args: List typed_ast.TypedExpr, j: Int, sc: Sc) -> List (Int, Fun) =
+# (callee position, bound parameter) for each value argument that is a bound parameter.
+fn passed_funs(args: List typed_ast.TypedExpr, j: Int, sc: Sc) -> List (Int, Bound) =
   match args with
   | [] -> []
   | [a | rest] ->
@@ -612,34 +655,66 @@ fn passed_funs(args: List typed_ast.TypedExpr, j: Int, sc: Sc) -> List (Int, Fun
         match a with
         | typed_ast.TVar n _ _ ->
             match bound_fun(n, sc) with
-            | Just f -> Cons((j, f), passed_funs(rest, j + 1, sc))
+            | Just b -> Cons((j, b), passed_funs(rest, j + 1, sc))
             | Nothing -> passed_funs(rest, j + 1, sc)
         | _ -> passed_funs(rest, j + 1, sc)
 
 fn to_copy(name: String, cty: types.Type, cpos: source.SourcePos, binds: List (Int, String),
            args: List typed_ast.TypedExpr, t: types.Type, pos: source.SourcePos, sc: Sc, rcx: Rcx) -> typed_ast.TypedExpr =
-  let drop = list_map(bind_pos, binds)
-      key = fn_admit.make_key(name, binds)
+  let key = fn_admit.make_key(name, binds)
       Just copy = dict_get(key.text, rcx.copies) else panic("fnspec.rw: no copy for " ++ key.text ++ " (internal error)")
-  in typed_ast.TCall(typed_ast.TVar(copy, drop_params(cty, count_value_args(args), drop), cpos),
-                     list_map(rw(_, sc, rcx), drop_value_args(args, drop, 0)), t, pos)
+      repl = list_fold(\ (d, b) -> dict_set(bind_pos(b), bound_args(b, args, sc, rcx), d), dict_empty(), binds)
+  in typed_ast.TCall(typed_ast.TVar(copy, splice_type(cty, count_value_args(args), repl), cpos),
+                     splice_value_args(args, repl, 0, sc, rcx), t, pos)
 
 fn count_value_args(args: List typed_ast.TypedExpr) -> Int = list_length(list_filter(\a -> !is_dict(a), args))
 
-# The arguments but for the value arguments at the listed positions; evidence stays.
-fn drop_value_args(args: List typed_ast.TypedExpr, drop: List Int, j: Int) -> List typed_ast.TypedExpr =
+# The captured locals the call passes in place of the known function at position `j`: the
+# lambda's own captures, or the capture parameters of the bound parameter it passes on.
+fn bound_args(b: (Int, String), args: List typed_ast.TypedExpr, sc: Sc, rcx: Rcx) -> List typed_ast.TypedExpr =
+  let (j, label) = b
+  in
+    match nth_value_arg(args, j) with
+    | Just (typed_ast.TLambda _ _ _ lpos) ->
+        match dict_get(label, rcx.funs) with
+        | Just f -> cap_vars(f.caps, lpos)
+        | Nothing -> []
+    | Just (typed_ast.TVar n _ vpos) ->
+        match bound_fun(n, sc) with
+        | Just bd -> cap_vars(bd.vars, vpos)
+        | Nothing -> []
+    | _ -> []
+
+fn cap_vars(vars: List (String, types.Type), pos: source.SourcePos) -> List typed_ast.TypedExpr =
+  list_map(\v -> typed_ast.TVar(fst(v), snd(v), pos), vars)
+
+# The arguments with each value argument at a listed position replaced by its captures, the
+# rest rewritten; evidence stays.
+fn splice_value_args(args: List typed_ast.TypedExpr, repl: Dict Int (List typed_ast.TypedExpr), j: Int, sc: Sc,
+                     rcx: Rcx) -> List typed_ast.TypedExpr =
   match args with
   | [] -> []
   | [a | rest] ->
-      if is_dict(a) then Cons(a, drop_value_args(rest, drop, j))
-      else if list_member(j, drop) then drop_value_args(rest, drop, j + 1)
-      else Cons(a, drop_value_args(rest, drop, j + 1))
+      if is_dict(a) then Cons(a, splice_value_args(rest, repl, j, sc, rcx))
+      else
+        match dict_get(j, repl) with
+        | Just caps -> caps ++ splice_value_args(rest, repl, j + 1, sc, rcx)
+        | Nothing -> Cons(rw(a, sc, rcx), splice_value_args(rest, repl, j + 1, sc, rcx))
 
-# The type of a call of the copy: `t`'s first `n` parameters less the dropped ones, the effect
-# on the last arrow. A type with fewer arrows is returned as it is.
-fn drop_params(t: types.Type, n: Int, drop: List Int) -> types.Type =
+# A callee type taking the captures first, `borrowing`, as the lifted function does.
+fn with_caps(caps: List types.Type, t: types.Type) -> types.Type =
+  match caps with
+  | [] -> t
+  | [c | rest] ->
+      match t with
+      | types.TThunk r eff -> rebuild(list_map(\x -> (x, types.OwnBorrow), caps), r, eff)
+      | _ -> types.TFunc(c, with_caps(rest, t), types.effect_pure, types.OwnBorrow)
+
+# The type of a call of the copy: `t`'s first `n` parameters with each replaced one swapped for
+# its captures, the effect on the last arrow. A type with fewer arrows is returned as it is.
+fn splice_type(t: types.Type, n: Int, repl: Dict Int (List typed_ast.TypedExpr)) -> types.Type =
   match peel(t, n, [], types.effect_pure) with
-  | Just (params, ret, eff) -> rebuild(keep_params(params, drop, 0), ret, eff)
+  | Just (params, ret, eff) -> rebuild(splice_types(params, repl, 0), ret, eff)
   | Nothing -> t
 
 fn peel(t: types.Type, n: Int, acc: List (types.Type, types.Ownership), last: types.Effect)
@@ -650,10 +725,14 @@ fn peel(t: types.Type, n: Int, acc: List (types.Type, types.Ownership), last: ty
     | types.TFunc p r eff own -> peel(r, n - 1, Cons((p, own), acc), eff)
     | _ -> Nothing
 
-fn keep_params(params: List (types.Type, types.Ownership), drop: List Int, i: Int) -> List(types.Type, types.Ownership) =
+fn splice_types(params: List (types.Type, types.Ownership), repl: Dict Int (List typed_ast.TypedExpr), i: Int)
+    -> List(types.Type, types.Ownership) =
   match params with
   | [] -> []
-  | [p | rest] -> if list_member(i, drop) then keep_params(rest, drop, i + 1) else Cons(p, keep_params(rest, drop, i + 1))
+  | [p | rest] ->
+      match dict_get(i, repl) with
+      | Just caps -> list_map(\c -> (typed_ast.typed_expr_type(c), types.OwnBorrow), caps) ++ splice_types(rest, repl, i + 1)
+      | Nothing -> Cons(p, splice_types(rest, repl, i + 1))
 
 fn rebuild(params: List (types.Type, types.Ownership), ret: types.Type, eff: types.Effect) -> types.Type =
   match params with

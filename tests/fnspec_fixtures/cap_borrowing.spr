@@ -1,0 +1,30 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): a lambda rebuilds a cell of the
+# list it captures, and the caller reads that list afterwards. The lifted lambda takes its capture
+# `borrowing`, so the rebuild allocates and the caller's list is unchanged. `bump_pair` is the
+# control: a linear owned parameter is rebuilt in place, which shows what reuse looks like in IR.
+type linear Pair2 = Pair2 Int Int
+
+fn apply_l(f: Int -> List Int, n: Int) -> List Int = f(n)
+
+fn bump(ys: List Int, n: Int) -> List Int =
+  apply_l(\k -> match ys with | Cons h t -> Cons(h + k, t) | Nil -> Nil, n)
+
+fn bump_pair(p: Pair2) -> Pair2 =
+  match p with
+  | Pair2 a b -> Pair2(a + 1, b)
+
+fn pair_sum(p: Pair2) -> Int =
+  match p with
+  | Pair2 a b -> a + b
+
+fn main() -> Unit !{IO} =
+  let ys = [1, 2, 3]
+  in
+    do
+      _ <- print(bump(ys, 10))
+      _ <- print(ys)
+      _ <- print(bump(ys, 20))
+      _ <- print(ys)
+      print(pair_sum(bump_pair(Pair2(4, 5))))

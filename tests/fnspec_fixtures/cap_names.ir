@@ -1,0 +1,20 @@
+# The lifted lambdas take their captures by name, sorted: acc, f, rest, x, xs. The copy of `scan`
+# names them `$c0_<name>`, so `scan`'s own parameters and `Cons x rest` pattern variables stay
+# distinct; the two bound positions of `list_fold_while` each name their own `k`.
+stress
+agree
+on trace has copy main.scan$fn_0_main_same_names_lam0
+on trace has copy list_fold_while$fn_0_main_two_positions_lam0_1_main_two_positions_lam1
+on has define i64 @main.same_names$lam0(i64 %p$acc, i64 %p$f, i64 %p$rest, i64 %p$x, i64 %p$xs, i64 %p$n)
+on has define i64 @main.two_positions$lam0(i64 %p$k, i64 %p$acc, i64 %p$x)
+on has define i64 @main.two_positions$lam1(i64 %p$k, i64 %p$acc)
+on has define i64 @main.scan$fn_0_main_same_names_lam0(i64 %p$$c0_acc$in, i64 %p$$c0_f$in, i64 %p$$c0_rest$in, i64 %p$$c0_x$in, i64 %p$$c0_xs$in, i64 %p$xs$in, i64 %p$acc$in)
+on has define i64 @list_fold_while$fn_0_main_two_positions_lam0_1_main_two_positions_lam1(i64 %p$$c0_k$in, i64 %p$$c1_k$in, i64 %p$init$in, i64 %p$xs$in)
+on body main.scan$fn_0_main_same_names_lam0 lacks sprout_closure_arity_check
+on body list_fold_while$fn_0_main_two_positions_lam0_1_main_two_positions_lam1 has %p$$c0_k
+on body list_fold_while$fn_0_main_two_positions_lam0_1_main_two_positions_lam1 has %p$$c1_k
+on body list_fold_while$fn_0_main_two_positions_lam0_1_main_two_positions_lam1 lacks sprout_closure_arity_check
+on body main.same_names lacks sprout_alloc_closure
+on body main.two_positions lacks sprout_alloc_closure
+off lacks $fn_
+off lacks $lam

@@ -1,0 +1,49 @@
+# Each capturing lambda is lifted and `apply1`/`apply_d`/`apply_s`/`or_else` is copied onto it.
+# The call site builds no closure and the copy calls the lifted lambda directly, captures first.
+# `k_fn` captures a function value, which the lifted lambda leaves unannotated (the trace line).
+# `k_thunk` passes a zero-parameter lambda. Off has neither copies nor lifted lambdas.
+stress
+agree
+on trace has copy main.apply1$fn_0_main_k_int_lam0
+on trace has copy main.apply_d$fn_0_main_k_double_lam0
+on trace has copy main.apply_s$fn_0_main_k_string_lam0
+on trace has copy main.apply1$fn_0_main_k_list_lam0
+on trace has copy main.apply1$fn_0_main_k_record_lam0
+on trace has copy main.apply_s$fn_0_main_k_tuple_lam0
+on trace has copy main.apply1$fn_0_main_k_fn_lam0
+on trace has copy main.or_else$fn_1_main_k_thunk_lam0
+on trace has unannotated main.k_fn$lam0: g
+on has define i64 @main.k_int$lam0(i64 %p$k, i64 %p$n)
+on has define i64 @main.k_thunk$lam0(i64 %p$k)
+on has define i64 @main.or_else$fn_1_main_k_thunk_lam0(i64 %p$m, i64 %p$$c1_k)
+on body main.k_double$lam0 lacks sprout_closure_arity_check
+on body main.k_string$lam0 lacks sprout_closure_arity_check
+on body main.k_list$lam0 lacks sprout_closure_arity_check
+on body main.k_record$lam0 lacks sprout_closure_arity_check
+on body main.k_tuple$lam0 lacks sprout_closure_arity_check
+on body main.k_int lacks sprout_alloc_closure
+on body main.k_double lacks sprout_alloc_closure
+on body main.k_string lacks sprout_alloc_closure
+on body main.k_list lacks sprout_alloc_closure
+on body main.k_record lacks sprout_alloc_closure
+on body main.k_tuple lacks sprout_alloc_closure
+on body main.k_fn lacks sprout_alloc_closure
+on body main.k_thunk lacks sprout_alloc_closure
+on body main.apply1$fn_0_main_k_int_lam0 lacks sprout_closure_arity_check
+on body main.apply_d$fn_0_main_k_double_lam0 lacks sprout_closure_arity_check
+on body main.apply_s$fn_0_main_k_string_lam0 lacks sprout_closure_arity_check
+on body main.apply1$fn_0_main_k_list_lam0 lacks sprout_closure_arity_check
+on body main.apply1$fn_0_main_k_record_lam0 lacks sprout_closure_arity_check
+on body main.apply_s$fn_0_main_k_tuple_lam0 lacks sprout_closure_arity_check
+on body main.apply1$fn_0_main_k_fn_lam0 lacks sprout_closure_arity_check
+on body main.or_else$fn_1_main_k_thunk_lam0 lacks sprout_closure_arity_check
+on body main.apply1$fn_0_main_k_int_lam0 has call i64 @main.k_int$lam0(i64 %p$$c0_k,
+on body main.apply_d$fn_0_main_k_double_lam0 has call i64 @main.k_double$lam0(i64 %p$$c0_d,
+on body main.apply_s$fn_0_main_k_string_lam0 has call i64 @main.k_string$lam0(i64 %p$$c0_s,
+on body main.apply1$fn_0_main_k_list_lam0 has call i64 @main.k_list$lam0(i64 %p$$c0_xs,
+on body main.apply1$fn_0_main_k_record_lam0 has call i64 @main.k_record$lam0(i64 %p$$c0_p,
+on body main.apply_s$fn_0_main_k_tuple_lam0 has call i64 @main.k_tuple$lam0(i64 %p$$c0_t,
+on body main.apply1$fn_0_main_k_fn_lam0 has call i64 @main.k_fn$lam0(i64 %p$$c0_g,
+on body main.or_else$fn_1_main_k_thunk_lam0 has call i64 @main.k_thunk$lam0(i64 %p$$c1_k)
+off lacks $fn_
+off lacks $lam

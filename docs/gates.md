@@ -764,14 +764,22 @@ is `scripts/spec_gate.sh fnspec`: each `tests/fnspec_fixtures/<name>.spr` is com
 `agree` is the pass's own: `--phase fn-keys` and the trace must name the same sites (every live
 `ok` census row has a `site` or `declined` line), and with no declined line the census key count
 equals the number of `copy` lines, so the census and the pass cannot drift apart. Most fixtures
-carry `stress`. `decl_verdicts` and `decl_captures` pin what is not copied, and `reuse_borrowing`
-what the `borrowing` parameters of a lifted lambda are for. `decl_budget` and `decl_budget_p` pin the
-two budgets: a chain over `B_g` (200 nodes) is declined, and so is a call that would take the
-program past `B_p`. `B_p` is 2.73% of a program's live nodes, never under `B_g`
-(`fnspec.program_share`, [closure-specialisation-v0.md](closure-specialisation-v0.md) §4.4), and
-fixtures are small programs, so for them it is `B_g`: keep a fixture that expects every copy
-under 200 nodes in all. In `just gate` and
-`just ci-fast-gates`, on the stage-1 compiler, so it needs a seed that holds the pass.
+carry `stress`. `decl_verdicts` and `decl_captures` pin what is not copied (`decl_captures`: a
+`local` or `borrowing` capture, or an owned or borrowed linear value; a lambda that captures a
+plain local is copied), and `reuse_borrowing` and `cap_borrowing` what the `borrowing` parameters
+of a lifted lambda are for. The `cap_*` fixtures pin the copies of a capturing lambda: `cap_kinds`
+one capture of each rooting kind and a zero-parameter lambda, `cap_chain` captures through a
+pass-through chain and a self call, `cap_names` a capture named like a parameter or pattern
+variable of the callee, `cap_renamed` a bundler-renamed local (`$l_<name>`) beside a local named
+`_l_<name>`, and `cap_generic` a capture of a type-variable type. A capture of a type-variable or
+function type stays unannotated (`[fnspec] unannotated`; `cap_generic`, and `k_fn` in
+`cap_kinds`). `decl_budget` and
+`decl_budget_p` pin the two budgets: a chain over `B_g` (200 nodes) is declined, and so is a call
+that would take the program past `B_p`. `B_p` is 2.73% of a program's live nodes, never under
+`B_g` (`fnspec.program_share`, [closure-specialisation-v0.md](closure-specialisation-v0.md) §4.4),
+and fixtures are small programs, so for them it is `B_g`: keep a fixture that expects every copy
+under 200 nodes in all. In `just gate` and `just ci-fast-gates`, on the stage-1 compiler, so it
+needs a seed that holds the pass.
 
 ## fmt/lint batching — `just fmt-batch-smoke`
 

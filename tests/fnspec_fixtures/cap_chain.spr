@@ -1,0 +1,28 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): capturing lambdas through a
+# chain. `list_filter_map` passes `f` to `list_filter_map_go`; `outer` passes it from position 0
+# to position 1 of `inner`; `range_fold` passes it from position 0 to 4; `count_down` calls
+# itself. Each copy names its own capture parameters and passes them on.
+fn inner(n: Int, f: Int -> Int) -> Int = f(n) + f(n + 1)
+
+fn outer(f: Int -> Int, n: Int) -> Int = inner(n, f)
+
+fn count_down(f: Int -> Int, n: Int, acc: Int) -> Int =
+  if n == 0 then acc else count_down(f, n - 1, acc + f(n))
+
+fn keep_big(lo: Int, xs: List Int) -> List Int =
+  list_filter_map(\n -> if n > lo then Just(n * 2) else Nothing, xs)
+
+fn via_outer(k: Int) -> Int = outer(\v -> v * k, 4)
+
+fn weighted(k: Int) -> Int = range_fold(\ (acc, i) -> acc + i * k, 0, 1..10)
+
+fn pow_sum(base: Int, n: Int) -> Int = count_down(\v -> v * base, n, 0)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(keep_big(3, [1, 5, 2, 8, 3, 9]))
+    _ <- print(via_outer(5))
+    _ <- print(weighted(3))
+    print(pow_sum(2, 6))

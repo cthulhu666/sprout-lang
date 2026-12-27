@@ -487,9 +487,11 @@ fn deepest_out(graph: Dict String Node, inside: Set String, depths: Dict String 
 # ---------------------------------------------------------------------------
 
 # What a known argument brings: its argument count, a forwarded dictionary in its body, a
-# capture that is restricted or linear, an open effect row, and how many distinct locals it
-# captures (`fnspec` copies the captureless ones; the census does not print it).
-export type Known (..) = (arity: Int, evidence: Bool, capture: Bool, open_row: Bool, captures: Int)
+# capture that is restricted or linear, an open effect row, and the distinct locals it captures,
+# each with its type, sorted by name. `fnspec` takes the lifted lambda's, the copy's and the
+# call's capture parameters from this one list; the census does not print it.
+export type Known (..) = (arity: Int, evidence: Bool, capture: Bool, open_row: Bool,
+                          captures: List (String, types.Type))
 
 # The first rule that fails, in §4.2's order.
 export type Verdict (..) =
@@ -687,7 +689,7 @@ fn classify_arg(t: Table, holder: String, s: Scope, j: Int, a: typed_ast.TypedEx
           | Just f ->
               Arg(pos = j, kind = ArgNamed,
                   known = Just(Known(arity = list_length(f.params), evidence = false, capture = false,
-                                     open_row = declared_open(f.effects), captures = 0)),
+                                     open_row = declared_open(f.effects), captures = Nil)),
                   label = name, body_nodes = 0, ty = typed_ast.typed_expr_type(a))
           | Nothing -> other_arg(j, ArgOther, a)
   | _ -> other_arg(j, ArgOther, a)
@@ -697,7 +699,7 @@ fn other_arg(j: Int, kind: ArgKind, a: typed_ast.TypedExpr) -> Arg =
 
 fn lambda_known(t: Table, params: List ast.Param, body: typed_ast.TypedExpr, ty: types.Type, s: Scope) -> Known =
   Known(arity = list_length(params), evidence = forwards_evidence(body), capture = captures_restricted(t, params, body, s),
-        open_row = row_open(final_row(ty, list_length(params))), captures = count_captures(params, body, s))
+        open_row = row_open(final_row(ty, list_length(params))), captures = capture_list(params, body, s))
 
 # A declared row names a variable when a label is not a known effect.
 fn declared_open(effects: Maybe (List String)) -> Bool =
@@ -744,15 +746,22 @@ fn capture_visit(lin: linear_check.LinEnv, outer: Int, e: typed_ast.TypedExpr, s
       | Nothing -> (bad, false)
   | _ -> (bad, true)
 
-# The distinct names the lambda uses that are bound outside it.
-fn count_captures(params: List ast.Param, body: typed_ast.TypedExpr, s: Scope) -> Int =
-  set_size(walk(body, enter_lambda(params, s), \ (e, s2, a) -> capture_name(s.depth, e, s2, a), set_empty()))
+# The distinct names the lambda uses that are bound outside it, each with its type at a use,
+# sorted by name. A local is monomorphic, so every use has the one type.
+fn capture_list(params: List ast.Param, body: typed_ast.TypedExpr, s: Scope) -> List (String, types.Type) =
+  let found = walk(body, enter_lambda(params, s), \ (e, s2, a) -> capture_name(s.depth, e, s2, a), dict_empty())
+  in sort_by(capture_key, vec_to_list(dict_entries(found)))
 
-fn capture_name(outer: Int, e: typed_ast.TypedExpr, s: Scope, seen: Set String) -> (Set String, Bool) =
+fn capture_key(c: (String, types.Type)) -> String =
+  let (name, _) = c
+  in name
+
+fn capture_name(outer: Int, e: typed_ast.TypedExpr, s: Scope, seen: Dict String types.Type)
+    -> (Dict String types.Type, Bool) =
   match e with
-  | typed_ast.TVar name _ _ ->
+  | typed_ast.TVar name ty _ ->
       match dict_get(name, s.vars) with
-      | Just l -> (if l.bound_at <= outer then set_insert(name, seen) else seen, false)
+      | Just l -> (if l.bound_at <= outer && !dict_member(name, seen) then dict_set(name, ty, seen) else seen, false)
       | Nothing -> (seen, false)
   | _ -> (seen, true)
 

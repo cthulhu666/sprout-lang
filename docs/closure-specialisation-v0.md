@@ -1,7 +1,8 @@
 # Specialising functions at a known function argument — v0
 
-Status: **approved 2026-12-19; S0, S1 and S2 landed.** Extends `docs/specialisation-v0.md`, which copies a function per
-known dictionary and leaves function arguments to its own design (its §2, "Function values").
+Status: **approved 2026-12-19; S0, S1, S2 and S3 landed.** Extends `docs/specialisation-v0.md`,
+which copies a function per known dictionary and leaves function arguments to its own design (its
+§2, "Function values").
 
 ## 1. Problem
 
@@ -103,39 +104,53 @@ A call `g(a_1, …, a_n)`, admitted as a whole chain (§4.4), where:
 A callee with two function parameters (`list_fold_while`) is keyed on every position whose
 argument is known. An unknown one stays a closure parameter of the copy.
 
-`fnspec` declines further, each with a trace reason: a lambda that captures any local
-(`captures`, S3's); a named function with class constraints (`constrained`; inference already
-wraps such a function in a lambda, so this is a guard); two calls that share a holder, position
-and callee (`ambiguous`); a copy name an earlier key holds (`name`); and the budgets of §4.4
-(`budget_g`, `budget_p`). A local that shares a named function's name cannot capture the direct
-call in a copy: the bundler renames a local that equals a prelude name, and every other
-top-level name is module-qualified.
+`fnspec` declines further, each with a trace reason: a named function with class constraints
+(`constrained`; inference already wraps such a function in a lambda, so this is a guard); two calls
+that share a holder, position and callee (`ambiguous`); a copy name an earlier key holds (`name`);
+and the budgets of §4.4 (`budget_g`, `budget_p`). A local that shares a named function's name
+cannot capture the direct call in a copy: the bundler renames a local that equals a prelude name,
+and every other top-level name is module-qualified.
 
 ### 4.3 The copy
 
 1. **Lift the lambda**, once per lambda site, to a top-level function `<holder>$lam<k>`. `<holder>`
    is the IR name of the declaration holding the lambda, `$spec_` suffix included, and `<k>` the
    lambda's ordinal within it. Adding a site elsewhere renumbers nothing.
-   - Its parameters are the captures, then the lambda's parameters.
-   - Each capture gets a fresh name, `$c_<name>`. Every parameter, capture or the lambda's own,
-     gets mode `borrowing`, so none is in the owned set and in-place reuse never fires on a cell
-     the caller still holds, such as a list element `list_map` passes. A closure body has no
-     owned parameters today (`closure_tx_env`); a top-level function owns its default-mode ones
-     (`owned_param_ssas`), so without this the move would turn reuse on
-     (`docs/linear-reuse-v0.md`).
+   - Its parameters are the captures, then the lambda's parameters. The captures are the
+     distinct free locals, sorted by name (`fn_admit.Known.captures`); the lifted function, the
+     copy and the call all read that one list, so their orders cannot differ. A capture keeps
+     its name: the body already uses it.
+   - Every parameter, capture or the lambda's own, gets mode `borrowing`, so none is in the owned
+     set and in-place reuse never fires on a cell the caller still holds, such as a list element
+     `list_map` passes. A closure body has no owned parameters today (`closure_tx_env`); a
+     top-level function owns its default-mode ones (`owned_param_ssas`), so without this the move
+     would turn reuse on (`docs/linear-reuse-v0.md`).
    - Written types: a parameter is annotated with its inferred type when that type is closed, and
      left unannotated otherwise. Unannotated is rooted conservatively, which over-roots a scalar
-     but never under-roots a pointer. §6 S3 prices the over-rooting.
+     but never under-roots a pointer. The price, measured on the BFS shape: one unannotated scalar
+     capture costs about 4 ms of 155 (2.6%): `fm_lambda_gen` against `fm_lambda_tag` (the same
+     holder written at `tag: Int`), by minimum wall time, higher in all nine sets (1.3 to 8.5 ms).
+     Above the noise of the minimum, not resolved by the medians under load; the rest of the 8 to 11 ms
+     the variant is slower than `fm_lambda` is the extra capture and its comparison
+     ([bench/results-2026-12-27-fnspec-s3.md](../bench/results-2026-12-27-fnspec-s3.md)). The
+     compiler pays none: the trace has no `unannotated` line for any of the 266 calls admitted
+     there. The trace names each lambda's unannotated captures
+     (`[fnspec] unannotated <lambda>: <names>`); a capture of a function type is one, whatever its
+     type (`fnspec.closed` is false for every function type), so it is named too.
    - Written effects: `Just(labels)` from the lambda's row, `Just([])` when it is pure. A missing
      row on an effectful lambda would read as pure to BCE (`bce.sprout`, unsafe-call graph) and
      `rec_inline.pure_name`.
 2. **Copy `g`** as `g$fn_<binds>`, named by its key: `<i>_<f>` per bound position, joined by
    `_`, with every character of `f` outside `[A-Za-z0-9_]` written `_`, since no `.` may follow
-   the `$` (`fnspec.copy_name`, `fnspec.sanitise`). A name an earlier key holds declines the later key. Parameter `p_i` becomes the captures, under
-   names fresh in `g`'s scope, so a capture `x` cannot be shadowed by `g`'s own `Cons x rest`.
+   the `$` (`fnspec.copy_name`, `fnspec.sanitise`). A name an earlier key holds declines the later
+   key. Parameter `p_i` is replaced in place by one `borrowing` parameter per capture,
+   `$c<i>_<name>`, the capture's raw name. `g` binds no name that starts `$c` (the bundler's
+   renames start `$l_`), so a capture `x` cannot be shadowed by `g`'s own `Cons x rest`; `i` keeps
+   two bound positions that capture one name apart. The name is not sanitised, which would merge
+   the bundler's `$l_x` with a local `_l_x`. A parameter is annotated by the rule of §4.3.1.
 3. In the copy, rewrite `p_i(args)` to `<holder>$lam<k>(caps…, args)`, and a pass-through
-   `h(…, p_i, …)` at position `j` to the copy for key `(h, j ↦ f)` with the captures in place of
-   `p_i`. A self call becomes a call of the copy.
+   `h(…, p_i, …)` at position `j` to the copy for key `(h, j ↦ f)` with the captures in place
+   of `p_i`. A self call becomes a call of the copy.
 4. Point the original call at the copy, passing the captured values. They are evaluated at the
    call, where the closure would have been built, so evaluation order does not change.
 
@@ -164,17 +179,21 @@ chainable call; any other tail is built and repacked, as in a named function.
 - **Budget.** The node count of everything copied (`fn_admit.FnInfo.nodes` counts a body). It is
   capped per chain at `B_g` = 200 nodes, which no admitted chain in §10 exceeds, and per program
   at `B_p`. Copying every admitted call grows the compiler by 15% of its nodes (§10), against the
-  2% binary growth §6 accepts, so `B_p` binds. S2 copies only calls without captures, so its
-  growth undercounts S3's. It measures text bytes per copied node instead, and sets `B_p` in nodes
-  to 2% of the compiler's text bytes divided by that ratio; S4 checks the real growth. Calls are admitted in a
-  fixed order: sites in a self-tail-recursive function first, then by chain size, smallest
-  first, ties by bundle order and source order. The copies are deterministic, and a cap keeps
-  the loops. Over budget, a call is declined and counted. `B_g` is `fnspec.max_chain_nodes`.
-  `B_p` is a share of the program's live nodes, `fnspec.program_share` = 273 parts per ten
-  thousand (2.73%; live nodes as the census's `program_nodes`), and never less than `B_g`: a
-  small program's share is under one chain. 12.9 text bytes per node added make that 1.6%
-  growth of the compiler's code; the cap admits 275 of its 586 calls, the hot ones first.
-  Measurement and the arithmetic: [bench/results-2026-12-26-fnspec-s2.md](../bench/results-2026-12-26-fnspec-s2.md).
+  2% binary growth §6 accepts, so `B_p` binds. S2 set `B_p` from text bytes per copied node, on
+  calls without captures: 12.9 bytes. Calls are admitted in a fixed order: sites in a
+  self-tail-recursive function first, then by chain size, smallest first, ties by bundle order and
+  source order. The copies are deterministic, and a cap keeps the loops. Over budget, a call is
+  declined and counted. `B_g` is `fnspec.max_chain_nodes`. `B_p` is a share of the program's live
+  nodes, `fnspec.program_share` = 273 parts per ten thousand (2.73%; live nodes as the census's
+  `program_nodes`), and never less than `B_g`: a small program's share is under one chain.
+  - S2, no captures: the cap admits 275 of the compiler's 586 copyable calls, the hot ones first,
+    and its 12.9 text bytes per node added make 1.6% growth of the compiler's code. Measurement
+    and the arithmetic:
+    [bench/results-2026-12-26-fnspec-s2.md](../bench/results-2026-12-26-fnspec-s2.md).
+  - S3, captures: the same share admits 266 of 1,195 calls and adds 4,379 nodes. Bytes per node
+    added are 11.3, `__text` grows 1.49% and the binary file 2.07%. At 11.3 the 2% would allow a
+    share of 310; it stays 273. S4 checks the growth again on the flipped default.
+    [bench/results-2026-12-27-fnspec-s3.md](../bench/results-2026-12-27-fnspec-s3.md).
 - **Switch.** A new `opt_config` pass, `fnspec`, off by default in S2 and S3, on from S4;
   `SPROUT_OPT_OFF=fnspec` turns it off. S2 re-adds the default-off set and `SPROUT_OPT_ON`,
   which specialisation-v0 M1 had and M2 removed, with M1's guard that `just refresh-seed`
@@ -187,8 +206,10 @@ chainable call; any other tail is built and repacked, as in a named function.
 ### 4.5 Interaction with existing passes
 
 - **`scalar_copies`** runs next and matches signatures by written name. A copy whose capture
-  parameters are unannotated is not one of its candidates, which S3 measures. A lambda's type
-  variables are not written into the copy under the caller's names, so no variable is named twice.
+  parameters are unannotated is not one of its candidates. In the compiler none is: no admitted
+  lambda has an unannotated capture, and `scalar_copies` adds the same 16 nodes with the pass on
+  and off. A lambda's type variables are not written into the copy under the caller's names, so no
+  variable is named twice.
 - **Linearity** is checked before this pass. §4.2.5 keeps linear and borrowed captures out, and
   §4.3.1 makes every capture `borrowing`, so the checked program and the copied one agree on
   ownership.
@@ -223,13 +244,14 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
   (`SPROUT_OPT_ON=fnspec`), `fnspec-gate` and the `fnspec` mode of `spec-corpus-check`. It set
   `B_p` (§4.4); the bench and the compiler's growth with the pass on:
   [bench/results-2026-12-26-fnspec-s2.md](../bench/results-2026-12-26-fnspec-s2.md).
-- **S3 captures, default off.** Tests:
-  - captures of each rooting kind;
-  - a capture named like a parameter of `g`, and like a pattern variable of `g`;
-  - a rebuild of a capture allocates (the borrowing premise);
-  - `SPROUT_GC_STRESS=1`.
-
-  It also prices the over-rooting of unannotated captures.
+- ~~**S3 captures, default off.**~~ Landed: `fnspec` copies calls whose lambda captures plain
+  locals, with tests for captures of each rooting kind, a capture named like a parameter or pattern
+  variable of `g`, a bundler-renamed local beside a local named like its rename, a rebuild of a
+  capture (the borrowing premise) and `SPROUT_GC_STRESS=1` (`tests/fnspec_fixtures/cap_*`,
+  `decl_captures`). It priced the over-rooting of unannotated captures (§4.3.1). The BFS-shaped
+  `fm_lambda` pair closes 85% to 102% of its gap to direct recursion, and `__text` grows 1.49%
+  (the binary file 2.07%):
+  [bench/results-2026-12-27-fnspec-s3.md](../bench/results-2026-12-27-fnspec-s3.md).
 - **S4 flip.** The on/off equality check over the corpus. Then reseed, read the golden IR diff,
   and re-run the S0 bench against the acceptance numbers. The `scc-cost-gate` fixture passes a
   lambda at each link of a tail-call chain (AGENTS.md DoD #8a), so its floors and ceilings move
@@ -261,7 +283,10 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
 - **Open effect rows** on the lambda.
 - **A call that forwards a bound parameter and is an admitted lambda site.** Inside a copy it keeps
   the lambda as a closure: `fnspec.rw_top_call` consults the admitted sites only when no bound
-  parameter is passed. Specialising it needs `key_closure` to build a merged key.
+  parameter is passed. Specialising it needs `key_closure` to build a merged key. The lifted
+  lambda is still charged to `B_p`. On `compile_driver.sprout` none is wasted: all 76 lifted
+  lambdas are defined and called, and none of the 216 functions that hold an admitted site is
+  itself copied, so no site there is one.
 
 ## 9. Automatic or annotated
 
