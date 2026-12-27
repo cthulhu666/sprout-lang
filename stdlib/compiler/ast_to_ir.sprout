@@ -830,7 +830,7 @@ fn effect_op_infos(label: String, eops: List ast.EffectOp, adt_index: Dict Strin
 fn fits_two_words(ctors: List (Int, Int)) -> Bool =
   match ctors with
   | [] -> false
-  | _ -> all(\c -> let (_, arity) = c in arity <= 1, ctors)
+  | _ -> all(\ ((_, arity)) -> arity <= 1, ctors)
 
 fn effect_op_infos_from(label: String, n: Int, eops: List ast.EffectOp, i: Int, rank: Int,
                         adt_index: Dict String (List (Int, Int)), wanted: String -> Bool) -> List OpInfo =

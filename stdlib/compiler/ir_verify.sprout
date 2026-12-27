@@ -481,7 +481,7 @@ fn tco_header(op: sprout_ir.IROp) -> List String =
   | _ -> Nil
 
 fn all_ops(blocks: List sprout_ir.IRBlock) -> List sprout_ir.IROp =
-  list_flat_map(\b -> match b with | sprout_ir.IRBlock _ ops -> ops, blocks)
+  list_flat_map(\ (sprout_ir.IRBlock _ ops) -> ops, blocks)
 
 fn header_violations(fn_name: String, slots: Set String, live_in: Dict String (Set String), header: String) -> List String =
   list_map(\v -> `fn ${fn_name}: ${v} is live into TCO loop header ${header}`,

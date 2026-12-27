@@ -460,7 +460,7 @@ fn patterns_in_decl(d: ast.Decl) -> List ast.Pattern =
   | ast.FnDecl _ _ _ _ _ _ body _ -> patterns_in_expr(body)
   | ast.LetDecl _ body _ _ -> patterns_in_expr(body)
   | ast.InstanceDecl _ _ _ methods _ ->
-      concat_map(\m -> match m with | ast.InstanceMethodImpl _ _ _ _ _ _ body -> patterns_in_expr(body), methods)
+      concat_map(\ (ast.InstanceMethodImpl _ _ _ _ _ _ body) -> patterns_in_expr(body), methods)
   | _ -> Nil
 
 fn patterns_in_expr(e: ast.Expr) -> List ast.Pattern =
@@ -508,7 +508,7 @@ fn patterns_in_do_steps(steps: List ast.DoStep) -> List ast.Pattern =
   | [ast.DoExprStep value | rest] -> patterns_in_expr(value) ++ patterns_in_do_steps(rest)
 
 fn patterns_in_record_fields(fields: List ast.RecordField) -> List ast.Pattern =
-  concat_map(\f -> match f with | ast.RecordField _ value -> patterns_in_expr(value), fields)
+  concat_map(\ (ast.RecordField _ value) -> patterns_in_expr(value), fields)
 
 fn patterns_in_template_part(p: ast.TemplateExprPart) -> List ast.Pattern =
   match p with

@@ -57,7 +57,7 @@ fn pairwise_ok(xs: List a) -> Bool where Ord a =
 
 fn row_ok(p: (Int, a), ys: List (Int, a)) -> Bool where Ord a =
   let (i, x) = p in
-  all(\q -> let (j, y) = q in sign(compare(x, y)) == sign(i - j), ys)
+  all(\ ((j, y)) -> sign(compare(x, y)) == sign(i - j), ys)
 
 fn indexed(xs: List a) -> List (Int, a) = indexed_from(0, xs)
 

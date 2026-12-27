@@ -51,7 +51,7 @@ instance Ord Keyed
     in compare(l, r)
 
 fn ids(xs: List Keyed) -> List Int =
-  list_map(\k -> let Keyed _ id = k in id, xs)
+  list_map(\ (Keyed _ id) -> id, xs)
 
 fn keyeds(n: Int) -> List Keyed =
   list_map(\i -> Keyed(small(i, 4), i), range_to_list(0..n - 1))
