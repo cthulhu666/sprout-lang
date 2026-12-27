@@ -16,6 +16,9 @@ types the expression. This file is the substitution layer under it.
   Unbound metavariables may be grounded to any solved type.
 * `Ext s s'` (`CheckWF.lean`): the state only grows. Its size does not shrink, no binding is changed
   or removed, and a named-free substitution stays so. `Solves θ s' → Ext s s' → Solves θ s`.
+* `Ty.inst_ok`, `Ty.inst_solved`: a scheme body instantiated at solved types is solved
+  (`Ty.inst_of_ok`: instantiating a solved type changes nothing). `Ty.ok_of_parts`: a range-checked,
+  named-free, canonical type is `Ty.ok`.
 
 Every checker function that touches the state keeps `Ext`. The leaf lemmas for the primitive ones
 (`fresh`, `freshSkolem`, `bindMeta`, `shallow`, `zonk`, `instantiate`) are here; the recursive
@@ -296,6 +299,85 @@ theorem Ty.instList_of_ok (ts : List Ty) : ∀ us : List Ty, Ty.okList 0 us = tr
     simp only [Ty.okList, Bool.and_eq_true] at h
     simp only [Ty.instList]
     rw [Ty.inst_of_ok ts t h.1, Ty.instList_of_ok ts us h.2]
+end
+
+mutual
+/-- An instance of a scheme body at solved types is solved. -/
+theorem Ty.inst_ok {n : Nat} {ts : List Ty} (hl : ts.length = n)
+    (hts : ∀ u ∈ ts, u.ok 0 = true) : ∀ t : Ty, t.ok n = true → (t.inst ts).ok 0 = true
+  | .named _, h => by simp [Ty.ok] at h
+  | .mv _, h => by simp [Ty.ok] at h
+  | .gen i, h => by
+    simp only [Ty.ok, decide_eq_true_eq] at h
+    have hi : i < ts.length := by omega
+    simp only [Ty.inst, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
+      Option.getD_some]
+    exact hts _ (List.getElem_mem hi)
+  | .skolem _, _ => rfl
+  | .int, _ => rfl
+  | .bool, _ => rfl
+  | .str, _ => rfl
+  | .unit, _ => rfl
+  | .tup us, h => by
+    simp only [Ty.ok] at h
+    simp only [Ty.inst, Ty.ok]
+    exact Ty.instList_ok hl hts us h
+  | .arr ps r e, h => by
+    simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
+    simp only [Ty.inst]
+    exact Ty.ok_mkArr (Ty.instList_ok hl hts ps h.1.1) (Ty.inst_ok hl hts r h.1.2)
+  | .adt _ us, h => by
+    simp only [Ty.ok] at h
+    simp only [Ty.inst, Ty.ok]
+    exact Ty.instList_ok hl hts us h
+
+theorem Ty.instList_ok {n : Nat} {ts : List Ty} (hl : ts.length = n)
+    (hts : ∀ u ∈ ts, u.ok 0 = true) :
+    ∀ us : List Ty, Ty.okList n us = true → Ty.okList 0 (Ty.instList ts us) = true
+  | [], _ => rfl
+  | u :: us, h => by
+    simp only [Ty.okList, Bool.and_eq_true] at h
+    simp only [Ty.instList, Ty.okList, Bool.and_eq_true]
+    exact ⟨Ty.inst_ok hl hts u h.1, Ty.instList_ok hl hts us h.2⟩
+end
+
+/-- An instance of a scheme at solved types is solved. -/
+theorem Ty.inst_solved {n : Nat} {t : Ty} {ts : List Ty} (ht : t.ok n = true)
+    (hl : ts.length = n) (hts : ∀ u ∈ ts, u.Solved) : (t.inst ts).Solved :=
+  Ty.inst_ok hl hts t ht
+
+mutual
+/-- A range-checked, named-free, canonical type is `ok`. -/
+theorem Ty.ok_of_parts {g : Nat} : ∀ t : Ty, Ty.WF 0 g t → Ty.NF t → Ty.Canon t → t.ok g = true
+  | .named _, _, hn, _ => absurd hn Ty.not_NF_named
+  | .mv n, hw, _, _ => absurd (Ty.WF_mv.mp hw) (by omega)
+  | .gen i, hw, _, _ => by simpa [Ty.ok] using Ty.WF_gen.mp hw
+  | .skolem _, _, _, _ => rfl
+  | .int, _, _, _ => rfl
+  | .bool, _, _, _ => rfl
+  | .str, _, _, _ => rfl
+  | .unit, _, _, _ => rfl
+  | .tup ts, hw, hn, hc => by
+    simp only [Ty.ok]
+    exact Ty.okList_of_parts ts (Ty.WF_tup.mp hw) (Ty.NF_tup.mp hn) hc
+  | .arr ps r e, hw, hn, hc => by
+    obtain ⟨hw1, hw2⟩ := Ty.WF_arr.mp hw
+    obtain ⟨hn1, hn2⟩ := Ty.NF_arr.mp hn
+    simp only [Ty.Canon] at hc
+    simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true']
+    exact ⟨⟨Ty.okList_of_parts ps hw1 hn1 hc.1, Ty.ok_of_parts r hw2 hn2 hc.2.1⟩, hc.2.2⟩
+  | .adt _ ts, hw, hn, hc => by
+    simp only [Ty.ok]
+    exact Ty.okList_of_parts ts (Ty.WF_adt.mp hw) (Ty.NF_adt.mp hn) hc
+
+theorem Ty.okList_of_parts {g : Nat} : ∀ ts : List Ty, (∀ t ∈ ts, Ty.WF 0 g t) →
+    (∀ t ∈ ts, Ty.NF t) → Ty.CanonList ts → Ty.okList g ts = true
+  | [], _, _, _ => rfl
+  | t :: ts, hw, hn, hc => by
+    simp only [Ty.okList, Bool.and_eq_true]
+    exact ⟨Ty.ok_of_parts t (hw t (List.mem_cons_self ..)) (hn t (List.mem_cons_self ..)) hc.1,
+      Ty.okList_of_parts ts (fun u hu => hw u (List.mem_cons_of_mem _ hu))
+        (fun u hu => hn u (List.mem_cons_of_mem _ hu)) hc.2⟩
 end
 
 -- `instTy` of the checker (fresh variables for the quantified ones), then grounded, is the

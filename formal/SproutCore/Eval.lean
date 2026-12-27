@@ -8,6 +8,8 @@ value, in the order of spec §6.
 
 * **Renaming.** A top-level name is written `@f` after `Expr.resolve`, so a local binder named `f`
   cannot capture it when a body is substituted (a local may shadow a top-level name).
+  `Expr.NoAt` says no name starts with `@`; `Expr.BindNoAt` (via `Expr.BindOk`) says no binder
+  does, which is all a typing proof needs, since a resolved term holds `@g` variables.
 * **Values.** `Expr.isVal` is the run-time notion; `Expr.isValue` (`Syntax.lean`) is the
   compiler's syntactic one for the value restriction and is not reused.
 * **Substitution.** `Expr.subst` is simultaneous. The values it puts in are closed (only `@`
@@ -83,6 +85,30 @@ def Expr.arity? (E : RtEnv) : Expr → Option Nat
 def dropNames (σ : List (String × Expr)) (xs : List String) : List (String × Expr) :=
   σ.filter fun p => !xs.contains p.1
 
+/-- `dropNames` on a lookup: a dropped name is not found, the others as before. -/
+theorem lookup_dropNames (σ : List (String × Expr)) (xs : List String) (y : String) :
+    (dropNames σ xs).lookup y = if y ∈ xs then none else σ.lookup y := by
+  induction σ with
+  | nil => simp [dropNames, List.lookup]
+  | cons p σ ih =>
+    by_cases hp : p.1 ∈ xs
+    · have h1 : dropNames (p :: σ) xs = dropNames σ xs := by simp [dropNames, hp]
+      rw [h1, ih]
+      by_cases hy : y = p.1
+      · subst hy; simp [hp]
+      · have : (y == p.1) = false := by simpa using hy
+        simp [List.lookup, this]
+    · have h1 : dropNames (p :: σ) xs = p :: dropNames σ xs := by simp [dropNames, hp]
+      rw [h1]
+      by_cases hy : y = p.1
+      · subst hy; simp [hp, List.lookup]
+      · have : (y == p.1) = false := by simpa using hy
+        simp only [List.lookup, this]
+        exact ih
+
+/-- Nothing to drop from the empty substitution. -/
+theorem dropNames_nil (xs : List String) : dropNames [] xs = [] := rfl
+
 mutual
 /-- Simultaneous substitution, the first entry for a name winning. -/
 def Expr.subst (σ : List (String × Expr)) : Expr → Expr
@@ -114,6 +140,62 @@ def Expr.substSteps (σ : List (String × Expr)) : List Step → List Step
 def Expr.substArms (σ : List (String × Expr)) : List (Pat × Expr) → List (Pat × Expr)
   | [] => []
   | (p, e) :: arms => (p, e.subst (dropNames σ p.vars)) :: Expr.substArms σ arms
+end
+
+/-- Substitution keeps the length of an expression list. -/
+theorem Expr.substList_length (σ : List (String × Expr)) :
+    ∀ es : List Expr, (Expr.substList σ es).length = es.length
+  | [] => rfl
+  | e :: es => by simp [Expr.substList, Expr.substList_length σ es]
+
+/-- What `stepBound` adds to its accumulator. -/
+theorem mem_stepBound (y : String) :
+    ∀ (steps : List Step) (b : List String),
+      y ∈ stepBound b steps ↔ y ∈ b ∨ y ∈ stepBound [] steps
+  | [], b => by simp [stepBound]
+  | .letS x _ :: rest, b => by
+    simp only [stepBound]
+    rw [mem_stepBound y rest (x :: b), mem_stepBound y rest [x]]
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    grind
+  | .exprS _ :: rest, b => by
+    simp only [stepBound]
+    exact mem_stepBound y rest b
+
+mutual
+/-- The empty substitution changes nothing. -/
+theorem Expr.subst_nil : ∀ e : Expr, e.subst [] = e
+  | .var _ => rfl
+  | .lam x a b => by simp [Expr.subst, dropNames_nil, Expr.subst_nil b]
+  | .app f as => by simp [Expr.subst, Expr.subst_nil f, Expr.substList_nil as]
+  | .letIn x r b => by simp [Expr.subst, dropNames_nil, Expr.subst_nil r, Expr.subst_nil b]
+  | .ite c t e => by simp [Expr.subst, Expr.subst_nil c, Expr.subst_nil t, Expr.subst_nil e]
+  | .tup es => by simp [Expr.subst, Expr.substList_nil es]
+  | .notE e => by simp [Expr.subst, Expr.subst_nil e]
+  | .doB steps final => by
+    simp [Expr.subst, dropNames_nil, Expr.substSteps_nil steps, Expr.subst_nil final]
+  | .matchE s arms => by simp [Expr.subst, Expr.subst_nil s, Expr.substArms_nil arms]
+  | .int _ => rfl
+  | .bool _ => rfl
+  | .str _ => rfl
+  | .unit => rfl
+  | .ctor _ => rfl
+
+theorem Expr.substList_nil : ∀ es : List Expr, Expr.substList [] es = es
+  | [] => rfl
+  | e :: es => by simp [Expr.substList, Expr.subst_nil e, Expr.substList_nil es]
+
+theorem Expr.substSteps_nil : ∀ steps : List Step, Expr.substSteps [] steps = steps
+  | [] => rfl
+  | .letS x r :: rest => by
+    simp [Expr.substSteps, dropNames_nil, Expr.subst_nil r, Expr.substSteps_nil rest]
+  | .exprS e :: rest => by
+    simp [Expr.substSteps, Expr.subst_nil e, Expr.substSteps_nil rest]
+
+theorem Expr.substArms_nil : ∀ arms : List (Pat × Expr), Expr.substArms [] arms = arms
+  | [] => rfl
+  | (p, e) :: arms => by
+    simp [Expr.substArms, dropNames_nil, Expr.subst_nil e, Expr.substArms_nil arms]
 end
 
 /-! ### Renaming -/
@@ -157,6 +239,144 @@ def Expr.NoAtSteps : List Step → Bool
 def Expr.NoAtArms : List (Pat × Expr) → Bool
   | [] => true
   | (p, e) :: arms => p.vars.all noAtName && e.NoAt && Expr.NoAtArms arms
+end
+
+mutual
+/-- Every binder of the term (`lam`, `letIn`, `letS`, a pattern variable) satisfies `P`; variables
+are unrestricted. With `P := noAtName` it is `Expr.BindNoAt`, what a renaming to `@` names needs
+(`HasTypeR.rename`): no binder captures the `@g` it renames to. -/
+def Expr.BindOk (P : String → Bool) : Expr → Bool
+  | .var _ => true
+  | .lam x _ b => P x && b.BindOk P
+  | .app f as => f.BindOk P && Expr.BindOkList P as
+  | .letIn x r b => P x && r.BindOk P && b.BindOk P
+  | .ite c t e => c.BindOk P && t.BindOk P && e.BindOk P
+  | .tup es => Expr.BindOkList P es
+  | .notE e => e.BindOk P
+  | .doB steps final => Expr.BindOkSteps P steps && final.BindOk P
+  | .matchE s arms => s.BindOk P && Expr.BindOkArms P arms
+  | .int _ | .bool _ | .str _ | .unit | .ctor _ => true
+
+def Expr.BindOkList (P : String → Bool) : List Expr → Bool
+  | [] => true
+  | e :: es => e.BindOk P && Expr.BindOkList P es
+
+def Expr.BindOkSteps (P : String → Bool) : List Step → Bool
+  | [] => true
+  | .letS x r :: rest => P x && r.BindOk P && Expr.BindOkSteps P rest
+  | .exprS e :: rest => e.BindOk P && Expr.BindOkSteps P rest
+
+def Expr.BindOkArms (P : String → Bool) : List (Pat × Expr) → Bool
+  | [] => true
+  | (p, e) :: arms => p.vars.all P && e.BindOk P && Expr.BindOkArms P arms
+end
+
+/-- No binder of the term starts with `@`: `Expr.NoAt` without the condition on variables. A term
+`Expr.resolve` made fails `NoAt` (it holds `@g`) but keeps this. -/
+abbrev Expr.BindNoAt (e : Expr) : Bool := e.BindOk noAtName
+
+mutual
+/-- `NoAt` implies `BindNoAt`. -/
+theorem Expr.bindOk_of_noAt : ∀ e : Expr, e.NoAt = true → e.BindOk noAtName = true
+  | .var _, _ => rfl
+  | .lam x _ b, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨h.1, Expr.bindOk_of_noAt b h.2⟩
+  | .app f as, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨Expr.bindOk_of_noAt f h.1, Expr.bindOkList_of_noAtList as h.2⟩
+  | .letIn x r b, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨⟨h.1.1, Expr.bindOk_of_noAt r h.1.2⟩, Expr.bindOk_of_noAt b h.2⟩
+  | .ite c t e, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨⟨Expr.bindOk_of_noAt c h.1.1, Expr.bindOk_of_noAt t h.1.2⟩, Expr.bindOk_of_noAt e h.2⟩
+  | .tup es, h => Expr.bindOkList_of_noAtList es h
+  | .notE e, h => Expr.bindOk_of_noAt e h
+  | .doB steps final, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨Expr.bindOkSteps_of_noAtSteps steps h.1, Expr.bindOk_of_noAt final h.2⟩
+  | .matchE s arms, h => by
+    simp only [Expr.NoAt, Bool.and_eq_true] at h
+    simp only [Expr.BindOk, Bool.and_eq_true]
+    exact ⟨Expr.bindOk_of_noAt s h.1, Expr.bindOkArms_of_noAtArms arms h.2⟩
+  | .int _, _ => rfl
+  | .bool _, _ => rfl
+  | .str _, _ => rfl
+  | .unit, _ => rfl
+  | .ctor _, _ => rfl
+
+theorem Expr.bindOkList_of_noAtList :
+    ∀ es : List Expr, Expr.NoAtList es = true → Expr.BindOkList noAtName es = true
+  | [], _ => rfl
+  | e :: es, h => by
+    simp only [Expr.NoAtList, Bool.and_eq_true] at h
+    simp only [Expr.BindOkList, Bool.and_eq_true]
+    exact ⟨Expr.bindOk_of_noAt e h.1, Expr.bindOkList_of_noAtList es h.2⟩
+
+theorem Expr.bindOkSteps_of_noAtSteps :
+    ∀ steps : List Step, Expr.NoAtSteps steps = true → Expr.BindOkSteps noAtName steps = true
+  | [], _ => rfl
+  | .letS x r :: rest, h => by
+    simp only [Expr.NoAtSteps, Bool.and_eq_true] at h
+    simp only [Expr.BindOkSteps, Bool.and_eq_true]
+    exact ⟨⟨h.1.1, Expr.bindOk_of_noAt r h.1.2⟩, Expr.bindOkSteps_of_noAtSteps rest h.2⟩
+  | .exprS e :: rest, h => by
+    simp only [Expr.NoAtSteps, Bool.and_eq_true] at h
+    simp only [Expr.BindOkSteps, Bool.and_eq_true]
+    exact ⟨Expr.bindOk_of_noAt e h.1, Expr.bindOkSteps_of_noAtSteps rest h.2⟩
+
+theorem Expr.bindOkArms_of_noAtArms :
+    ∀ arms : List (Pat × Expr), Expr.NoAtArms arms = true → Expr.BindOkArms noAtName arms = true
+  | [], _ => rfl
+  | (p, e) :: arms, h => by
+    simp only [Expr.NoAtArms, Bool.and_eq_true] at h
+    simp only [Expr.BindOkArms, Bool.and_eq_true]
+    exact ⟨⟨h.1.1, Expr.bindOk_of_noAt e h.1.2⟩, Expr.bindOkArms_of_noAtArms arms h.2⟩
+end
+
+mutual
+/-- The predicate that accepts every name rejects no binder. -/
+theorem Expr.bindOk_true : ∀ e : Expr, e.BindOk (fun _ => true) = true
+  | .var _ => rfl
+  | .lam x _ b => by simp [Expr.BindOk, Expr.bindOk_true b]
+  | .app f as => by simp [Expr.BindOk, Expr.bindOk_true f, Expr.bindOkList_true as]
+  | .letIn x r b => by simp [Expr.BindOk, Expr.bindOk_true r, Expr.bindOk_true b]
+  | .ite c t e => by
+    simp [Expr.BindOk, Expr.bindOk_true c, Expr.bindOk_true t, Expr.bindOk_true e]
+  | .tup es => by simp [Expr.BindOk, Expr.bindOkList_true es]
+  | .notE e => by simp [Expr.BindOk, Expr.bindOk_true e]
+  | .doB steps final => by
+    simp [Expr.BindOk, Expr.bindOkSteps_true steps, Expr.bindOk_true final]
+  | .matchE s arms => by simp [Expr.BindOk, Expr.bindOk_true s, Expr.bindOkArms_true arms]
+  | .int _ => rfl
+  | .bool _ => rfl
+  | .str _ => rfl
+  | .unit => rfl
+  | .ctor _ => rfl
+
+theorem Expr.bindOkList_true :
+    ∀ es : List Expr, Expr.BindOkList (fun _ => true) es = true
+  | [] => rfl
+  | e :: es => by simp [Expr.BindOkList, Expr.bindOk_true e, Expr.bindOkList_true es]
+
+theorem Expr.bindOkSteps_true :
+    ∀ steps : List Step, Expr.BindOkSteps (fun _ => true) steps = true
+  | [] => rfl
+  | .letS x r :: rest => by
+    simp [Expr.BindOkSteps, Expr.bindOk_true r, Expr.bindOkSteps_true rest]
+  | .exprS e :: rest => by simp [Expr.BindOkSteps, Expr.bindOk_true e, Expr.bindOkSteps_true rest]
+
+theorem Expr.bindOkArms_true :
+    ∀ arms : List (Pat × Expr), Expr.BindOkArms (fun _ => true) arms = true
+  | [] => rfl
+  | (p, e) :: arms => by
+    simp [Expr.BindOkArms, Expr.bindOk_true e, Expr.bindOkArms_true arms]
 end
 
 /-- No name the program declares or uses starts with `@`: `fn`, `let` and parameter names, and

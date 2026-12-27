@@ -5,7 +5,10 @@ import SproutCore.Judgment
 
 Small, general facts the proofs in `JudgmentExamples.lean` use: what a flow into or out of a base
 type or a skolem must be, that a call's slot list has one slot per argument and is determined by
-the callee's type, and what a typed one-declaration program says about its declaration.
+the callee's type, and what a typed one-declaration program says about its declaration. Also how
+a context lookup sees a binder (`Ctx.lookup_cons_eq`, `Ctx.lookup_cons_ne`), that a scheme is
+inhabited at the type it generalises (`Generalises.inst_self`), and that a pattern's bindings are
+named by its variables (`PatOk.vars_eq`).
 -/
 
 namespace SproutCore.Judgment
@@ -364,6 +367,47 @@ theorem Flows.adt_one_co {n : String} {a b : Ty} (hv : V n 0 = .co) (h : Flows V
   subst hp
   exact h
 
+/-- A binder finds itself. -/
+theorem Ctx.lookup_cons_eq (Γ : Ctx) (x : String) (b : Binding) :
+    ((x, b) :: Γ).lookup x = some b := by
+  simp [List.lookup]
+
+/-- A binder hides no other name. -/
+theorem Ctx.lookup_cons_ne (Γ : Ctx) {x y : String} (b : Binding) (h : y ≠ x) :
+    ((x, b) :: Γ).lookup y = Γ.lookup y := by
+  have : (y == x) = false := by simpa using h
+  simp [List.lookup, this]
+
+/-- A scheme can be instantiated at the type it generalises (`Generalises t s → s.Inst t`). -/
+theorem Generalises.inst_self {t : Ty} {s : Scheme} (h : Generalises t s) : s.Inst t := by
+  obtain ⟨_, _, ids, hl, _, hi⟩ := h
+  exact ⟨ids.map Ty.skolem, by simpa using hl, fun u hu => by
+    obtain ⟨k, _, rfl⟩ := List.mem_map.mp hu
+    rfl, hi.symm⟩
+
+mutual
+/-- The names a pattern's bindings carry are the pattern's variables, in order. -/
+theorem PatOk.vars_eq {p : Pat} {t : Ty} {bs : List (String × Ty)}
+    (h : PatOk T p t bs) : bs.map (·.1) = p.vars :=
+  match h with
+  | .wild _ => rfl
+  | .var _ _ => rfl
+  | .int _ _ _ => rfl
+  | .bool _ _ _ => rfl
+  | .str _ _ _ => rfl
+  | .unit _ _ => rfl
+  | .tup ps _ _ _ _ _ hps => hps.vars_eq
+  | .ctor _ ps _ _ _ _ _ _ _ _ _ hps => hps.vars_eq
+
+/-- As `PatOk.vars_eq`, for a list of patterns. -/
+theorem PatsOk.vars_eq {ps : List Pat} {ts : List Ty} {bs : List (String × Ty)}
+    (h : PatsOk T ps ts bs) : bs.map (·.1) = Pat.varsList ps :=
+  match h with
+  | .nil => rfl
+  | .cons p ps _ ts b bs hp hps => by
+    simp [Pat.varsList, hp.vars_eq, hps.vars_eq]
+end
+
 end SproutCore.Judgment
 
 /-! ### The table's variances are the judgment's
@@ -393,6 +437,20 @@ theorem lookup_map_pair {α β : Type} (k : α → String) (f : α → β) (n : 
     cases h : (k a == n)
     · simp [lookup_map_pair k f n l]
     · simp
+
+/-- The lookup in a list that pairs each name of `gs` with a value computed from it. -/
+theorem lookup_map_self {α : Type} (f : String → α) (gs : List String) (x : String) :
+    (gs.map fun g => (g, f g)).lookup x = if x ∈ gs then some (f x) else none := by
+  rw [lookup_map_pair (fun g => g) f x gs]
+  by_cases hx : x ∈ gs
+  · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp
+      (List.find?_isSome.mpr ⟨x, hx, by simp⟩ : (gs.find? fun g => g == x).isSome)
+    have : a = x := by simpa using List.find?_some ha
+    subst this
+    simp [ha, hx]
+  · have : (gs.find? fun g => g == x) = none :=
+      List.find?_eq_none.mpr fun g hg h => hx (by simpa using (beq_iff_eq.mp h) ▸ hg)
+    simp [this, hx]
 
 /-- The marks tables of `p` hold one list per declared type, as long as the type's parameters. -/
 def Program.MarkShape (p : Program) (M : List (String × List Judgment.Marks)) : Prop :=
