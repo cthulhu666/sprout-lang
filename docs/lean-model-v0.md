@@ -570,7 +570,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
        reversed, as `runPlan` types it; a `let` group has one member, and the run reads `fn`s
        by name. `checkProgram_sound` follows from it. The checker accepts a user `print_str`,
        which shadows the prelude's; the semantics follows (`RtEnv.isPrint`).
-     - **2d-4: runtime typing**, in three PRs:
+     - ~~**2d-4: runtime typing.**~~ Landed, in three PRs:
        - ~~**2d-4a: type lemmas.**~~ Landed (`FlowsTrans.lean`, `SkolemSubst.lean`).
          `Flows.trans` (induction on the size of the middle type: a parameter and a contravariant
          argument reverse direction; no `Solved` premise), the inversions of `Flows`, `Peel`
