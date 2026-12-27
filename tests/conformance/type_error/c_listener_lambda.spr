@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (c_listener)
+
+# The first argument names a top-level function, as `c_callback`'s does.
+
+fn main() -> Unit !{IO} =
+  match c_listener(\a -> (), 8) with
+  | Ok l -> print("ok")
+  | Err _ -> print("err")
+#~^^^ ERROR

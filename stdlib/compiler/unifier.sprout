@@ -472,12 +472,13 @@ export fn new_state() -> InferState !{IO} =
                decl_unpacks = decl_unpack_ref, arm_escapes = arm_ref, lin_tables = lin_ref,
                variances = dict_empty())
 
-# A `c_callback(f)` call: the canonical name of top-level function `f`, the position of the call's
-# `c_callback` name, and the canonical name of the top-level `fn` whose body holds the call (none in
-# a `let` or an instance method). `infer` has checked the call's shape and effect;
-# `checker.enforce_c_callbacks` then holds `f`'s declaration to what C can call
-# (docs/c-callbacks-v0.md §7.1), and attributes its error to `holder` as `infer` does.
-export type CallbackSite (..) = (name: String, pos: source.SourcePos, holder: Maybe String)
+# A `c_callback(f)` or `c_listener(f, capacity)` call: the canonical name of top-level function `f`, the
+# position of the call's `c_callback` name, whether the call is a listener, and the canonical name of the
+# top-level `fn` whose body holds the call (none in a `let` or an instance method). `infer` has checked the
+# call's shape and effect; `checker.enforce_c_callbacks` then holds `f`'s declaration to what C can call
+# (docs/c-callbacks-v0.md §7.1, a listener's extra rules docs/c-listeners-v0.md §6), and attributes its
+# error to `holder` as `infer` does.
+export type CallbackSite (..) = (name: String, pos: source.SourcePos, listener: Bool, holder: Maybe String)
 
 # The top-level `fn` whose body is being inferred, for a site recorded in it; "" in a `let` or an
 # instance. Not a `Maybe`: a `do` bind of one unwraps it as the monad.
@@ -487,12 +488,13 @@ export fn set_current_fn(state: InferState, name: String) -> Unit !{IO} =
 
 # Accumulates across the whole program, like the effect reports. `checker.enforce_c_callbacks` reads it;
 # code generation does not: it builds the thunk from `f`'s own declaration at the call.
-export fn record_callback_site(state: InferState, name: String, pos: source.SourcePos) -> Unit !{IO} =
+export fn record_callback_site(state: InferState, name: String, pos: source.SourcePos, listener: Bool) -> Unit !{IO} =
   do
     fn_name <- ref_read(state.current_fn)
     prior <- ref_read(state.callback_sites)
     let holder = if fn_name == "" then Nothing else Just(fn_name)
-    ref_write(state.callback_sites, Cons (CallbackSite(name = name, pos = pos, holder = holder), prior))
+    ref_write(state.callback_sites,
+              Cons(CallbackSite(name = name, pos = pos, listener = listener, holder = holder), prior))
 
 export fn callback_sites(state: InferState) -> List CallbackSite !{IO} =
   do

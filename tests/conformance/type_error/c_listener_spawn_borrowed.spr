@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (CListener, c_listener_poll)
+import stdlib.task (Scope, task_spawn)
+
+# A spawned task's closure cannot capture a borrowed listener: the task may outlive the borrow.
+
+fn start(s: Scope, l: borrowing CListener) -> Unit !{IO} =
+  task_spawn(s, \_ -> print(to_string(c_listener_poll(l))))
+
+fn main() -> Unit !{IO} = print("unreachable")

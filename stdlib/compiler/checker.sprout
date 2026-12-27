@@ -218,7 +218,7 @@ fn callback_site_error(t: c_layout.Tables, fns: Dict String CallbackFn,
   let shown = string.after_last_dot(site.name)
   in match dict_get(site.name, fns) with
      | Nothing -> Just((site.pos, attributed(site, `internal error: c_callback \`${shown}\` has no declaration`)))
-     | Just f -> map(\m -> (site.pos, attributed(site, m)), callback_signature_error(t, shown, f))
+     | Just f -> map(\m -> (site.pos, attributed(site, m)), callback_signature_error(t, shown, site.listener, f))
 
 # The message as an inference error in the function holding the call reads it.
 fn attributed(site: unifier.CallbackSite, msg: String) -> String =
@@ -226,11 +226,31 @@ fn attributed(site: unifier.CallbackSite, msg: String) -> String =
   | Nothing -> msg
   | Just holder -> infer.fn_body_msg(holder, msg)
 
-# The first rule `f` breaks, in the order of docs/c-callbacks-v0.md §6.1.
-fn callback_signature_error(t: c_layout.Tables, shown: String, f: CallbackFn) -> Maybe String =
-  let c = `c_callback \`${shown}\``
-  in find_map(\m -> m, [callback_annotation_error(c, f), callback_generic_error(c, f),
-                        callback_type_error(t, c, f), callback_effect_error(c, f)])
+# The first rule `f` breaks, in the order of docs/c-callbacks-v0.md §6.1. A listener's function meets
+# every one of them, then its own (docs/c-listeners-v0.md §6): the result is `Unit`, no parameter is a
+# struct.
+fn callback_signature_error(t: c_layout.Tables, shown: String, listener: Bool, f: CallbackFn) -> Maybe String =
+  let kind = if listener then "listener" else "callback"
+      c = `c_${kind} \`${shown}\``
+  in find_map(\m -> m, [callback_annotation_error(c, f), callback_generic_error(c, kind, f),
+                        callback_type_error(t, c, f), callback_effect_error(c, kind, f),
+                        if listener then listener_signature_error(t, c, f) else Nothing])
+
+# C gets nothing back from a listener, and a struct by value would copy a view of memory the library
+# frees on return (docs/c-listeners-v0.md L5a).
+fn listener_signature_error(t: c_layout.Tables, c: String, f: CallbackFn) -> Maybe String =
+  match f.ret with
+  | Just te ->
+      if !c_layout.is_unit(t, te)
+      then Just(`${c}: the result must be \`Unit\`; C gets nothing back from a listener`)
+      else find_map(listener_param_error(t, c, _), f.params)
+  | Nothing -> Nothing
+
+fn listener_param_error(t: c_layout.Tables, c: String, p: ast.Param) -> Maybe String =
+  let ast.Param name ty _ = p
+  in if is_just(c_layout.extern_type_of(t, ty))
+     then Just(`${c}: parameter \`${name}\` is a struct by value; a listener takes scalars and pointers`)
+     else Nothing
 
 fn callback_annotation_error(c: String, f: CallbackFn) -> Maybe String =
   match find_map(unannotated_param, f.params) with
@@ -247,10 +267,10 @@ fn unannotated_param(p: ast.Param) -> Maybe String =
      | Just _ -> Nothing
 
 # A type variable anywhere in the signature, or a constraint or bound on one.
-fn callback_generic_error(c: String, f: CallbackFn) -> Maybe String =
+fn callback_generic_error(c: String, kind: String, f: CallbackFn) -> Maybe String =
   if ast.te_vars_list(list_filter_map(param_annotation, f.params) ++ maybe_list(f.ret), Nil) != Nil
      || list_length(f.constraints) != 0 || f.bounds != Nil
-  then Just(`${c} is generic: a C callback needs concrete types`)
+  then Just(`${c} is generic: a C ${kind} needs concrete types`)
   else Nothing
 
 fn param_annotation(p: ast.Param) -> Maybe ast.TypeExpr =
@@ -290,12 +310,12 @@ fn callback_position_error(t: c_layout.Tables, te: ast.TypeExpr, lead: String, w
 
 # The declared row is empty or `{IO}`: C may call `f` from inside any foreign call, and only IO is
 # ordered with the rest of the program there.
-fn callback_effect_error(c: String, f: CallbackFn) -> Maybe String =
+fn callback_effect_error(c: String, kind: String, f: CallbackFn) -> Maybe String =
   match f.effects with
   | Nothing -> Nothing
   | Just labels ->
       if labels == Nil || labels == ["IO"] then Nothing
-      else Just(`${c} has effect \`{${string.join(", ", list_map(string.after_last_dot, labels))}}\`; a C callback may only have \`{IO}\``)
+      else Just(`${c} has effect \`{${string.join(", ", list_map(string.after_last_dot, labels))}}\`; a C ${kind} may only have \`{IO}\``)
 
 # Rule 9's stored-position half, a post-pass for the same reason as rule 8's:
 # `--phase effects` calls `typecheck_typed_with_effects` directly, so the census

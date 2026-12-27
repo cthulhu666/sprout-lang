@@ -185,6 +185,7 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   # So is the address of a handle type key's global.
   | sprout_ir.IRChandleKey _ _ -> false
   | sprout_ir.IRChandleLive _ -> false
+  | sprout_ir.IRListenerAddr _ _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
@@ -360,6 +361,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRCFnPtr _ _ _ -> Nothing
   | sprout_ir.IRChandleKey _ _ -> Nothing
   | sprout_ir.IRChandleLive _ -> Nothing
+  | sprout_ir.IRListenerAddr _ _ _ _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
@@ -605,6 +607,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRCFnPtr _ _ _ -> Nil
   | sprout_ir.IRChandleKey _ _ -> Nil
   | sprout_ir.IRChandleLive _ -> Nil
+  | sprout_ir.IRListenerAddr _ _ _ _ -> Nil
   # The result slot is read as an address by the call, so it is a use like an argument.
   | sprout_ir.IRCCall _ _ _ args ret_slot -> if ret_slot == "" then args else args ++ [ret_slot]
   # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
@@ -715,6 +718,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRCFnPtr r _ _ -> Just(r)
   | sprout_ir.IRChandleKey r _ -> Just(r)
   | sprout_ir.IRChandleLive r -> Just(r)
+  | sprout_ir.IRListenerAddr r _ _ _ -> Just(r)
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
@@ -1271,6 +1275,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRCFnPtr _ _ _ -> false
   | sprout_ir.IRChandleKey _ _ -> false
   | sprout_ir.IRChandleLive _ -> false
+  | sprout_ir.IRListenerAddr _ _ _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false

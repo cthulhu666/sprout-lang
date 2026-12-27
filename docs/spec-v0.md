@@ -509,8 +509,8 @@ in the source. Gating the declaration is not part of this rule, except for `unsa
 inline by name, so a declaration of one outside its module, with whatever signature, would be
 trusted: it is a compile error that names the declaring module. The `stdlib.foreign`
 intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe_copy`,
-`unsafe_fill`, `c_callback`, `c_handle_new`, `c_handle_get`, `c_handle_free`, `c_handle_live` and the
-lend `unsafe_lend_bytes`, which is never exported, so `export` on
+`unsafe_fill`, `c_callback`, `c_listener`, `c_handle_new`, `c_handle_get`, `c_handle_free`,
+`c_handle_live` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on
 its declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
@@ -594,7 +594,10 @@ without a leading `__`. They are:
 - `http_request` and `proc_run_raw` (`proc_run` and its variants);
 - three that park only for a positive wait and trap only for one: `tcp_wait` (the deadline forms of
   socket reads and writes), `tcp_write_all_timeout` (`write_all_timeout`) and `term_read_avail`
-  (the terminal input wait, `read_avail`).
+  (the terminal input wait, `read_avail`);
+- `c_listener_wait`, on entry whatever `ms` is and whether or not a call is queued, so the trap does
+  not depend on the state of the queue (`c_listener_poll` never parks, but runs `f`, and `f` traps
+  if it parks).
 
 The calls that never park run normally: `try_accept` (`tcp_accept` with `park` false), `read_some`,
 `write_some`, the three above with a wait of zero or less, and `with_timeout` with `ms <= 0`, which
@@ -603,7 +606,8 @@ at the park itself, and then `op` is `park`. A panic or other runtime failure
 inside a callback flushes standard output and error, restores the terminal and leaves through
 `_Exit(1)`. C calling the
 callback from a thread the runtime did not start prints ``runtime error: callback called from a
-thread the runtime did not start`` and exits with status 70.
+thread the runtime did not start; a callback C calls from its own threads needs `c_listener` `` and
+exits with status 70.
 
 **C value handles.** A Sprout value reaches a callback through a handle, a number that fits a
 `void*` and names a slot of a runtime table (`docs/c-handles-v0.md`). `stdlib.foreign` exports the
@@ -641,6 +645,61 @@ if need be. These rules are compile errors, reported at the call once the enclos
 A handle is not a capability: a forged number that equals a live handle of the right type reads it.
 `c_handle_get` returns an `i128` as the unboxed-result externs do, which Windows x64 returns
 differently; the runtime does not link there yet.
+
+**C listeners.** A C library may call back from threads of its own: a pool, an audio thread, a signal
+helper. `c_listener(f, capacity)` (`stdlib.foreign`, a compiler intrinsic, `!{IO}`) returns a
+`CListener` whose `c_listener_fn(l)` is a C function pointer any thread may call. The call is queued
+(arguments copied, nothing of Sprout run on the calling thread) and the program runs `f` later, on its
+own task, in `c_listener_poll` or `c_listener_wait` (`docs/c-listeners-v0.md`). `stdlib.foreign`
+exports:
+
+- `type linear CListener`, closed exactly once; `CListenerStop`, a plain copyable token;
+  `CListenerError = ListenerBusy | ListenerCapacity Int | ListenerResources`;
+  `CWait = WaitRan Int | WaitTimedOut | WaitStopped` (prefixed: `stdlib.task.TaskStatus` has a
+  `TimedOut`); `CListenerClosed = (dropped: Int, refused: Int, late: Int)`.
+- `c_listener(f, capacity) -> Result CListenerError CListener !{IO}`. `f` meets every rule of
+  `c_callback` above, and two more, each a compile error at the call: the result is `Unit` (``c_listener
+  `f`: the result must be `Unit`; C gets nothing back from a listener``) and no parameter is a struct
+  by value (``c_listener `f`: parameter `v` is a struct by value; a listener takes scalars and
+  pointers``). A parameter holding a pointer is the library's, valid for the duration of the C call
+  only: the queued call runs later, so `f` may not read through it unless the library keeps it alive.
+  It is a call, not a value (``c_listener is not a value: call it as `c_listener(f, capacity)` ``).
+  `capacity` below 1, or above 2^32, is `Err(ListenerCapacity capacity)`; a failed allocation or pipe is
+  `Err ListenerResources`.
+- One listener per function is open at a time: a second `c_listener(f, ..)` is `Err ListenerBusy`
+  until the first is closed. Every open and close starts a new generation, which `CListenerStop`
+  carries. A call made for one open that arrives after the next open of the same function runs under
+  the next, so a program that reopens gives each round its own value handle as userdata and frees it
+  at close (`c_handle_get` then answers `Err Stale` to the late call).
+- `c_listener_fn(l: borrowing CListener) -> Ptr Const Unit`: the thunk's address, the same for every
+  listener of `f`. A thread that calls it before the first open, or after the close, is counted in
+  `c_listener_unheard() -> Int !{IO}`, never run.
+- `c_listener_poll(l: borrowing CListener) -> Int !{IO}` runs the calls queued when it starts, oldest
+  first, without parking, and returns how many ran; calls queued while `f` runs wait for the next
+  entry. `c_listener_wait(l: borrowing CListener, ms: Int) -> CWait !{IO}` does the same; with none
+  queued it parks until a call arrives, the listener is stopped or `ms` milliseconds pass, then runs
+  what is queued. `WaitRan n` for `n > 0` calls run, `WaitStopped` once stopped with nothing queued,
+  else `WaitTimedOut`. A timeout never leaves a queued call unrun, and `ms <= 0` never parks. Calls
+  of one listener run in the order they arrived, so each thread's calls run in its own order; there is
+  no order across two listeners.
+- `c_listener_stopper(l: borrowing CListener) -> CListenerStop` and `c_listener_stop(t) -> Unit
+  !{IO}`: the stop, from any task, makes every later call count as late and wakes a waiter; calls
+  queued before it still run. A token whose listener was closed does nothing. A drain that another
+  task must end is stopped, not cancelled: a cancelled task that holds the `CListener` loses it, and
+  the function stays busy for the rest of the process.
+- `c_listener_close(l: CListener) -> CListenerClosed !{IO}` stops the listener if no one did, frees
+  it and returns the calls still queued and not run (`dropped`), the calls refused for a full queue
+  (`refused`) and the calls that arrived after the stop (`late`). It never parks and runs no user
+  code. `c_listener_refused(l)` and `c_listener_late(l)` read the last two while open.
+- `f` runs inside `poll` and `wait`, on the caller's task. Called from inside a `c_callback` it runs at
+  callback depth, so a `f` that parks traps there (``runtime error: callback cannot park: `op` ``), and
+  `c_listener_wait` itself traps on entry. `wait` parks through the poller, so it returns only once the
+  scheduler reaches the poller: while another task loops on `task_yield` a parked `wait` is not
+  woken and its deadline does not fire, and `poll`, which never parks, is the entry that works there.
+- A call made when the runtime thread is itself inside a foreign call (a C function that calls the
+  pointer directly) is queued too, not run in place.
+- At process exit queued calls are not run. A foreign thread posting while the process exits is the C
+  library's to stop first.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no
@@ -2945,7 +3004,8 @@ the program still type-checks as consume-exactly-once clean. Sprout has no
 destructors, so closing this requires release-on-drop in the scheduler rather than
 a typing rule. Until it exists, do not cancel a scope whose tasks hold a linear
 resource across a park, and do not let a `with_timeout` body create one it holds
-across a park. Lending is safe: a `with_timeout` body is a `local` closure, so the
+across a park. A drain loop holds a `CListener` across the park in `c_listener_wait`, so it is
+ended by `c_listener_stop`, never by cancelling its scope. Lending is safe: a `with_timeout` body is a `local` closure, so the
 caller keeps a borrowed value and releases it after either outcome.
 
 **Deferred (rejected with a diagnostic, never silently accepted):**

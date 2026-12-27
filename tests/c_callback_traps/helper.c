@@ -16,6 +16,9 @@ typedef long long (*cb_fn)(void);
 
 long long call_cb(const void* cb) { return ((cb_fn)cb)(); }
 
+/* A listener's thunk takes no argument here and returns nothing. */
+void call_void(const void* fn) { ((void (*)(void))fn)(); }
+
 static void* run_cb(void* cb) {
   ((cb_fn)cb)();
   return 0;

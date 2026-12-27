@@ -1,0 +1,25 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_callback, c_listener, c_listener_fn, c_listener_poll, c_listener_close)
+import stdlib.task (task_yield)
+
+# `poll` never parks, but the function it runs may. Inside a callback (a C event loop calling a Sprout
+# tick that polls) a park traps, whatever runs it (docs/c-listeners-v0.md §6 `poll`).
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+extern fn call_void(f: Ptr Const Unit) -> Unit !{IO}
+
+fn parks() -> Unit !{IO} = task_yield()
+
+fn cb() -> Int !{IO} =
+  do
+    let Ok l = c_listener(parks, 4) else Err _ -> 1
+    call_void(c_listener_fn(l))
+    print(`polled ${c_listener_poll(l)}`)
+    let closed = c_listener_close(l)
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(cb))))

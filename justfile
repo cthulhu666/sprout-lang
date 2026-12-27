@@ -1894,6 +1894,11 @@ extern-abi-check: bootstrap-from-seed
   printf '%s\n' sprout_chandle_new sprout_chandle_get sprout_chandle_free sprout_chandle_live > "$TMPD/handle_required.txt"
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/17_c_handle.spr > "$TMPD/handle.ll"
   bash scripts/check_extern_abi.sh "$TMPD/handle.ll" "${c_args[@]}" --require "$TMPD/handle_required.txt"
+  # The same for C listeners: `sprout_listener_open`, `post` and `take` are declared only by a module that
+  # has a listener op (docs/c-listeners-v0.md §7), so a fourth pass over the listener smoke shape checks them.
+  printf '%s\n' sprout_listener_open sprout_listener_post sprout_listener_take > "$TMPD/listener_required.txt"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/18_c_listener.spr > "$TMPD/listener.ll"
+  bash scripts/check_extern_abi.sh "$TMPD/listener.ll" "${c_args[@]}" --require "$TMPD/listener_required.txt"
 
 # The by-value struct classifier against clang for six triples: declares, layouts, backend, the ABI
 # marker in each object, and the link-time mismatch guard on the host. docs/gates.md §Extern ABI.
@@ -2086,7 +2091,7 @@ extern-abi-e2e: bootstrap-from-seed
   echo "==> extern-abi-e2e ✓ ($checked cases at -O0, -O2 and under GC stress; $((checked - skipped)) ABI-checked, $skipped skipped by marker; $sroa_checked with no struct slot at -O2; $off also with rec_inline off)"
 
 # What a C callback must refuse or survive (docs/c-callbacks-v0.md §6.2, D3a, D4a): a parking runtime
-# operation traps on entry (all 18 entries), `try_accept` and a zero wait do not, a panic or a match no
+# operation traps on entry (all 19 entries), `try_accept` and a zero wait do not, a panic or a match no
 # arm covers leaves through `_Exit` after a flush (a partial stdout line survives) and restores the
 # terminal, a call from a foreign pthread exits 70, and nested callbacks that return leave the depth
 # at zero (`depth_restored`) and, while the outer one still runs, at one (`nested_park`: it still traps
@@ -3001,6 +3006,8 @@ check-approved-builtins: bootstrap-from-seed
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/16_c_callback.spr >> "$TMPD/header.ll"
   # The same for a module with a C value handle, which declares the four `sprout_chandle_*` symbols.
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/17_c_handle.spr >> "$TMPD/header.ll"
+  # And with a C listener, which declares `sprout_listener_open`, `post` and `take`.
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/18_c_listener.spr >> "$TMPD/header.ll"
   ./scripts/check_approved_builtins.sh --allowlist runtime/APPROVED_BUILTINS --ir "$TMPD/header.ll" \
     --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide \
     --exclude tests/approved_builtins -- {{runtime_src}}

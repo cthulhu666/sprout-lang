@@ -1,0 +1,48 @@
+inline: total before poll 0
+ran 7
+ran 8
+inline: poll ran 2
+inline: total 15
+inline: closed, dropped 0 refused 0 late 0
+timeouts: wait 20 ms, WaitTimedOut
+timeouts: wait 0 ms, WaitTimedOut
+timeouts: wait -5 ms, WaitTimedOut
+ran 1
+ran 2
+timeouts: wait 0 ms with 2 queued, WaitRan 2
+timeouts: wait 0 ms again, WaitTimedOut
+timeouts: closed, dropped 0 refused 0 late 0
+ran 5
+late: wait 30 ms, WaitRan 1
+late: closed, dropped 0 refused 0 late 0
+ran 1
+stop: closed, dropped 0 refused 0 late 1
+stop: total 1
+again 2
+reposter: poll 1
+again 1
+reposter: poll 1
+again 0
+reposter: poll 1
+reposter: poll 0
+busy: second open: ListenerBusy
+busy: after close: open
+capacity 1: open
+capacity 0: ListenerCapacity 0
+capacity -3: ListenerCapacity -3
+capacity 2^32 + 1: ListenerCapacity 4294967297
+capacity max: ListenerCapacity 9223372036854775807
+stale context, job 9
+reopen: poll 1
+stale stop: next listener, WaitTimedOut
+counts: refused 3, late 0
+counts: refused 3, late 1
+ran 1
+ran 2
+counts: wait after stop, WaitRan 2
+counts: wait when drained, WaitStopped
+counts: closed, dropped 0 refused 3 late 1
+counts: unheard after close +1
+steady: seen 400
+steady: closed, dropped 0 refused 0 late 0
+steady: timer ticks so far 3

@@ -83,6 +83,11 @@ declare i64 @bytes_builder_u16_be(i64)
 declare i64 @bytes_builder_u32_be(i64)
 declare i64 @bytes_builder_append(i64, i64)
 declare i64 @bytes_builder_build(i64)
+declare i64 @sprout_listener_queued(i64)
+declare i64 @sprout_listener_park(i64, i64)
+declare i64 @sprout_listener_stop(i64, i64)
+declare i64 @sprout_listener_count(i64, i64)
+declare i64 @sprout_listener_close(i64, i64, i64)
 declare i64 @bytes_alloc_zeroed(i64)
 declare void @shape_call(i64)
 @.str.0 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 13, column 69)\00" }
@@ -162,6 +167,22 @@ run:
 @.cfkinds.23 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.24 = private unnamed_addr constant [25 x i8] c"stdlib.foreign.WrongType\00"
 @.cfkinds.24 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.25 = private unnamed_addr constant [25 x i8] c"stdlib.foreign.CListener\00"
+@.cfkinds.25 = private unnamed_addr constant [5 x i8] c"iiip\00"
+@.cname.26 = private unnamed_addr constant [29 x i8] c"stdlib.foreign.CListenerStop\00"
+@.cfkinds.26 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.27 = private unnamed_addr constant [28 x i8] c"stdlib.foreign.ListenerBusy\00"
+@.cfkinds.27 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.28 = private unnamed_addr constant [32 x i8] c"stdlib.foreign.ListenerCapacity\00"
+@.cfkinds.28 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.29 = private unnamed_addr constant [33 x i8] c"stdlib.foreign.ListenerResources\00"
+@.cfkinds.29 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.30 = private unnamed_addr constant [23 x i8] c"stdlib.foreign.WaitRan\00"
+@.cfkinds.30 = private unnamed_addr constant [2 x i8] c"i\00"
+@.cname.31 = private unnamed_addr constant [28 x i8] c"stdlib.foreign.WaitTimedOut\00"
+@.cfkinds.31 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.32 = private unnamed_addr constant [27 x i8] c"stdlib.foreign.WaitStopped\00"
+@.cfkinds.32 = private unnamed_addr constant [1 x i8] c"\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -187,6 +208,14 @@ run:
 @"sprout_tag$stdlib$foreign$CHandle" = constant i64 22
 @"sprout_tag$stdlib$foreign$Stale" = constant i64 23
 @"sprout_tag$stdlib$foreign$WrongType" = constant i64 24
+@"sprout_tag$stdlib$foreign$CListener" = constant i64 25
+@"sprout_tag$stdlib$foreign$CListenerStop" = constant i64 26
+@"sprout_tag$stdlib$foreign$ListenerBusy" = constant i64 27
+@"sprout_tag$stdlib$foreign$ListenerCapacity" = constant i64 28
+@"sprout_tag$stdlib$foreign$ListenerResources" = constant i64 29
+@"sprout_tag$stdlib$foreign$WaitRan" = constant i64 30
+@"sprout_tag$stdlib$foreign$WaitTimedOut" = constant i64 31
+@"sprout_tag$stdlib$foreign$WaitStopped" = constant i64 32
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -359,6 +388,30 @@ entry:
   %cname_ptr_24 = getelementptr inbounds [25 x i8], ptr @.cname.24, i64 0, i64 0
   %cfkinds_ptr_24 = getelementptr inbounds [1 x i8], ptr @.cfkinds.24, i64 0, i64 0
   %creg_24 = call i64 @sprout_register_ctor(i64 24, ptr %cname_ptr_24, i64 0, ptr %cfkinds_ptr_24)
+  %cname_ptr_25 = getelementptr inbounds [25 x i8], ptr @.cname.25, i64 0, i64 0
+  %cfkinds_ptr_25 = getelementptr inbounds [5 x i8], ptr @.cfkinds.25, i64 0, i64 0
+  %creg_25 = call i64 @sprout_register_ctor(i64 25, ptr %cname_ptr_25, i64 4, ptr %cfkinds_ptr_25)
+  %cname_ptr_26 = getelementptr inbounds [29 x i8], ptr @.cname.26, i64 0, i64 0
+  %cfkinds_ptr_26 = getelementptr inbounds [3 x i8], ptr @.cfkinds.26, i64 0, i64 0
+  %creg_26 = call i64 @sprout_register_ctor(i64 26, ptr %cname_ptr_26, i64 2, ptr %cfkinds_ptr_26)
+  %cname_ptr_27 = getelementptr inbounds [28 x i8], ptr @.cname.27, i64 0, i64 0
+  %cfkinds_ptr_27 = getelementptr inbounds [1 x i8], ptr @.cfkinds.27, i64 0, i64 0
+  %creg_27 = call i64 @sprout_register_ctor(i64 27, ptr %cname_ptr_27, i64 0, ptr %cfkinds_ptr_27)
+  %cname_ptr_28 = getelementptr inbounds [32 x i8], ptr @.cname.28, i64 0, i64 0
+  %cfkinds_ptr_28 = getelementptr inbounds [2 x i8], ptr @.cfkinds.28, i64 0, i64 0
+  %creg_28 = call i64 @sprout_register_ctor(i64 28, ptr %cname_ptr_28, i64 1, ptr %cfkinds_ptr_28)
+  %cname_ptr_29 = getelementptr inbounds [33 x i8], ptr @.cname.29, i64 0, i64 0
+  %cfkinds_ptr_29 = getelementptr inbounds [1 x i8], ptr @.cfkinds.29, i64 0, i64 0
+  %creg_29 = call i64 @sprout_register_ctor(i64 29, ptr %cname_ptr_29, i64 0, ptr %cfkinds_ptr_29)
+  %cname_ptr_30 = getelementptr inbounds [23 x i8], ptr @.cname.30, i64 0, i64 0
+  %cfkinds_ptr_30 = getelementptr inbounds [2 x i8], ptr @.cfkinds.30, i64 0, i64 0
+  %creg_30 = call i64 @sprout_register_ctor(i64 30, ptr %cname_ptr_30, i64 1, ptr %cfkinds_ptr_30)
+  %cname_ptr_31 = getelementptr inbounds [28 x i8], ptr @.cname.31, i64 0, i64 0
+  %cfkinds_ptr_31 = getelementptr inbounds [1 x i8], ptr @.cfkinds.31, i64 0, i64 0
+  %creg_31 = call i64 @sprout_register_ctor(i64 31, ptr %cname_ptr_31, i64 0, ptr %cfkinds_ptr_31)
+  %cname_ptr_32 = getelementptr inbounds [27 x i8], ptr @.cname.32, i64 0, i64 0
+  %cfkinds_ptr_32 = getelementptr inbounds [1 x i8], ptr @.cfkinds.32, i64 0, i64 0
+  %creg_32 = call i64 @sprout_register_ctor(i64 32, ptr %cname_ptr_32, i64 0, ptr %cfkinds_ptr_32)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

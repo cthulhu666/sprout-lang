@@ -755,7 +755,9 @@ export fn new_prog_env_for(tgt: target.TargetArg, structs: Dict String String,
 # The tables a `c_callback` reads, when the program declares it (a program that never imports it, or whose
 # dead-code pass dropped it, builds none).
 fn callback_tables_of(decls: List typed_ast.TypedDecl, arities: Dict String FnInfo) -> Maybe c_layout.Tables =
-  if dict_member(source.foreign_callback_name, arities) then Just(c_layout.tables_of_typed(decls)) else Nothing
+  if dict_member(source.foreign_callback_name, arities) || dict_member(source.foreign_listener_name, arities)
+  then Just(c_layout.tables_of_typed(decls))
+  else Nothing
 
 # The operation table and the per-label operation lists, from the effect declarations. The
 # bundler has qualified each operation's name, as it has a function's. `wanted` says which
@@ -1175,6 +1177,8 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                           then Err(lend_not_a_value_msg(var_pos))
                           else if name == source.foreign_callback_name
                           then Err(callback_not_a_value_msg(var_pos))
+                          else if name == source.foreign_listener_name
+                          then Err(listener_not_a_value_msg(var_pos))
                           else if source.is_keyed_handle_name(name)
                           then Err(handle_not_a_value_msg(name, var_pos))
                           else if is_call_site_intrinsic(name)
@@ -4627,6 +4631,8 @@ fn translate_call_site_intrinsic(fname: String, call_pos: source.SourcePos,
   then translate_unsafe_pure_call(args, params, env, idx, cur_label, cur_ops, captures)
   else if fname == source.foreign_callback_name
   then translate_callback_call(args, env, idx, cur_label, cur_ops)
+  else if fname == source.foreign_listener_name
+  then translate_listener_call(args, params, env, idx, cur_label, cur_ops, captures)
   else if fname == source.foreign_handle_live_name
   then translate_handle_live_call(env, idx, cur_label, cur_ops)
   else if source.is_foreign_intrinsic(fname)
@@ -8032,6 +8038,10 @@ fn intrinsic_not_a_value_msg(name: String, pos: source.SourcePos) -> String =
 fn callback_not_a_value_msg(pos: source.SourcePos) -> String =
   `ast_to_ir: internal error: '${source.foreign_callback_name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
 
+# infer rejects `c_listener` as a value first, so this is the backstop.
+fn listener_not_a_value_msg(pos: source.SourcePos) -> String =
+  `ast_to_ir: internal error: '${source.foreign_listener_name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
+
 # infer rejects the three keyed handle calls as values first, so this is the backstop.
 fn handle_not_a_value_msg(name: String, pos: source.SourcePos) -> String =
   `ast_to_ir: internal error: '${name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
@@ -8150,6 +8160,174 @@ fn handle_result(status: String, payload: String, blocks: List sprout_ir.IRBlock
            list_builder_add(phi, list_builder_empty), result, idx + 8))
 
 fn chr_label(what: String, idx: Int) -> String = "chr_" ++ what ++ "_" ++ int_to_string(idx)
+
+# `c_listener(f, capacity)` (docs/c-listeners-v0.md §7): `sprout_listener_open(slot, n, capacity)` with the
+# address of `f`'s slot and the word count of its parameters, then, by the sign of the generation it
+# returns, the `Err` of a listener error or `Ok` of a `CListener`: the state read back from the slot, the
+# generation, the thunk's address and the dispatch of `f` as a closure. `ir_lowering` writes the slot, the
+# thunk and the runtime symbols for the `IRListenerAddr` ops. A struct position was refused by the checker.
+fn translate_listener_call(args: List typed_ast.TypedExpr, params: List String, env: TxEnv, idx: Int,
+                           cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
+                           captures: Dict String String) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
+  let [typed_ast.TVar f _ _, cap] = args
+        else Err("ast_to_ir: internal error: c_listener needs the name of a top-level function and a capacity; infer checks it")
+  in do
+       (abi, marshal) <- try callback_abi(f, env)
+       match marshal with
+       | Just _ -> Err(`ast_to_ir: internal error: c_listener \`${f}\` has a struct position; checker.enforce_c_callbacks rejects it`)
+       | Nothing ->
+           do
+             try listener_dispatch_for(f, abi, env)
+             (cblocks, clbl, cops, cap_name, idx1) <-
+               translate_expr(cap, params, env, idx, cur_label, cur_ops, captures)
+             listener_open(f, abi, cap_name, cblocks, clbl, cops, idx1, env.prog.ctors)
+
+# The dispatch of `f`, minted into the referencing function's lifted list at the first reference and
+# reused by the rest, as `callback_inner_for` does the inner function. Its memo key is `ls$<f>`.
+fn listener_dispatch_for(f: String, abi: sprout_ir.ExternAbi, env: TxEnv) -> Result String Unit !{IO} =
+  do
+    known <- ref_read(env.prog.eta_wrappers_ref)
+    match dict_get("ls$" ++ f, known) with
+    | Just _ -> Ok(())
+    | Nothing ->
+        do
+          let name = ir_lowering.listener_dispatch_name(f)
+              (dispatch_fn, next_idx) = build_listener_dispatch(f, list_length(abi.params))
+          existing_lifted <- ref_read(env.lifted_ref)
+          ref_write(env.lifted_ref, Cons(dispatch_fn, existing_lifted))
+          lifted_idx <- ref_read(env.prog.lifted_idx_ref)
+          ref_write(env.prog.lifted_idx_ref, dict_set(name, next_idx, lifted_idx))
+          ref_write(env.prog.eta_wrappers_ref, dict_set("ls$" ++ f, name, known))
+          Ok(())
+
+# `fn __sprout_listen$f(st) -> Bool`, the closure a `CListener` holds. It takes the oldest queued call of
+# the state into a stack array of `n` words (at least one, as the thunk wrote it); with none it answers
+# false, else it calls `f` with the words, which the thunk already converted to Sprout's `i64`, and answers
+# true. The state and the words are scalars: a state address is a number, the array a stack address, so no
+# root is held and none is needed across the call.
+fn build_listener_dispatch(f: String, n: Int) -> (sprout_ir.IRFunction, Int) =
+  let words = max(1, n)
+      scalar = sprout_ir.IRTScalar(type_kind.c_listener_word)
+      st = sprout_ir.param_ssa("st")
+      w = fresh_name(0)
+      took = fresh_name(1)
+      got = fresh_name(2)
+      zero = fresh_name(3)
+      one = fresh_name(4)
+      result = fresh_name(5)
+      entry = sprout_ir.IRBlock("entry",
+                [sprout_ir.IRCSlot(w, 8 * words, 8),
+                 sprout_ir.IRCall(took, scalar, "sprout_listener_take", [st, w]),
+                 sprout_ir.IRConst(zero, 0),
+                 sprout_ir.IRICmp(got, "ne", took, zero),
+                 sprout_ir.IRCondBr(got, "run", "none")])
+      loaded = listener_word_loads(w, 0, n, 6, Nil, Nil)
+      run = sprout_ir.IRBlock("run",
+              loaded.ops ++ [sprout_ir.IRCall(result, sprout_ir.IRTUnknown, f, loaded.names),
+                             sprout_ir.IRConst(one, 1), sprout_ir.IRRet(one)])
+      none = sprout_ir.IRBlock("none", [sprout_ir.IRRet(zero)])
+  in (sprout_ir.IRFunction(ir_lowering.listener_dispatch_name(f),
+        [("env$", sprout_ir.IRTHeap), ("st", scalar)], "i64", [entry, run, none]),
+      loaded.next)
+
+type ListenerLoads = (ops: List sprout_ir.IROp, names: List String, next: Int)
+
+# One `IRLoad` of word `i` of the array at `w`, for each of the `n`; `ops` and `names` in order.
+fn listener_word_loads(w: String, i: Int, n: Int, next: Int, ops: List sprout_ir.IROp,
+                       names: List String) -> ListenerLoads =
+  if i >= n then ListenerLoads(ops = list_reverse(ops), names = list_reverse(names), next = next)
+  else
+    let off = fresh_name(next)
+        v = fresh_name(next + 1)
+    in listener_word_loads(w, i + 1, n, next + 2,
+                           Cons(sprout_ir.IRLoad(v, w, off, sprout_ir.MemSigned(64)),
+                                Cons(sprout_ir.IRConst(off, 8 * i), ops)),
+                           Cons(v, names))
+
+# The open and the result, built at the block layer as `handle_result` is. The generation `gen` is
+# negative for an error: -1 `ListenerBusy`, -2 `ListenerCapacity cap`, else `ListenerResources`. Uses
+# slots idx..idx+21 (the next free one is idx + 22) and the labels `lst_*_<idx>`.
+fn listener_open(f: String, abi: sprout_ir.ExternAbi, cap: String, blocks: List sprout_ir.IRBlock, lbl: String,
+                 ops: ListBuilder sprout_ir.IROp, idx: Int, ctors: Dict String sprout_ir.CtorInfo) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
+  let Just cl_info = dict_get("stdlib.foreign.CListener", ctors)
+        else Err("ast_to_ir: internal error: constructor stdlib.foreign.CListener is not in the constructor table")
+      Just busy_info = dict_get("stdlib.foreign.ListenerBusy", ctors)
+        else Err("ast_to_ir: internal error: constructor stdlib.foreign.ListenerBusy is not in the constructor table")
+      Just cap_info = dict_get("stdlib.foreign.ListenerCapacity", ctors)
+        else Err("ast_to_ir: internal error: constructor stdlib.foreign.ListenerCapacity is not in the constructor table")
+      Just res_info = dict_get("stdlib.foreign.ListenerResources", ctors)
+        else Err("ast_to_ir: internal error: constructor stdlib.foreign.ListenerResources is not in the constructor table")
+  in
+    let ok_tag = prelude_ctor_tag("Ok", ctors)
+        err_tag = prelude_ctor_tag("Err", ctors)
+        scalar = sprout_ir.IRTScalar(type_kind.c_listener_word)
+        ok_lbl = lst_label("ok", idx)
+        bad_lbl = lst_label("bad", idx)
+        busy_lbl = lst_label("busy", idx)
+        other_lbl = lst_label("other", idx)
+        cap_lbl = lst_label("cap", idx)
+        res_lbl = lst_label("res", idx)
+        join_lbl = lst_label("join", idx)
+        slot = fresh_name(idx)
+        thunk = fresh_name(idx + 1)
+        nwords = fresh_name(idx + 2)
+        gen = fresh_name(idx + 3)
+        zero = fresh_name(idx + 4)
+        failed = fresh_name(idx + 5)
+        state = fresh_name(idx + 6)
+        dispatch = fresh_name(idx + 7)
+        listener = fresh_name(idx + 8)
+        ok_r = fresh_name(idx + 9)
+        minus_one = fresh_name(idx + 10)
+        is_busy = fresh_name(idx + 11)
+        minus_two = fresh_name(idx + 12)
+        is_cap = fresh_name(idx + 13)
+        errs = fresh_name(idx + 14)
+        result = fresh_name(idx + 15)
+        busy_i = fresh_name(idx + 16)
+        busy_e = fresh_name(idx + 17)
+        cap_i = fresh_name(idx + 18)
+        cap_e = fresh_name(idx + 19)
+        res_i = fresh_name(idx + 20)
+        res_e = fresh_name(idx + 21)
+        head = sprout_ir.IRBlock(lbl,
+                 list_builder_build(list_builder_extend(
+                   [sprout_ir.IRListenerAddr(slot, f, true, abi), sprout_ir.IRListenerAddr(thunk, f, false, abi),
+                    sprout_ir.IRConst(nwords, list_length(abi.params)),
+                    sprout_ir.IRCall(gen, scalar, "sprout_listener_open", [slot, nwords, cap]),
+                    sprout_ir.IRConst(zero, 0), sprout_ir.IRICmp(failed, "slt", gen, zero),
+                    sprout_ir.IRCondBr(failed, bad_lbl, ok_lbl)], ops)))
+        ok_block = sprout_ir.IRBlock(ok_lbl,
+                     [sprout_ir.IRLoadWord(state, slot, 0),
+                      sprout_ir.IRMkClosure(dispatch, ir_lowering.listener_dispatch_name(f), 1, Nil),
+                      sprout_ir.IRMakeCtor(listener, "CListener", cl_info.tag, [state, gen, thunk, dispatch]),
+                      sprout_ir.IRMakeCtor(ok_r, "Ok", ok_tag, [listener]), sprout_ir.IRBr(join_lbl)])
+        bad_block = sprout_ir.IRBlock(bad_lbl,
+                      [sprout_ir.IRConst(minus_one, -1), sprout_ir.IRICmp(is_busy, "eq", gen, minus_one),
+                       sprout_ir.IRCondBr(is_busy, busy_lbl, other_lbl)])
+        busy_block = sprout_ir.IRBlock(busy_lbl,
+                       lst_err(busy_i, busy_e, "ListenerBusy", busy_info.tag, Nil, err_tag, join_lbl))
+        other_block = sprout_ir.IRBlock(other_lbl,
+                        [sprout_ir.IRConst(minus_two, -2), sprout_ir.IRICmp(is_cap, "eq", gen, minus_two),
+                         sprout_ir.IRCondBr(is_cap, cap_lbl, res_lbl)])
+        cap_block = sprout_ir.IRBlock(cap_lbl,
+                      lst_err(cap_i, cap_e, "ListenerCapacity", cap_info.tag, [cap], err_tag, join_lbl))
+        res_block = sprout_ir.IRBlock(res_lbl,
+                      lst_err(res_i, res_e, "ListenerResources", res_info.tag, Nil, err_tag, join_lbl))
+        phi = sprout_ir.IRPhi(result, "i64",
+                [(ok_r, ok_lbl), (busy_e, busy_lbl), (cap_e, cap_lbl), (res_e, res_lbl)])
+    in Ok((blocks ++ [head, ok_block, bad_block, busy_block, other_block, cap_block, res_block], join_lbl,
+           list_builder_add(phi, list_builder_empty), result, idx + 22))
+
+fn lst_label(what: String, idx: Int) -> String = "lst_" ++ what ++ "_" ++ int_to_string(idx)
+
+# `Err(<ctor> args)` into `err`, then the jump to the join.
+fn lst_err(inner: String, err: String, ctor: String, tag: Int, args: List String, err_tag: Int,
+           join_lbl: String) -> List sprout_ir.IROp =
+  [sprout_ir.IRMakeCtor(inner, ctor, tag, args), sprout_ir.IRMakeCtor(err, "Err", err_tag, [inner]),
+   sprout_ir.IRBr(join_lbl)]
 
 # `c_callback(f)` (docs/c-callbacks-v0.md §7.2): the address of `f`'s C thunk, which lowering writes
 # from the C signature the op carries. A signature with a by-value struct position also needs the inner

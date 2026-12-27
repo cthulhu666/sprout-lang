@@ -283,6 +283,59 @@ let handle_headerless_src =
   "    | Ok _ -> print(\"freed\")\n" ++
   "    | Err _ -> print(\"stale\")\n"
 
+# A C listener (docs/c-listeners-v0.md §7): a function with four C classes, and one with none.
+let listener_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, I32, F32, CListener, c_listener, c_listener_fn, c_listener_poll, c_listener_wait, c_listener_close)\n" ++
+  "fn done(a: I32, b: F32, c: Double, d: Ptr Const Unit) -> Unit !{IO} = print(\"x\")\n" ++
+  "fn bare() -> Unit !{IO} = print(\"y\")\n" ++
+  "fn pump(l: borrowing CListener) -> Int !{IO} = c_listener_poll(l)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    match c_listener(done, 8) with\n" ++
+  "    | Ok l ->\n" ++
+  "        do\n" ++
+  "          print(to_string(pump(l)))\n" ++
+  "          let c = c_listener_close(l)\n" ++
+  "          ()\n" ++
+  "    | Err _ -> ()\n" ++
+  "    match c_listener(bare, 4) with\n" ++
+  "    | Ok l ->\n" ++
+  "        do\n" ++
+  "          let c = c_listener_close(l)\n" ++
+  "          ()\n" ++
+  "    | Err _ -> ()\n"
+
+# The same function opened from a second program: its slot and thunk have the same names, so a link of
+# the two modules keeps one of each.
+let listener_other_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, I32, F32, c_listener, c_listener_close)\n" ++
+  "fn done(a: I32, b: F32, c: Double, d: Ptr Const Unit) -> Unit !{IO} = print(\"x\")\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  match c_listener(done, 2) with\n" ++
+  "  | Ok l ->\n" ++
+  "      do\n" ++
+  "        let c = c_listener_close(l)\n" ++
+  "        ()\n" ++
+  "  | Err _ -> ()\n"
+
+# A user extern named like a runtime symbol the listener declares itself would declare it twice.
+let listener_clash_src =
+  "module main\n" ++
+  "import stdlib.foreign (c_listener, c_listener_close)\n" ++
+  "extern fn sprout_listener_open(slot: Int, nwords: Int, capacity: Int) -> Int !{IO}\n" ++
+  "fn done() -> Unit !{IO} = ()\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    print(to_string(sprout_listener_open(0, 0, 1)))\n" ++
+  "    match c_listener(done, 2) with\n" ++
+  "    | Ok l ->\n" ++
+  "        do\n" ++
+  "          let c = c_listener_close(l)\n" ++
+  "          ()\n" ++
+  "    | Err _ -> ()\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 # The text of the thunk `name` defines, from its `define` to the closing brace.
@@ -296,6 +349,15 @@ fn thunk_text(ir: String, name: String) -> String =
           match string.split_once("\n}\n", string.slice(at, string.length(ir), ir)) with
           | Just (body, _) -> body
           | Nothing -> ""
+
+# The text of the listener thunk `name` defines, from its `define` to the closing brace.
+fn listen_thunk_text(ir: String, name: String) -> String =
+  match string.find("define linkonce_odr void @\"" ++ name ++ "$listen\"(", ir) with
+  | Nothing -> ""
+  | Just at ->
+      match string.split_once("\n}\n", string.slice(at, string.length(ir), ir)) with
+      | Just (body, _) -> body
+      | Nothing -> ""
 
 fn at(needle: String, text: String) -> Int =
   match string.find(needle, text) with
@@ -672,4 +734,42 @@ fn main() -> Unit !{IO} =
           hc <- program_ir(root, "handle_clash", handle_clash_src)
           assert_true(state, "H8: a user extern named like a handle runtime symbol fails the compile, naming it",
                       has(hc, "compile failed") && has(hc, "sprout_chandle_live"))
+
+          # --- c_listener: a slot and a thunk per function, linkonce_odr; the post and the take ---
+          ls <- program_ir(root, "listener", listener_src)
+          let t_done = listen_thunk_text(ls, "main.done")
+          assert_true(state, "L1: the slot is one linkonce_odr global, null, neither constant nor unnamed_addr",
+                      count_of("@\"__sprout_listener.main.done\" = linkonce_odr global ptr null\n", ls) == 1
+                        && !has(ls, "unnamed_addr global ptr null") && !has(ls, "linkonce_odr constant ptr null"))
+          assert_true(state, "L2: the thunk is linkonce_odr with the C classes of its parameters",
+                      has(ls, "define linkonce_odr void @\"main.done$listen\"(i32 %a0$c, float %a1$c, double %a2$c, i64 %a3) {"))
+          assert_true(state, "L3: the thunk stores each word, then posts through the slot",
+                      has(t_done, "alloca [4 x i64]") && count_of("store i64 ", t_done) == 4
+                        && has(t_done, "call void @sprout_listener_post(ptr @\"__sprout_listener.main.done\", ptr ")
+                        && has(t_done, "ret void"))
+          assert_true(state, "L4: the thunk has no thread check, no depth counter, no root push and no GC call",
+                      t_done != "" && !has(t_done, "sprout_callback") && !has(t_done, "sprout_roots")
+                        && !has(t_done, "sprout_gc") && !has(t_done, "sprout_alloc") && !has(t_done, "sprout_push"))
+          assert_true(state, "L5: a function with no parameters has a thunk with none and a one-word array",
+                      has(ls, "define linkonce_odr void @\"main.bare$listen\"() {")
+                        && has(listen_thunk_text(ls, "main.bare"), "alloca [1 x i64]"))
+          assert_true(state, "L6: open is called with the slot, the word count and the capacity",
+                      has(ls, "call i64 @sprout_listener_open(i64 ") && has(ls, "ptrtoint ptr @\"__sprout_listener.main.done\" to i64"))
+          assert_true(state, "L7: the dispatch takes a call into a stack array of the same size",
+                      has(ls, "call i64 @sprout_listener_take(i64 "))
+          assert_true(state, "L8: the runtime symbols are declared once each",
+                      count_of("declare i64 @sprout_listener_open(i64, i64, i64)", ls) == 1
+                        && count_of("declare void @sprout_listener_post(ptr, ptr)", ls) == 1
+                        && count_of("declare i64 @sprout_listener_take(i64, i64)", ls) == 1)
+          ok_ls <- ir_verify.clang_verifies_ir(ls)
+          assert_true(state, "L9: clang accepts the module", ok_ls)
+          lo <- program_ir(root, "listener_other", listener_other_src)
+          assert_true(state, "L10: a second module using the function has the same slot and thunk names",
+                      has(lo, "@\"__sprout_listener.main.done\" = linkonce_odr global ptr null\n")
+                        && has(lo, "define linkonce_odr void @\"main.done$listen\"(i32 %a0$c, float %a1$c, double %a2$c, i64 %a3) {"))
+          assert_false(state, "L11: a program with no c_listener declares none of the symbols it calls",
+                       has(bd, "sprout_listener_open") || has(bd, "sprout_listener_post") || has(bd, "sprout_listener_take"))
+          lc <- program_ir(root, "listener_clash", listener_clash_src)
+          assert_true(state, "L12: a user extern named like a listener runtime symbol fails the compile, naming it",
+                      has(lc, "compile failed") && has(lc, "sprout_listener_open"))
     summary(state)

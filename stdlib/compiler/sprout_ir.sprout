@@ -519,6 +519,12 @@ export type IROp (..) =
   # op so that the module declares the four `sprout_chandle_*` symbols when it meets one, as it does
   # at an IRChandleKey (ir_lowering.walk_ops_for_globals). Scalar, and not a GC trigger.
   | IRChandleLive String
+  # IRListenerAddr <result> <fn-name> <slot?> <abi> — the address, as an i64, of the state slot global of
+  # C listener function <fn-name> (<slot?> true: `@"__sprout_listener.<fn-name>"`) or of its thunk (false:
+  # `@"<fn-name>$listen"`), `c_listener(f, capacity)` (docs/c-listeners-v0.md §7). <abi> is the C signature
+  # the thunk has. Lowering writes both globals, `linkonce_odr`, and the runtime symbols, the first time the
+  # module meets <fn-name>. Always scalar, never a heap value, and not a GC trigger: an address is a constant.
+  | IRListenerAddr String String Bool ExternAbi
   # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
   # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
   # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
@@ -741,6 +747,7 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRCFnPtr _ _ _ -> Nothing
   | IRChandleKey _ _ -> Nothing
   | IRChandleLive _ -> Nothing
+  | IRListenerAddr _ _ _ _ -> Nothing
   | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
@@ -1027,6 +1034,7 @@ export fn print_op(op: IROp) -> String =
   | IRCFnPtr r f _ -> "    " ++ r ++ " = c_fn_ptr @" ++ f
   | IRChandleKey r key -> "    " ++ r ++ " = chandle_key " ++ key
   | IRChandleLive r -> "    " ++ r ++ " = chandle_live"
+  | IRListenerAddr r f slot _ -> "    " ++ r ++ " = listener_" ++ (if slot then "slot" else "thunk") ++ " @" ++ f
   | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v

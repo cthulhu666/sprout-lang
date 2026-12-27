@@ -1,0 +1,22 @@
+module testsupport.c_listener_user
+
+# A user's own types and functions named like the `stdlib.foreign` listener surface, in another module.
+# Canonical names keep the two apart (docs/c-listeners-v0.md §10).
+
+export type linear CListener = | CListener Int
+
+export type CWait (..) = | WaitRan Int | WaitTimedOut | WaitStopped
+
+export fn c_listener(f: Int, capacity: Int) -> CListener = CListener(f + capacity)
+
+export fn c_listener_poll(l: borrowing CListener) -> Int =
+  match l with
+  | CListener n -> n
+
+export fn c_listener_wait(l: borrowing CListener, ms: Int) -> CWait =
+  match l with
+  | CListener n -> if n > ms then WaitRan(n) else WaitTimedOut
+
+export fn c_listener_close(l: CListener) -> Int =
+  match l with
+  | CListener n -> n * 2

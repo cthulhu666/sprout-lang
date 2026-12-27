@@ -582,8 +582,11 @@ a `grep`, so a new module joins on its own), emits the IR, and runs the script a
 `runtime/*.c`. It then runs the script a second time over the IR of `tests/smoke_shapes/16_c_callback.spr`,
 requiring `sprout_callback_foreign_thread`: a module declares that symbol only when it has a
 `c_callback`, so no stdlib import reaches it. A third run over `tests/smoke_shapes/17_c_handle.spr`
-requires the four `sprout_chandle_*` symbols, which a module declares only when it has a handle op.
-`check-approved-builtins` joins both IRs to its header IR for the same reason. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
+requires the four `sprout_chandle_*` symbols, which a module declares only when it has a handle op,
+and a fourth over `tests/smoke_shapes/18_c_listener.spr` requires `sprout_listener_open`, `post` and
+`take`, which a module declares only when it has a listener op (the other five `sprout_listener_*`
+are stdlib externs, so the first pass has them).
+`check-approved-builtins` joins all three IRs to its header IR for the same reason. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
 (`nm`, as `check-approved-builtins` does). That covers the compiler-emitted header declares too
 (`ir_lowering.runtime_declares`). The skipped names are the intrinsics, which have no runtime
 definition. Fixtures: `just test-check-extern-abi` (`tests/extern_abi_gate/`, each `reject_*` pair
@@ -701,11 +704,12 @@ unbuffered and stdout line-buffered, so a merged capture orders them by accident
 | `try_accept_ok` | `try_accept` (`tcp_accept` with `park` false) does not trap |
 | `panic_partial`, `abort_match` | a panic and `sprout_abort_match` leave through `_Exit` after a flush: a `terminal.write` with no newline before them is still on stdout |
 | `terminal_restore` | the same exit path puts the terminal back: the case forks, the child holds a pseudo-terminal in raw mode and panics in a callback, and the parent compares the terminal's modes with the ones it started with. Removing `term_restore_on_exit()` from `sprout_callback_exit` makes it print `terminal left raw` |
-| `foreign_thread` | C calling from a pthread exits 70 with the message, before any Sprout code runs |
+| `foreign_thread` | C calling from a pthread exits 70 with the message, which names `c_listener`, before any Sprout code runs |
+| `listener_poll_parks`, `listener_wait_in_callback`, `listener_wait_queued` | a C listener inside a callback (`docs/c-listeners-v0.md` §6): `c_listener_poll` runs an `f` that parks and it traps; `c_listener_wait` traps on entry, with the queue empty or with a call queued |
 | `depth_restored` | two nested callbacks that return leave the depth at zero: a channel operation after them works |
 | `nested_park` | the converse: an inner callback that returns lowers the depth by one, not to zero, so the outer callback, still running, traps on a channel operation after it. A thunk that stored 0 at its decrement passes `depth_restored` and fails this |
 
-Covered: all 18 entries that carry `sprout_no_park_check`, each on its trap side, and the three
+Covered: all 19 entries that carry `sprout_no_park_check`, each on its trap side, and the three
 two-mode entries on their no-trap side too. **Not covered:** the backstop in `park_to_pump`, which
 names the operation `park` and fires only for a parking entry the list misses; none is known, so no
 case reaches it. A new may-park runtime entry needs `sprout_no_park_check("<op>")` at its top (before

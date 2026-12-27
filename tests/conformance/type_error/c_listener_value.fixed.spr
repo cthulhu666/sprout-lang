@@ -1,0 +1,15 @@
+module main
+
+import stdlib.foreign (c_listener, c_listener_close)
+
+# `c_listener_value.spr` with its error's hint applied.
+
+fn done(job: Int) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l ->
+      do
+        let c = c_listener_close(l)
+        ()
+  | Err _ -> ()

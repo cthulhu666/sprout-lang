@@ -428,6 +428,18 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
   `WrongType` (a live handle of another type). `a` is ground and not linear at each call of the first
   three, which are calls, not values (spec §3 "C value handles"). `type CHandle a` is the phantom
   marker in `Ptr Const (CHandle a)`.
+- C listeners, `!{IO}` ([c-listeners-v0.md](c-listeners-v0.md)): `c_listener(f, capacity) -> Result
+  CListenerError CListener` opens a queue of calls to top-level function `f` that C may post to from
+  any thread, through `c_listener_fn(l) -> Ptr Const Unit`. `f` is held to `c_callback`'s rules, its
+  result is `Unit` and no parameter is a struct (spec §3 "C listeners"); a call, not a value. The
+  program runs the queued calls on its own task: `c_listener_poll(l) -> Int` without parking,
+  `c_listener_wait(l, ms) -> CWait` parking until a call, a stop or `ms` (`WaitRan n`, `WaitTimedOut`,
+  `WaitStopped`; a parking entry, so it traps inside a callback). `c_listener_stopper(l)` and
+  `c_listener_stop(token)` end a drain from another task; `c_listener_close(l) -> CListenerClosed`
+  consumes the listener and returns the dropped, refused and late counts, which
+  `c_listener_refused(l)`, `c_listener_late(l)` and the process-wide `c_listener_unheard()` read while
+  open. `CListenerError` is `ListenerBusy` (the function already has an open listener),
+  `ListenerCapacity n` or `ListenerResources`. `CListener` is linear.
 - `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
   8 bits of `byte`. Both do nothing for `n <= 0`.
 - `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.

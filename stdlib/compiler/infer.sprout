@@ -2093,6 +2093,8 @@ fn infer_var(
       if is_declared_unsafe_pure(name, env) then InferErr(pos, source.unsafe_pure_value_message)
       # Nor has `c_callback` a value: it names the thunk of one function (docs/c-callbacks-v0.md §6.1).
       else if is_declared_callback(name, env) then InferErr(pos, source.callback_value_message)
+      # Nor `c_listener`: it names the slot, thunk and dispatch of one function (docs/c-listeners-v0.md §6).
+      else if is_declared_listener(name, env) then InferErr(pos, source.listener_value_message)
       # Nor the three C value handle calls: each takes the type key of its call site (docs/c-handles-v0.md §6).
       else if is_declared_c_handle(name, env) then InferErr(pos, source.handle_value_message(name))
       else
@@ -2593,7 +2595,8 @@ fn infer_call_var(
         park_bound_obligations(state, env, name, scheme, prog_to_fresh, cpos)
         match maybe_or_else(unsafe_pure_argument_error(name, args, env),
                             maybe_or_else(callback_argument_error(name, args, env),
-                                          call_arity_error_for(name, list_length(args), env))) with
+                                          maybe_or_else(listener_argument_error(name, args, env),
+                                                        call_arity_error_for(name, list_length(args), env)))) with
         | Just msg -> InferErr(cpos, msg)
         | Nothing ->
             do
@@ -2635,6 +2638,28 @@ fn callback_argument_error(name: String, args: List ast.Expr, env: Dict String t
     | [_] -> Just(source.callback_argument_message)
     | _ -> Nothing
 
+# `c_listener(f, capacity)` (docs/c-listeners-v0.md §6) names `f` as `c_callback` does, and takes the
+# capacity of its queue. Its signature is held to what C can call, and to a listener's own rules, in the
+# same post-pass; the call is `!{IO}` as declared, since `f` runs in `poll` and `wait`, not in the call.
+fn listener_argument_error(name: String, args: List ast.Expr, env: Dict String types.Scheme) -> Maybe String =
+  if !is_declared_listener(name, env) then Nothing
+  else
+    match args with
+    | [ast.VarExpr f _, _] ->
+        if !is_top_level_fn(f, env) then Just(source.listener_argument_message)
+        else if source.is_entry_main(f) then Just(source.listener_main_message)
+        else Nothing
+    | [_, _] -> Just(source.listener_argument_message)
+    | _ -> Nothing
+
+# The `fn` a valid `c_listener(f, capacity)` names.
+fn listener_target(name: String, args: List ast.Expr, env: Dict String types.Scheme) -> Maybe String =
+  if !is_declared_listener(name, env) then Nothing
+  else
+    match args with
+    | [ast.VarExpr f _, _] -> if is_top_level_fn(f, env) && !source.is_entry_main(f) then Just(f) else Nothing
+    | _ -> Nothing
+
 # The `fn` a valid `c_callback(f)` names.
 fn callback_target(name: String, args: List ast.Expr, env: Dict String types.Scheme) -> Maybe String =
   if !is_declared_callback(name, env) then Nothing
@@ -2658,6 +2683,10 @@ fn is_declared_callback(name: String, env: Dict String types.Scheme) -> Bool =
   name == source.foreign_callback_name && dict_member(types.arity_marker_key(name), env)
     && !dict_member(types.written_sig_key(name), env)
 
+fn is_declared_listener(name: String, env: Dict String types.Scheme) -> Bool =
+  name == source.foreign_listener_name && dict_member(types.arity_marker_key(name), env)
+    && !dict_member(types.written_sig_key(name), env)
+
 # The row of a `c_callback(f)` call is `f`'s own: C runs `f` inside whatever foreign call receives
 # the pointer, and that call must be ordered with the program's IO. Read from `f`'s scheme as a
 # call of `f` would read it (an n-ary `fn` is a curried chain with the row on its innermost arrow, a
@@ -2666,8 +2695,14 @@ fn callback_effect(state: unifier.InferState, env: Dict String types.Scheme,
                    eff_subst: Dict String types.Effect, name: String, args: List ast.Expr,
                    pos: source.SourcePos) -> types.Effect !{IO} =
   match callback_target(name, args, env) with
-  | Nothing -> types.effect_pure
   | Just f -> callback_target_effect(state, env, eff_subst, f, pos)
+  | Nothing ->
+      match listener_target(name, args, env) with
+      | Nothing -> types.effect_pure
+      | Just f ->
+          do
+            unifier.record_callback_site(state, f, pos, true)
+            types.effect_pure
 
 fn callback_target_effect(state: unifier.InferState, env: Dict String types.Scheme,
                           eff_subst: Dict String types.Effect, f: String,
@@ -2676,7 +2711,7 @@ fn callback_target_effect(state: unifier.InferState, env: Dict String types.Sche
   | (Just scheme_f, Just arity_f) ->
       do
         (t_f, _) <- unifier.instantiate_with_vars(state, scheme_f)
-        unifier.record_callback_site(state, f, pos)
+        unifier.record_callback_site(state, f, pos, false)
         arrows_effect(eff_subst, t_f, arity_f)
   | _ -> types.effect_pure
 

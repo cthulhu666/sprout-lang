@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (c_listener)
+
+# `c_listener` lowers to one thunk, one slot and one dispatch per function, so it has no value of its
+# own (docs/c-listeners-v0.md §6).
+
+fn done(job: Int) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  let open = c_listener
+  in print("ok")
+#~^^ ERROR

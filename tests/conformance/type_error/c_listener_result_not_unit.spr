@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_listener, c_listener_close)
+
+# C gets nothing back from a listener, so its function returns `Unit` (docs/c-listeners-v0.md §6).
+
+fn done(job: Int, ctx: Ptr Const Unit) -> Int !{IO} = job
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l ->
+      do
+        let c = c_listener_close(l)
+        ()
+  | Err _ -> ()
+#~^^^^^^ ERROR

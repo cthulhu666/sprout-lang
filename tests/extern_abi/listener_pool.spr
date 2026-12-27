@@ -1,0 +1,94 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, CListener, CListenerClosed, CWait, WaitRan, WaitTimedOut, WaitStopped)
+import stdlib.foreign (c_listener, c_listener_fn, c_listener_wait, c_listener_poll, c_listener_close, c_listener_unheard)
+import stdlib.foreign (c_handle_new, c_handle_get, c_handle_free, c_handle_live, cast_ptr)
+import stdlib.env as env
+
+# C listeners (docs/c-listeners-v0.md): a C pool of 4 pthreads runs 10^4 jobs and calls `done(job, ctx)`
+# from the worker that ran each one. `done` runs on the runtime thread, inside `wait` and then inside
+# `poll`, once per job. Each round checks that every job was seen once (count, sum and sum of
+# squares), that each worker's jobs arrived in order, and that nothing was dropped or refused. The
+# recipe runs this at -O0, -O2 and under SPROUT_GC_STRESS=1, where every allocation collects and a run
+# of 10^4 calls trips the GC's livelock warning, so the job count drops to 400 there; the output does
+# not name it.
+
+extern fn pool_start(n: Int, done: Ptr Const Unit, ctx: Ptr Const Unit) -> Unit !{IO}
+extern fn pool_join() -> Unit !{IO}
+
+type Seen = (count: Ref Int, sum: Ref Int, squares: Ref Int, bad: Ref Int,
+             l0: Ref Int, l1: Ref Int, l2: Ref Int, l3: Ref Int)
+
+fn new_seen() -> Seen !{IO} =
+  Seen(count = ref_new(0), sum = ref_new(0), squares = ref_new(0), bad = ref_new(0),
+       l0 = ref_new(-1), l1 = ref_new(-1), l2 = ref_new(-1), l3 = ref_new(-1))
+
+# Worker t ran the jobs t, t+4, ...: its last job is the one the next must exceed.
+fn last_of(s: Seen, t: Int) -> Ref Int =
+  if t == 0 then s.l0 else if t == 1 then s.l1 else if t == 2 then s.l2 else s.l3
+
+fn note(s: Seen, job: Int) -> Unit !{IO} =
+  do
+    let last = last_of(s, job - job / 4 * 4)
+    if job <= ref_read(last) then ref_write(s.bad, ref_read(s.bad) + 1) else ()
+    ref_write(last, job)
+    ref_write(s.count, ref_read(s.count) + 1)
+    ref_write(s.sum, ref_read(s.sum) + job)
+    ref_write(s.squares, ref_read(s.squares) + job * job)
+
+fn done(job: Int, ctx: Ptr Const (CHandle Seen)) -> Unit !{IO} =
+  match c_handle_get(ctx) with
+  | Ok s -> note(s, job)
+  | Err _ -> print("done: stale context")
+
+# Park until every job is seen, at most 5 s per park.
+fn drain_wait(l: borrowing CListener, s: Seen, total: Int) -> Unit !{IO} =
+  if ref_read(s.count) >= total then ()
+  else
+    match c_listener_wait(l, 5000) with
+    | WaitRan _ -> drain_wait(l, s, total)
+    | WaitTimedOut -> print("drain_wait: timed out")
+    | WaitStopped -> print("drain_wait: stopped")
+
+# Never park: spin on `poll`, giving up after `spins` empty polls.
+fn drain_poll(l: borrowing CListener, s: Seen, total: Int, spins: Int) -> Unit !{IO} =
+  if ref_read(s.count) >= total then ()
+  else if spins <= 0 then print("drain_poll: gave up")
+  else if c_listener_poll(l) > 0 then drain_poll(l, s, total, spins)
+  else drain_poll(l, s, total, spins - 1)
+
+# The sum and the sum of squares of the jobs 0..total-1.
+fn sum_of(total: Int) -> Int = total * (total - 1) / 2
+
+fn squares_of(total: Int) -> Int = (total - 1) * total * (2 * total - 1) / 6
+
+fn report(name: String, s: Seen, c: CListenerClosed, total: Int) -> Unit !{IO} =
+  do
+    print(`${name}: every job once ${ref_read(s.count) == total && ref_read(s.sum) == sum_of(total) && ref_read(s.squares) == squares_of(total)}, out of order ${ref_read(s.bad)}`)
+    print(`${name}: dropped ${c.dropped} refused ${c.refused} late ${c.late}`)
+
+# One round: open, start the pool, drain, join the pool, close, free the context. `done` is one
+# function, so the second round reopens the listener the first closed.
+fn round(name: String, use_wait: Bool, total: Int) -> Unit !{IO} =
+  do
+    let s = new_seen()
+    let ctx = c_handle_new(s)
+    let Ok l = c_listener(done, 16384) else Err _ -> print(`${name}: cannot listen`)
+    pool_start(total, c_listener_fn(l), cast_ptr(ctx))
+    if use_wait then drain_wait(l, s, total) else drain_poll(l, s, total, 5000000)
+    pool_join()
+    let closed = c_listener_close(l)
+    let freed = c_handle_free(ctx)
+    report(name, s, closed, total)
+
+fn job_count() -> Int !{IO} =
+  match env.get("SPROUT_GC_STRESS") with
+  | Ok (Just _) -> 400
+  | _ -> 10000
+
+fn main() -> Unit !{IO} =
+  do
+    let total = job_count()
+    round("wait", true, total)
+    round("poll", false, total)
+    print(`handles live ${c_handle_live()}, unheard ${c_listener_unheard()}`)

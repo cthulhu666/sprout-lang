@@ -1,0 +1,37 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, F32, CListener, CWait, WaitRan, WaitTimedOut, WaitStopped, i32_to_int, f32_to_double)
+import stdlib.foreign (c_listener, c_listener_fn, c_listener_poll, c_listener_wait, c_listener_stopper, c_listener_stop)
+import stdlib.foreign (c_listener_refused, c_listener_late, c_listener_unheard, c_listener_close)
+
+# C listener shape: the slot and thunk of `c_listener(f, capacity)` for a function with a narrow integer,
+# a float, a double and a pointer parameter, and every entry of the surface, so the golden IR pins the
+# `linkonce_odr` slot, the thunk (words into a stack array, one call of `sprout_listener_post`, no
+# thread check and no root push), the dispatch (`sprout_listener_take`, the words read back) and the
+# `declare`s. Its IR also feeds `check-approved-builtins` and `extern-abi-check`, which need a module
+# that declares the runtime symbols of a listener (docs/c-listeners-v0.md §7).
+
+extern fn shape_call(cb: Ptr Const Unit) -> Unit !{IO}
+
+fn shape_done(a: I32, b: F32, c: Double, d: Ptr Const Unit) -> Unit !{IO} =
+  print(`${i32_to_int(a)} ${f32_to_double(b) + c}`)
+
+fn shape_drain(l: borrowing CListener) -> Int !{IO} =
+  match c_listener_wait(l, 100) with
+  | WaitRan n -> n + c_listener_poll(l)
+  | WaitTimedOut -> c_listener_refused(l)
+  | WaitStopped -> c_listener_late(l)
+
+fn shape_run() -> Int !{IO} =
+  match c_listener(shape_done, 64) with
+  | Ok l ->
+      do
+        shape_call(c_listener_fn(l))
+        let stop = c_listener_stopper(l)
+        let n = shape_drain(l)
+        c_listener_stop(stop)
+        let closed = c_listener_close(l)
+        n + closed.dropped + c_listener_unheard()
+  | Err _ -> 0
+
+fn main() -> Unit !{IO} = print(to_string(shape_run()))

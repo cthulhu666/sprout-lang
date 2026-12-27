@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (CListener, c_handle_new, c_listener, c_listener_close)
+
+# C may call back any number of times, so a handle cannot hold a listener, which must be closed once.
+
+fn done(job: Int) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l ->
+      do
+        let h = c_handle_new(l)
+        print("ok")
+  | Err _ -> ()
+#~^^^ ERROR
