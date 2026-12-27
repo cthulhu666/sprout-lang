@@ -590,14 +590,30 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `Expr.NoAt`. Regularity, `HasTypeR.solved`, takes `T.WF` (`checkTypes_wf`) and `CtxOk Γ`
          (every binding of the context solved); that a program's top-level context is `CtxOk` is
          left to 2d-5.
-       - **2d-4c:** value and skolem substitution for `HasTypeR`. Resolved terms hold `@g`
-         variables and fail `Expr.NoAt`, so the premise on run-time terms is `Expr.BindNoAt`
-         (binders only; a value inserted under a binder `@g` is captured without it).
-         `Program.NoAt` provides it at the source.
+       - ~~**2d-4c: value and skolem substitution.**~~ Landed (`RtSubst.lean`). The order 2d-5
+         uses is resolve, then skolem substitution, then value substitution: `resolve` runs on the
+         source body at skolems (`entryIn_le_entryOut` applies there), the run-time context `Γg`
+         is then closed, so skolem substitution leaves it alone, and the arguments go in last.
+         `HasTypeR.skSubst` takes a derivation at skolems to one at solved types, through every
+         rule, in a `CtxOk` context (`Ctx.skSubst` substitutes scheme bodies too; `Peel.skSubst`
+         needs a solved callee); a constructor's fields have no skolem, so `PatOk` and `ctor`
+         instantiate at the substituted arguments. `Ctx.Closed` (every binding a skolem-free
+         scheme) and `HasTypeR.skSubst_closed` return to `Γg` under the substituted parameters.
+         `SubOk` is the invariant of `Expr.subst` of closed values: a mapped name's value is pure
+         at each type the name is used at, in `Γg`, and `Γg` holds only names the binder
+         predicate rejects. `HasTypeR.subst` is the typing under it, `Expr.bindOk_subst` says a
+         reduct keeps `Expr.BindNoAt`, `HasTypeR.subst1` is `lam`, `let` and `do` `let`, and
+         `HasTypeR.substParams` is a call of a `fn` (last name wins on both sides). Resolved
+         terms hold `@g` variables and fail `Expr.NoAt`, so the premise on run-time terms is
+         `Expr.BindNoAt`; `Program.NoAt` provides it at the source.
      - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts. Also owes
        from 2d-4b: `RenOk gs bd Γ Γ'` for a program's source and run-time contexts (group members
        through `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
-       top-level names from 2d-3), and `CtxOk` of the run-time context.
+       top-level names from 2d-3), and `CtxOk` of the run-time context. From 2d-4c:
+       - `Γg.Closed` for the run-time context (it gives `CtxOk Γg`).
+       - A value typed at any effect is typed `.pure` at the same type: `P(1, 2)` through a
+         `sub`'d constructor arrow at `!{IO}` gets effect `io`. Needs the `sub`-chain inversion.
+       - Substitution into a `match` arm: `Pat.bind` inversion against `PatOk`.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
