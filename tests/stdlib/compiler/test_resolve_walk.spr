@@ -90,7 +90,7 @@ fn decl_evidence(d: typed_ast.TypedDecl) -> Maybe typed_ast.Evidence =
   | typed_ast.TFnDecl _ _ _ _ _ body -> first_evidence(body)
   | typed_ast.TLetDecl _ body -> first_evidence(body)
   | typed_ast.TInstanceDecl _ _ methods ->
-      find_map(\m -> match m with | typed_ast.TypedInstanceMethod _ _ _ _ _ body -> first_evidence(body), methods)
+      find_map(\ (typed_ast.TypedInstanceMethod _ _ _ _ _ body) -> first_evidence(body), methods)
   | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
   | typed_ast.TPassThrough _ -> Nothing
 

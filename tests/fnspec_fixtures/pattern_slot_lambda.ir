@@ -1,0 +1,9 @@
+# A lambda with a pattern slot is lifted like any other and `apply_to` is copied onto it, once
+# for the tuple slot and once for the constructor slot. The call sites build no closure.
+agree
+on trace has copy main.apply_to$fn_0_main_tuple_slot_lam0
+on trace has copy main.apply_to$fn_0_main_ctor_slot_lam0
+on body main.tuple_slot lacks sprout_alloc_closure
+on body main.ctor_slot lacks sprout_alloc_closure
+off lacks $fn_
+off lacks $lam

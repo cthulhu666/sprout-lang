@@ -70,7 +70,7 @@ fn tuple_lambda(x: a, z: a) -> Bool where Eq a =
   in cmp(x, z)
 
 fn count_same(pairs: List (a, a)) -> Int where Eq a =
-  let same = \p -> match p with | (l, r) -> Just(l) == Just(r)
+  let same = \ ((l, r)) -> Just(l) == Just(r)
   in list_length(list_filter(same, pairs))
 
 # The same late link in a function that generalizes nothing.

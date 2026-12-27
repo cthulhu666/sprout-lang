@@ -87,13 +87,13 @@ fn model_from_pairs(pairs: List (k, v)) -> List(k, v) where Ord k =
 fn model_union(left: List (k, v), right: List (k, v)) -> List(k, v) where Ord k = list_fold(model_insert_pair, left, right)
 
 fn model_keep(pred: Int -> Bool, m: Model) -> Model =
-  list_filter(\e -> match e with | (_, v) -> pred(v), m)
+  list_filter(\ ((_, v)) -> pred(v), m)
 
 fn model_map_values(f: Int -> Int, m: Model) -> Model =
-  list_map(\e -> match e with | (k, v) -> (k, f(v)), m)
+  list_map(\ ((k, v)) -> (k, f(v)), m)
 
 fn model_filter_map(f: Int -> Maybe Int, m: Model) -> Model =
-  list_filter_map(\e -> match e with | (k, v) -> (match f(v) with | Just w -> Just((k, w)) | Nothing -> Nothing), m)
+  list_filter_map(\ ((k, v)) -> (match f(v) with | Just w -> Just((k, w)) | Nothing -> Nothing), m)
 
 fn gets_all(d: Dict k Int, m: List (k, Int)) -> Bool where Ord k =
   match m with
@@ -352,7 +352,7 @@ fn bulk_row(sizes: List Int, seed: Int, t: Tally) -> Tally =
   | Cons n rest -> bulk_row(rest, seed + 1, tally_merge(t, bulk_case(n, seed)))
 
 fn prefix_matches(prefix: String, m: Model) -> Model =
-  list_filter(\e -> match e with | (k, _) -> string.starts_with(prefix, k), m)
+  list_filter(\ ((k, _)) -> string.starts_with(prefix, k), m)
 
 fn prefix_case(prefix: String, d: Dict String Int, m: Model) -> Tally =
   tally_step("prefix \"" ++ prefix ++ "\"",

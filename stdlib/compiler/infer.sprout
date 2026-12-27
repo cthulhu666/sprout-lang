@@ -1450,7 +1450,7 @@ fn handle_branch_mismatch(op: String, label: String, e: String, got: types.Type,
 
 # The operations no branch covers, in declaration order.
 fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleBranch) -> Maybe String =
-  let covered = set_from_list(list_map(\b -> let typed_ast.THandleBranch op _ _ _ _ = b in op, done))
+  let covered = set_from_list(list_map(\ (typed_ast.THandleBranch op _ _ _ _) -> op, done))
       missing = list_filter(\c -> !set_member(string.after_last_dot(c), covered), ops)
   in match missing with
      | Nil -> Nothing

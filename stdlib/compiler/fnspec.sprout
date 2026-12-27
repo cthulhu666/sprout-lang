@@ -410,7 +410,7 @@ fn lift(f: Fun, params: List ast.Param, body: typed_ast.TypedExpr, ty: types.Typ
 
 # A `borrowing` parameter per capture, annotated when its type is closed.
 fn cap_params(caps: List (String, types.Type)) -> List ast.Param =
-  list_map(\c -> ast.Param(fst(c), closed_type_expr(snd(c)), ast.ModeBorrowing), caps)
+  list_map(\ ((name, ty)) -> ast.Param(name, closed_type_expr(ty), ast.ModeBorrowing), caps)
 
 # A parameter keeps a written type and otherwise takes the inferred one when it is closed.
 fn lifted_params(params: List ast.Param, ty: types.Type) -> List ast.Param =
@@ -481,7 +481,7 @@ fn bind_param(g: Fn, rcx: Rcx, b: (Int, String), acc: Dict String Bound) -> Dict
 fn bind_vars(rcx: Rcx, b: (Int, String)) -> List (String, types.Type) =
   let (j, label) = b
       Just f = dict_get(label, rcx.funs) else panic("fnspec.bind_vars: a bound function is unknown (internal error)")
-  in list_map(\c -> ("$c" ++ int_to_string(j) ++ "_" ++ fst(c), snd(c)), f.caps)
+  in list_map(\ ((name, ty)) -> ("$c" ++ int_to_string(j) ++ "_" ++ name, ty), f.caps)
 
 # The parameters with those at the listed positions replaced.
 fn splice_params(params: List ast.Param, repl: Dict Int (List ast.Param), i: Int) -> List ast.Param =
@@ -686,7 +686,7 @@ fn bound_args(b: (Int, String), args: List typed_ast.TypedExpr, sc: Sc, rcx: Rcx
     | _ -> []
 
 fn cap_vars(vars: List (String, types.Type), pos: source.SourcePos) -> List typed_ast.TypedExpr =
-  list_map(\v -> typed_ast.TVar(fst(v), snd(v), pos), vars)
+  list_map(\ ((name, ty)) -> typed_ast.TVar(name, ty, pos), vars)
 
 # The arguments with each value argument at a listed position replaced by its captures, the
 # rest rewritten; evidence stays.

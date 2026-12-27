@@ -215,10 +215,9 @@ fn backprop(ctx: Ctx, x: MutVec Double, label: Int, lr: Double) -> Unit !{IO} =
 # ---------------------------------------------------------------------------
 fn train_epoch(ctx: Ctx, samples: List (MutVec Double, Int), lr: Double) -> Unit !{IO} =
   do
-    let train_sample = \sample -> match sample with
-          | (x, label) -> do
-              forward(ctx, x)
-              backprop(ctx, x, label, lr)
+    let train_sample = \ ((x, label)) -> do
+          forward(ctx, x)
+          backprop(ctx, x, label, lr)
     list_each(train_sample, samples)
 
 fn count_correct(ctx: Ctx, samples: List (MutVec Double, Int)) -> Int !{IO} =
