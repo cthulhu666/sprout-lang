@@ -1,8 +1,15 @@
 # A lambda with a pattern slot is lifted like any other and `apply_to` is copied onto it, once
-# for the tuple slot and once for the constructor slot. The call sites build no closure.
+# for the tuple slot and once for the constructor slot. The call sites build no closure, and
+# the copy calls the lifted lambda directly, captures first; the slot stays its last parameter.
 agree
 on trace has copy main.apply_to$fn_0_main_tuple_slot_lam0
 on trace has copy main.apply_to$fn_0_main_ctor_slot_lam0
+on has define i64 @main.tuple_slot$lam0(i64 %p$k, i64 %p$$lp_0)
+on has define i64 @main.ctor_slot$lam0(i64 %p$k, i64 %p$$lp_0)
+on body main.apply_to$fn_0_main_tuple_slot_lam0 has call i64 @main.tuple_slot$lam0(i64 %p$$c0_k, i64 %p$v)
+on body main.apply_to$fn_0_main_ctor_slot_lam0 has call i64 @main.ctor_slot$lam0(i64 %p$$c0_k, i64 %p$v)
+on body main.tuple_slot$lam0 lacks sprout_closure_arity_check
+on body main.ctor_slot$lam0 lacks sprout_closure_arity_check
 on body main.tuple_slot lacks sprout_alloc_closure
 on body main.ctor_slot lacks sprout_alloc_closure
 off lacks $fn_

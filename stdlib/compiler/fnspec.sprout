@@ -297,7 +297,7 @@ fn admitted(adm: Adm, r: Request, fresh: List fn_admit.Key, new_lams: List (Stri
        sites = dict_set(site_key(r.site.holder, r.site.at, r.site.callee_name), r.binds, adm.sites),
        hits = set_insert(r.site.holder, adm.hits),
        nodes = adm.nodes + cost,
-       notes = list_fold(\ (d, n) -> dict_set(fst(n), snd(n), d), adm.notes, lam_notes ++ copy_notes),
+       notes = list_fold(\ (d, (k, v)) -> dict_set(k, v, d), adm.notes, lam_notes ++ copy_notes),
        trace = list_fold(\ (tr, line) -> Cons(line, tr),
                          list_fold(\ (tr, a) -> Cons(copy_line(a.name, r.site), tr), Cons(site_line(r.site), adm.trace), made),
                          list_filter_map(unannotated_line(r.funs, _), new_lams)))
@@ -306,7 +306,7 @@ fn admitted(adm: Adm, r: Request, fresh: List fn_admit.Key, new_lams: List (Stri
 fn unannotated_line(funs: List Fun, l: (String, Int)) -> Maybe String =
   let label = lam_label(l)
       Just f = find(\x -> x.label == label, funs) else Nothing
-      names = list_map(fst, list_filter(\c -> !closed(snd(c)), f.caps))
+      names = list_map(fst, list_filter(\ ((_, ty)) -> !closed(ty), f.caps))
   in
     match names with
     | [] -> Nothing
