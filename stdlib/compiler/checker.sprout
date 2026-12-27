@@ -217,7 +217,9 @@ fn callback_site_error(t: c_layout.Tables, fns: Dict String CallbackFn,
                        site: unifier.CallbackSite) -> Maybe(source.SourcePos, String) =
   let shown = string.after_last_dot(site.name)
   in match dict_get(site.name, fns) with
-     | Nothing -> Just((site.pos, attributed(site, `internal error: c_callback \`${shown}\` has no declaration`)))
+     | Nothing ->
+         let kind = if site.listener then "listener" else "callback"
+         in Just((site.pos, attributed(site, `internal error: c_${kind} \`${shown}\` has no declaration`)))
      | Just f -> map(\m -> (site.pos, attributed(site, m)), callback_signature_error(t, shown, site.listener, f))
 
 # The message as an inference error in the function holding the call reads it.

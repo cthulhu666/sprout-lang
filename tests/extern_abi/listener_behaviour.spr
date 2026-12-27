@@ -20,6 +20,7 @@ extern fn recall(job: Int) -> Unit !{IO}
 extern fn recall1(job: Int) -> Unit !{IO}
 extern fn post_later(f: Ptr Const Unit, ctx: Ptr Const Unit, job: Int, delay_ms: Int) -> Unit !{IO}
 extern fn post_steady(f: Ptr Const Unit, ctx: Ptr Const Unit, count: Int, gap_us: Int) -> Unit !{IO}
+extern fn later_done() -> Int !{IO}
 extern fn threads_join() -> Unit !{IO}
 
 # The calls the sections post: `done` says what ran, `quiet` only counts (the steady producer posts
@@ -101,22 +102,25 @@ fn section_timeouts() -> Unit !{IO} =
     show_closed("timeouts", c_listener_close(l))
     release(ctx)
 
-# --- a timeout with a call queued runs the call: another task keeps the pump from the poller, so
-# the deadline has passed, and the byte is in the pipe, by the time the wait wakes ---
+# --- a timeout with a call queued runs the call: another task keeps the pump from the poller until
+# the posting thread has made its call and 50 ms have passed, so the deadline has passed, and the
+# byte is in the pipe, by the time the wait wakes. The 10 s limit only ends a hung run. ---
 
-fn spin_until(deadline_us: Int) -> Unit !{IO} =
-  if now_micros() >= deadline_us then ()
-  else
-    do
-      task_yield()
-      spin_until(deadline_us)
+fn spin_until_posted(not_before_us: Int, give_up_us: Int) -> Unit !{IO} =
+  let now = now_micros()
+  in if now >= give_up_us || (now >= not_before_us && later_done() != 0) then ()
+     else
+       do
+         task_yield()
+         spin_until_posted(not_before_us, give_up_us)
 
 fn queued_timeout(s: Scope) -> Unit !{IO} =
   do
     let total = ref_new(0)
     let ctx = c_handle_new(total)
     let Ok l = c_listener(done, 8) else Err e -> print(`late: ${show_error(e)}`)
-    task_spawn(s, \_ -> spin_until(now_micros() + 100000))
+    let start = now_micros()
+    task_spawn(s, \_ -> spin_until_posted(start + 50000, start + 10000000))
     post_later(c_listener_fn(l), cast_ptr(ctx), 5, 10)
     print(`late: wait 30 ms, ${show_wait(c_listener_wait(l, 30))}`)
     threads_join()

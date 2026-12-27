@@ -2,6 +2,7 @@
  * function pointer from the calling thread, from a thread that waits first, and from a thread that
  * posts steadily; and keeps a pointer to call again later. */
 #include <pthread.h>
+#include <stdatomic.h>
 #include <unistd.h>
 
 typedef void (*job_fn)(long long job, const void* ctx);
@@ -30,11 +31,13 @@ typedef struct {
 static Later g_later;
 static pthread_t g_later_thread;
 static int g_later_on;
+static atomic_int g_later_done;
 
 static void* run_later(void* p) {
   Later* a = (Later*)p;
   usleep((useconds_t)(a->delay_ms * 1000));
   a->fn(a->job, a->ctx);
+  atomic_store(&g_later_done, 1);
   return 0;
 }
 
@@ -43,8 +46,12 @@ void post_later(const void* fn, const void* ctx, long long job, long long delay_
   g_later.ctx = ctx;
   g_later.job = job;
   g_later.delay_ms = delay_ms;
+  atomic_store(&g_later_done, 0);
   g_later_on = pthread_create(&g_later_thread, 0, run_later, &g_later) == 0;
 }
+
+/* 1 once the thread of the last `post_later` has made its call. */
+long long later_done(void) { return atomic_load(&g_later_done); }
 
 /* Jobs 0..count-1 from a new thread, one every `gap_us` microseconds. */
 typedef struct {

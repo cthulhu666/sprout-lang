@@ -200,11 +200,11 @@ export extern fn c_handle_live() -> Int !{IO}
 # once. Holds the state address and the generation of this open, the address of the thunk C calls, and
 # the dispatch that takes the oldest call and runs `f`; no program builds one.
 export type linear CListener =
-  | CListener Int Int Int (Int -> Bool !{IO})
+  | CListener ListenerState Int Int (ListenerState -> Bool !{IO})
 
 # Names one open of a listener. Plain and copyable, so a task can stop a drain it does not hold.
 export type CListenerStop =
-  | CListenerStop Int Int
+  | CListenerStop ListenerState Int
 
 export type CListenerError (..) =
   | ListenerBusy
@@ -233,24 +233,28 @@ export fn c_listener_fn(l: borrowing CListener) -> Ptr Const Unit =
   match l with
   | CListener _ _ thunk _ -> ptr_from_int(thunk)
 
-# The runtime half. Private: each takes the state address `c_listener` returned, which only this
-# module sees, and `park` is a parking entry (`sprout_no_park_check`).
-extern fn sprout_listener_queued(st: Int) -> Int !{IO}
-extern fn sprout_listener_park(st: Int, ms: Int) -> Int !{IO}
-extern fn sprout_listener_stop(st: Int, generation: Int) -> Int !{IO}
-extern fn sprout_listener_count(st: Int, which: Int) -> Int !{IO}
-extern fn sprout_listener_close(st: Int, generation: Int, out3: Ptr Mut Unit) -> Int !{IO}
+# The state address `c_listener` returned, a distinct type so it cannot be swapped with a generation.
+# Private: only this module sees one.
+wrap ListenerState = Int
+
+# The runtime half. Private: each takes the state address `c_listener` returned, and `park` is a
+# parking entry (`sprout_no_park_check`).
+extern fn sprout_listener_queued(st: ListenerState) -> Int !{IO}
+extern fn sprout_listener_park(st: ListenerState, ms: Int) -> Int !{IO}
+extern fn sprout_listener_stop(st: ListenerState, generation: Int) -> Int !{IO}
+extern fn sprout_listener_count(st: ListenerState, which: Int) -> Int !{IO}
+extern fn sprout_listener_close(st: ListenerState, generation: Int, out3: Ptr Mut Unit) -> Int !{IO}
 
 # Runs at most the `left` calls queued when the entry began, and counts those that ran. A call
 # queued while one runs waits for the next entry, so a steady producer cannot hold a drain.
-fn run_queued(st: Int, dispatch: Int -> Bool !{IO}, left: Int, ran: Int) -> Int !{IO} =
+fn run_queued(st: ListenerState, dispatch: ListenerState -> Bool !{IO}, left: Int, ran: Int) -> Int !{IO} =
   if left <= 0 then ran
   else
     do
       took <- dispatch(st)
       if took then run_queued(st, dispatch, left - 1, ran + 1) else ran
 
-fn drain_queued(st: Int, dispatch: Int -> Bool !{IO}) -> Int !{IO} =
+fn drain_queued(st: ListenerState, dispatch: ListenerState -> Bool !{IO}) -> Int !{IO} =
   do
     k <- sprout_listener_queued(st)
     run_queued(st, dispatch, k, 0)
@@ -267,6 +271,7 @@ export fn c_listener_poll(l: borrowing CListener) -> Int !{IO} =
 # run, `WaitStopped` once stopped with nothing queued, else `WaitTimedOut`. `ms <= 0` never parks. A
 # timeout never leaves a queued call unrun. A parking entry: it traps inside a `c_callback`, and the
 # park returns only once the pump reaches the poller, so it is no entry for a loop of `task_yield`.
+# Receiver first, like `stdlib.net`'s `read_avail_timeout`: the borrowed linear resource leads.
 export fn c_listener_wait(l: borrowing CListener, ms: Int) -> CWait !{IO} =
   match l with
   | CListener st _ _ dispatch ->
@@ -309,10 +314,10 @@ export fn c_listener_late(l: borrowing CListener) -> Int !{IO} =
 
 # Calls to a function with no open listener (never opened, or closed), since the process began.
 export fn c_listener_unheard() -> Int !{IO} =
-  sprout_listener_count(0, 2)
+  sprout_listener_count(ListenerState(0), 2)
 
-# Stops the listener if no one did and frees it. Never parks and runs no user code. After a stop and
-# a drain `dropped` is 0.
+# Stops the listener if no one did and frees its queue and pipe; the function's state block stays.
+# Never parks and runs no user code. After a stop and a drain `dropped` is 0.
 export fn c_listener_close(l: CListener) -> CListenerClosed !{IO} =
   match l with
   | CListener st generation _ _ ->
@@ -320,7 +325,7 @@ export fn c_listener_close(l: CListener) -> CListenerClosed !{IO} =
         b <- buffer_alloc(24)
         unsafe_with_ptr(\p -> closed_counts(st, generation, p), b)
 
-fn closed_counts(st: Int, generation: Int, p: Ptr Mut Unit) -> CListenerClosed !{IO} =
+fn closed_counts(st: ListenerState, generation: Int, p: Ptr Mut Unit) -> CListenerClosed !{IO} =
   do
     _ <- sprout_listener_close(st, generation, p)
     dropped <- unsafe_peek_i64(0, p)

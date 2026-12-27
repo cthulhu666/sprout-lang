@@ -4,6 +4,7 @@ import stdlib.foreign (Ptr, Const, CHandle, CListener, CListenerClosed, CWait, W
 import stdlib.foreign (c_listener, c_listener_fn, c_listener_wait, c_listener_poll, c_listener_close, c_listener_unheard)
 import stdlib.foreign (c_handle_new, c_handle_get, c_handle_free, c_handle_live, cast_ptr)
 import stdlib.env as env
+import stdlib.time (now_micros)
 
 # C listeners (docs/c-listeners-v0.md): a C pool of 4 pthreads runs 10^4 jobs and calls `done(job, ctx)`
 # from the worker that ran each one. `done` runs on the runtime thread, inside `wait` and then inside
@@ -50,12 +51,14 @@ fn drain_wait(l: borrowing CListener, s: Seen, total: Int) -> Unit !{IO} =
     | WaitTimedOut -> print("drain_wait: timed out")
     | WaitStopped -> print("drain_wait: stopped")
 
-# Never park: spin on `poll`, giving up after `spins` empty polls.
-fn drain_poll(l: borrowing CListener, s: Seen, total: Int, spins: Int) -> Unit !{IO} =
+# Never park: spin on `poll`, giving up at `deadline_us`.
+fn drain_poll(l: borrowing CListener, s: Seen, total: Int, deadline_us: Int) -> Unit !{IO} =
   if ref_read(s.count) >= total then ()
-  else if spins <= 0 then print("drain_poll: gave up")
-  else if c_listener_poll(l) > 0 then drain_poll(l, s, total, spins)
-  else drain_poll(l, s, total, spins - 1)
+  else if now_micros() >= deadline_us then print("drain_poll: gave up")
+  else
+    do
+      _ <- c_listener_poll(l)
+      drain_poll(l, s, total, deadline_us)
 
 # The sum and the sum of squares of the jobs 0..total-1.
 fn sum_of(total: Int) -> Int = total * (total - 1) / 2
@@ -75,7 +78,7 @@ fn round(name: String, use_wait: Bool, total: Int) -> Unit !{IO} =
     let ctx = c_handle_new(s)
     let Ok l = c_listener(done, 16384) else Err _ -> print(`${name}: cannot listen`)
     pool_start(total, c_listener_fn(l), cast_ptr(ctx))
-    if use_wait then drain_wait(l, s, total) else drain_poll(l, s, total, 5000000)
+    if use_wait then drain_wait(l, s, total) else drain_poll(l, s, total, now_micros() + 30000000)
     pool_join()
     let closed = c_listener_close(l)
     let freed = c_handle_free(ctx)
