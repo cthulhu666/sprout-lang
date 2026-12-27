@@ -224,11 +224,10 @@ fn count_correct(ctx: Ctx, samples: List (MutVec Double, Int)) -> Int !{IO} =
   match ctx with
   | Ctx _ _ out _ ->
       do
-        let step = \ (acc, sample) -> match sample with
-              | (x, label) -> do
-                  forward(ctx, x)
-                  pred <- predict(out)
-                  if pred == label then acc + 1 else acc
+        let step = \ (acc, (x, label)) -> do
+              forward(ctx, x)
+              pred <- predict(out)
+              if pred == label then acc + 1 else acc
         list_fold(step, 0, samples)
 
 fn accuracy_pct(correct: Int, total: Int) -> Double =

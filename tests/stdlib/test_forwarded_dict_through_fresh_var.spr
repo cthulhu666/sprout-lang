@@ -70,6 +70,11 @@ fn tuple_lambda(x: a, z: a) -> Bool where Eq a =
   in cmp(x, z)
 
 fn count_same(pairs: List (a, a)) -> Int where Eq a =
+  let same = \p -> match p with | (l, r) -> Just(l) == Just(r)
+  in list_length(list_filter(same, pairs))
+
+# The same, with the tuple unpacked by a pattern slot (a `let` pattern, not a match arm).
+fn count_same_slot(pairs: List (a, a)) -> Int where Eq a =
   let same = \ ((l, r)) -> Just(l) == Just(r)
   in list_length(list_filter(same, pairs))
 
@@ -126,6 +131,7 @@ fn main() -> Unit !{IO} =
     check_eq("let-bound curried lambda, inner dict used", let_curried(Loose(1), Loose(2)), true),
     check_eq("two-parameter lambda", tuple_lambda(Loose(1), Loose(2)), true),
     check_eq("lambda passed to a filter", count_same([(1, 1), (2, 3)]), 1),
+    check_eq("slot lambda passed to a filter", count_same_slot([(1, 1), (2, 3)]), 1),
     check_eq("late link, nothing generalized", mono_late(), true),
     check_eq("unannotated parameter pinned later", pinned_later(3), true),
     check_eq("compound callee, ctor args", via_compound_ctor(3, 4), false),
