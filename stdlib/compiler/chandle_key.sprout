@@ -52,22 +52,26 @@ export fn key_of(t: types.Type) -> Maybe String =
 
 export fn is_ground(t: types.Type) -> Bool = is_just(key_of(t))
 
-# The `a` of a call of `c_handle_new`, `c_handle_get` or `c_handle_free`, from its final argument
-# type: the value's own type for `new`, the pointee's argument in `Ptr m (CHandle a)` for the others.
-# The checker and ast_to_ir both read it, so the type that is checked is the type that is keyed.
-export fn payload_type(name: String, args: List typed_ast.TypedExpr) -> Maybe types.Type =
+# The `a` of a call of `c_handle_new`, `c_handle_get` or `c_handle_free`, as the pointer's type names
+# it: `Ptr m (CHandle a)` is the call's RESULT for `new` and its final argument for the others. A
+# value's own type is not the key: effect subsumption lets a pure function stand where the pointer
+# says `!{IO}`, and the reader holds the pointer's type. The checker and ast_to_ir both read it, so
+# the type that is checked is the type that is keyed.
+export fn payload_type(name: String, args: List typed_ast.TypedExpr, call_type: types.Type) ->
+    Maybe types.Type =
   let [arg] = args else Nothing
-      arg_type = typed_ast.typed_expr_type(arg)
-  in if name == source.foreign_handle_new_name then Just(arg_type) else handle_pointee(arg_type)
+  in if name == source.foreign_handle_new_name then handle_pointee(call_type)
+     else handle_pointee(typed_ast.typed_expr_type(arg))
 
 fn handle_pointee(ptr: types.Type) -> Maybe types.Type =
   let types.TApp _ marker = ptr else Nothing
       types.TApp _ payload = marker else Nothing
   in Just(payload)
 
-# A name that starts with `$` is a skolem or an existential head, never a user's type.
+# A skolem or an existential head is no user's type. Other `$` names are: a file with no `module`
+# header names its types `$entry.<T>` (`source.entry_module_name`), a REPL `:load` `$loaded.<T>`.
 fn const_key(name: String) -> Maybe String =
-  if string.starts_with("$", name) || name == "" then Nothing else Just(name)
+  if types.is_skolem_name(name) || types.is_existential_head(name) || name == "" then Nothing else Just(name)
 
 fn keys_of(ts: List types.Type) -> Maybe (List String) =
   match ts with
@@ -100,32 +104,42 @@ fn effect_key(e: types.Effect) -> Maybe String =
 
 # The type as a diagnostic names it: no module, a variable the checker made (`$t12`, a skolem) as
 # the name the author wrote or `t`, and an application inside an application parenthesised, which
-# `types.type_to_string` does not do.
-export fn show(t: types.Type) -> String = show_in(t, false)
+# `types.type_to_string` does not do. `written` maps a variable the checker made to the name its
+# signature wrote (`infer.written_var_names`); one it does not map is `t`.
+export fn show(t: types.Type) -> String = show_named(dict_empty(), t)
 
-fn show_in(t: types.Type, as_arg: Bool) -> String =
+export fn show_named(written: Dict String String, t: types.Type) -> String = show_in(written, t, false)
+
+fn show_in(written: Dict String String, t: types.Type, as_arg: Bool) -> String =
   match t with
-  | types.TVar v -> var_display(types.tyvar_name(v))
+  | types.TVar v -> var_display(written, types.tyvar_name(v))
   | types.TConst id -> const_display(types.type_id_name(id))
   | types.TApp _ _ ->
       let (head, args) = app_spine(t, Nil)
-      in paren(as_arg, string.join(" ", Cons(show_in(head, false), list_map(show_in(_, true), args))))
+      in paren(as_arg, string.join(" ", Cons(show_in(written, head, false), list_map(show_in(written, _, true), args))))
   | types.TFunc param result eff own ->
-      paren(as_arg, ownership_prefix(own) ++ show_in(param, true) ++ " -> " ++ show_in(result, false) ++ effect_suffix(eff))
-  | types.TThunk result eff -> paren(as_arg, "() -> " ++ show_in(result, false) ++ effect_suffix(eff))
-  | types.TTuple items -> "(" ++ string.join(", ", list_map(show_in(_, false), items)) ++ ")"
+      paren(as_arg, ownership_prefix(own) ++ show_in(written, param, true) ++ " -> " ++ show_in(written, result, false)
+                      ++ effect_suffix(eff))
+  | types.TThunk result eff -> paren(as_arg, "() -> " ++ show_in(written, result, false) ++ effect_suffix(eff))
+  | types.TTuple items -> "(" ++ string.join(", ", list_map(show_in(written, _, false), items)) ++ ")"
 
 fn paren(nested: Bool, text: String) -> String = if nested then "(" ++ text ++ ")" else text
 
-fn var_display(name: String) -> String = if string.starts_with("$", name) then "t" else name
+fn var_display(written: Dict String String, name: String) -> String =
+  match dict_get(name, written) with
+  | Just w -> w
+  | Nothing -> if string.starts_with("$", name) then "t" else name
 
 fn const_display(name: String) -> String =
   if types.is_skolem_name(name) then skolem_display(name) else string.after_last_dot(name)
 
+# The binder of a skolem is `<written name>_<index>` (`types.existential_binder`); a binder with no
+# `_` is shown whole.
 fn skolem_display(name: String) -> String =
   let Just(_, Just binder) = types.skolem_parts(name) else "t"
-      Just(written, _) = string.rsplit_once("_", binder) else "t"
-  in written
+  in match string.rsplit_once("_", binder) with
+     | Just (written, _) -> written
+     | Nothing -> binder
 
 fn ownership_prefix(o: types.Ownership) -> String =
   match o with

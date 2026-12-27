@@ -621,13 +621,14 @@ phantom `CHandle a`, `CHandleError = Stale | WrongType`, and four compiler intri
 A handle's type is exact: its key is the type's canonical name and arguments, with each function
 parameter's ownership and each closed effect row, so `T -> U` and `borrowing T -> U`, or a pure and
 an `!{IO}` function, are two types. An alias is its expansion; two modules' same-named types are two.
-The reader names the exact stored type, through an annotated helper if need be. These rules are
-compile errors, reported at the call once the enclosing function is solved:
+`c_handle_new` keys the type the result names, so a pure function stored where the pointer says
+`!{IO}` is an `!{IO}` handle. The reader names the exact stored type, through an annotated helper
+if need be. These rules are compile errors, reported at the call once the enclosing function is solved:
 
 - `a` is ground: no type variable, skolem or open effect row, so no generic code calls the three
   (``c_handle_new: the value's type `List t` is not concrete; give it a type with an annotated
-  helper``; for get and free, ``the handle's type `t` is not concrete; name it in the pointer's
-  annotation``).
+  helper``; for get and free, ``the handle's type `a` is not concrete; name it in the pointer's
+  annotation``, `a` being the name the signature wrote and `t` a variable it did not).
 - `a` is not linear (``c_handle_new: the value's type `File` is linear; C may call back any number
   of times``; the same for get and free).
 - The three are calls, not values: ``c_handle_new is no value: call it as `c_handle_new(v)` ``, and
@@ -635,7 +636,7 @@ compile errors, reported at the call once the enclosing function is solved:
 - The target has 64-bit pointers (``c_handle_new needs 64-bit pointers: target `i686-…` has narrower
   ones``, for each of the four); a handle `(generation << 32) | index` does not fit a 32-bit `void*`.
   A triple the compiler cannot read counts as 32-bit only when its architecture or environment
-  names a 32-bit one (`i686`, `armv7`, `wasm32`, `x32`).
+  names a 32-bit one (`i686`, `armv7`, `wasm32`, `nvptx`, an `x32` or `n32` ABI), in any case.
 
 A handle is not a capability: a forged number that equals a live handle of the right type reads it.
 `c_handle_get` returns an `i128` as the unboxed-result externs do, which Windows x64 returns

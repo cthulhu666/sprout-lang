@@ -1,5 +1,5 @@
 module main
-import stdlib.test (check_eq, run_suite)
+import stdlib.test (check_eq, check_true, check_false, run_suite)
 import stdlib.compiler.target as target
 
 # The target the compiler is told to emit for (docs/c-structs-v0.md §4.3): a parsed (arch, OS)
@@ -63,6 +63,29 @@ fn main() -> Unit !{IO} =
     check_eq("garbage is not a target", parsed("garbage"), "none"),
     check_eq("an arch with no OS is not a target", parsed("x86_64"), "none"),
     check_eq("an OS spelling must start a component", parsed("x86_64-pc-xlinux-gnu"), "none"),
+
+    check_eq("the x32 ABI of x86_64 is not a target", parsed("x86_64-pc-linux-gnux32"), "none"),
+    check_eq("an environment in capitals is read in lower case", parsed("x86_64-pc-linux-GNUX32"), "none"),
+
+    check_true("i686 has narrow pointers", target.has_narrow_pointers("i686-unknown-linux-gnu")),
+    check_true("wasm32 has narrow pointers", target.has_narrow_pointers("wasm32-unknown-unknown")),
+    check_true("a capital in the architecture is read in lower case", target.has_narrow_pointers("I686-pc-linux-gnu")),
+    check_true("the x32 environment is narrow, in any case", target.has_narrow_pointers("x86_64-pc-linux-GNUX32")),
+    check_true("the n32 ABI of mips64 is narrow", target.has_narrow_pointers("mips64el-unknown-linux-gnuabin32")),
+    check_true("the musl n32 ABI is narrow", target.has_narrow_pointers("mips64-unknown-linux-muslabin32")),
+    check_true("the ilp32 ABI of aarch64 is narrow", target.has_narrow_pointers("aarch64-unknown-linux-gnuilp32")),
+    check_true("nvptx is 32-bit", target.has_narrow_pointers("nvptx-nvidia-cuda")),
+    check_true("spir is 32-bit", target.has_narrow_pointers("spir-unknown-unknown")),
+    check_true("r600 is 32-bit", target.has_narrow_pointers("r600-unknown-unknown")),
+    check_true("lanai is 32-bit", target.has_narrow_pointers("lanai-unknown-unknown")),
+    check_true("csky is 32-bit", target.has_narrow_pointers("csky-unknown-linux-gnu")),
+    check_true("arc is 32-bit", target.has_narrow_pointers("arc-unknown-unknown")),
+    check_true("xcore is 32-bit", target.has_narrow_pointers("xcore-unknown-unknown")),
+    check_false("riscv64 is wide", target.has_narrow_pointers("riscv64-unknown-linux-gnu")),
+    check_false("nvptx64 is wide", target.has_narrow_pointers("nvptx64-nvidia-cuda")),
+    check_false("spir64 is wide", target.has_narrow_pointers("spir64-unknown-unknown")),
+    check_false("mips64 with the 64-bit ABI is wide", target.has_narrow_pointers("mips64el-unknown-linux-gnuabi64")),
+    check_false("x86_64 Linux is wide", target.has_narrow_pointers("x86_64-pc-linux-gnu")),
 
     check_eq("x86_64 Linux is SysV", abi_of_triple("x86_64-pc-linux-gnu"), "sysv"),
     check_eq("x86_64 Darwin is SysV", abi_of_triple("x86_64-apple-darwin"), "sysv"),

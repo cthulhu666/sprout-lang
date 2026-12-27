@@ -153,8 +153,8 @@ fn enforce_c_handles(result: typed_ast.TypedResult) -> typed_ast.TypedResult =
 fn handle_decl_error(env: Dict String types.Scheme, d: typed_ast.TypedDecl) -> Maybe(source.SourcePos, String) =
   match d with
   | typed_ast.TFnDecl name _ _ _ _ body ->
-      map(attribute_handle_error(name, _), handle_expr_error(env, body))
-  | typed_ast.TLetDecl _ value -> handle_expr_error(env, value)
+      map(attribute_handle_error(name, _), handle_expr_error(env, infer.written_var_names(name, env), body))
+  | typed_ast.TLetDecl _ value -> handle_expr_error(env, dict_empty(), value)
   | typed_ast.TInstanceDecl _ _ methods -> find_map(handle_method_error(env, _), methods)
   | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
   | typed_ast.TPassThrough _ -> Nothing
@@ -166,25 +166,29 @@ fn attribute_handle_error(holder: String, err: (source.SourcePos, String)) -> (s
 fn handle_method_error(env: Dict String types.Scheme, m: typed_ast.TypedInstanceMethod) ->
     Maybe(source.SourcePos, String) =
   let typed_ast.TypedInstanceMethod _ _ _ _ _ body = m
-  in handle_expr_error(env, body)
+  in handle_expr_error(env, dict_empty(), body)
 
-fn handle_expr_error(env: Dict String types.Scheme, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
-  match handle_call_error(env, e) with
+# `written` names the holder's type variables as its signature wrote them, for the message.
+fn handle_expr_error(env: Dict String types.Scheme, written: Dict String String, e: typed_ast.TypedExpr) ->
+    Maybe(source.SourcePos, String) =
+  match handle_call_error(env, written, e) with
   | Just err -> Just(err)
-  | Nothing -> find_map(handle_expr_error(env, _), typed_ast.children(e))
+  | Nothing -> find_map(handle_expr_error(env, written, _), typed_ast.children(e))
 
-fn handle_call_error(env: Dict String types.Scheme, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
-  let typed_ast.TCall(typed_ast.TVar name _ pos) args _ _ = e else Nothing
-      Just payload = keyed_payload(name, args) else Nothing
-  in map(\msg -> (pos, msg), handle_type_error(env, name, payload))
+fn handle_call_error(env: Dict String types.Scheme, written: Dict String String, e: typed_ast.TypedExpr) ->
+    Maybe(source.SourcePos, String) =
+  let typed_ast.TCall(typed_ast.TVar name _ pos) args call_type _ = e else Nothing
+      Just payload = keyed_payload(name, args, call_type) else Nothing
+  in map(\msg -> (pos, msg), handle_type_error(env, written, name, payload))
 
-fn keyed_payload(name: String, args: List typed_ast.TypedExpr) -> Maybe types.Type =
-  if source.is_keyed_handle_name(name) then chandle_key.payload_type(name, args) else Nothing
+fn keyed_payload(name: String, args: List typed_ast.TypedExpr, call_type: types.Type) -> Maybe types.Type =
+  if source.is_keyed_handle_name(name) then chandle_key.payload_type(name, args, call_type) else Nothing
 
 # Not ground first: a linear type cannot be told from a type variable until it is one.
-fn handle_type_error(env: Dict String types.Scheme, name: String, payload: types.Type) -> Maybe String =
+fn handle_type_error(env: Dict String types.Scheme, written: Dict String String, name: String,
+                     payload: types.Type) -> Maybe String =
   let what = if name == source.foreign_handle_new_name then "the value's type" else "the handle's type"
-      shown = chandle_key.show(payload)
+      shown = chandle_key.show_named(written, payload)
   in if !chandle_key.is_ground(payload) then Just(`${name}: ${what} \`${shown}\` is not concrete; ${concrete_hint(name)}`)
      else
        match linear_check.first_linear_witness(payload, env) with

@@ -24,8 +24,9 @@
 #                and a struct extern call, references the ABI marker once.
 #   Handles:     a `c_handle_*` program (docs/c-handles-v0.md §3, §7) needs 64-bit pointers: with a
 #                64-bit target, an unreadable but 64-bit one or none, it compiles and declares the
-#                runtime symbols; with a 32-bit triple (`i686`, `armv7`, `wasm32`, `riscv32`) it is the
-#                error naming the call and the target, `c_handle_live` included.
+#                runtime symbols; with a 32-bit triple (`i686`, `armv7`, `wasm32`, `riscv32`, `nvptx`,
+#                an `x32` or `n32` ABI, any case) it is the error naming the call and the target,
+#                `c_handle_live` included; `nvptx64` and the 64-bit mips ABI are not refused.
 #   Usage:       `--target` with no value, or `--target=` with none, is a usage error, on stderr,
 #                nonzero, nothing on stdout; `--target=<triple>` is `--target <triple>`.
 #   Check:       `--phase check` takes the flags and ignores them.
@@ -260,14 +261,33 @@ fi
 emit hd0 --emit-ir "$STDLIB" "$FIX/handle_ops.spr"
 emit hd1 --emit-ir --target x86_64-unknown-linux-gnu "$STDLIB" "$FIX/handle_ops.spr"
 emit hd2 --emit-ir --target riscv64-unknown-linux-gnu "$STDLIB" "$FIX/handle_ops.spr"
-if [ -s "$TMPD/hd0.ll" ] && [ -s "$TMPD/hd1.ll" ] && [ -s "$TMPD/hd2.ll" ] \
-   && grep -q 'declare i128 @sprout_chandle_get' "$TMPD/hd0.ll" "$TMPD/hd1.ll" "$TMPD/hd2.ll"; then
+# Each output is checked on its own: one file with the declare is no evidence about another.
+hd_ok=1
+for hd in hd0 hd1 hd2; do
+  if [ ! -s "$TMPD/$hd.ll" ] || ! grep -q 'declare i128 @sprout_chandle_get' "$TMPD/$hd.ll"; then
+    hd_ok=0; hd_miss="$hd"; break
+  fi
+done
+if [ "$hd_ok" -eq 1 ]; then
   pass "c_handle compiles with no target, a known 64-bit one and an unknown 64-bit one"
 else
-  bad "c_handle compiles with a 64-bit or no target"; head -3 "$TMPD/hd0.err" "$TMPD/hd2.err"
+  bad "c_handle compiles with a 64-bit or no target: $hd_miss has no declare"; head -3 "$TMPD/hd0.err" "$TMPD/hd1.err" "$TMPD/hd2.err"
 fi
+# A 64-bit triple the 32-bit deny-list must not catch: nvptx64 and spir64 beside nvptx and spir, the
+# 64-bit mips ABI beside n32.
+for triple in nvptx64-nvidia-cuda spir64-unknown-unknown mips64el-unknown-linux-gnuabi64; do
+  emit hd5 --emit-ir --target "$triple" "$STDLIB" "$FIX/handle_ops.spr"
+  if [ -s "$TMPD/hd5.ll" ] && grep -q 'declare i128 @sprout_chandle_get' "$TMPD/hd5.ll"; then
+    pass "c_handle_new on 64-bit target $triple compiles"
+  else
+    bad "c_handle_new on 64-bit target $triple compiles"; head -3 "$TMPD/hd5.err"
+  fi
+done
 for triple in i686-unknown-linux-gnu armv7-unknown-linux-gnueabihf wasm32-unknown-unknown riscv32-unknown-none \
-              thumbv7m-none-eabi x86_64-unknown-linux-gnux32; do
+              thumbv7m-none-eabi x86_64-unknown-linux-gnux32 x86_64-unknown-linux-GNUX32 I686-unknown-linux-gnu \
+              mips64el-unknown-linux-gnuabin32 mips64-unknown-linux-muslabin32 nvptx-nvidia-cuda \
+              spir-unknown-unknown r600-unknown-unknown lanai-unknown-unknown csky-unknown-linux-gnu \
+              arc-unknown-unknown xcore-unknown-unknown; do
   emit hd3 --emit-ir --target "$triple" "$STDLIB" "$FIX/handle_ops.spr"
   if [ "$EMIT_RC" -ne 0 ] && [ ! -s "$TMPD/hd3.ll" ] && grep -qF "needs 64-bit pointers: target \`$triple\`" "$TMPD/hd3.err"; then
     pass "c_handle_new on 32-bit target $triple is refused, naming it"
