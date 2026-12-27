@@ -1,0 +1,5 @@
+module main
+
+fn f(w: Int) -> Int = 1
+
+fn main() -> Unit !{IO} = print(int_to_string(f(1)))

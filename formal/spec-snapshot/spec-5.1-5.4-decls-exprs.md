@@ -477,12 +477,14 @@ Lambda expressions are anonymous functions.
   constructor with a **linear** field cannot be used as a function value in either
   spelling, because the implied lambda would take a linear parameter and
   higher-order linearity is deferred (§5.8); construct it with a written call.
-  A **parameter** may shadow a constructor's name — a parameter is not a pattern, and
-  a capitalized name is a binder there rather than a constructor pattern — and inside
-  that scope the name denotes the local. The shadowing is total, which matters for
-  `Cons` and `Nil` specifically: a list literal desugars to those constructors, so a
-  parameter named `Cons` makes every `[…]` literal in its scope ill-typed. Shadowing a
-  constructor is legal but rarely what you want; the desugared forms are why.
+  A **parameter name** starts with a lowercase letter or `_` and is unqualified, in
+  every parameter list: `fn` and `extern fn`, class and effect signatures, instance
+  methods, lambdas and handler branches. A capitalised name reads as a constructor, as
+  in a pattern, so `fn f(Just: Int)` and `\Ok -> …` are parse errors; the diagnostic
+  suggests a lowercase name, and also `x: Type` where the name stands alone in a slot that
+  takes an annotation (`extern fn f(Int)`). A name bound by a pattern is unqualified too:
+  `m.x` is not a binder. So a local never takes a constructor's name, and no local shadows
+  the `Cons` and `Nil` a list literal uses.
 - **Applying a function-typed *value* is checked at run time, not compile time.** A
   function type does not determine how many arguments one application consumes: a
   two-parameter lambda `\ (x, y) -> …` and a nested pair of one-parameter lambdas

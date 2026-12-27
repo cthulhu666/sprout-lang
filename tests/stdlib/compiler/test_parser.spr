@@ -778,8 +778,12 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "pattern: wildcard", arm_kind("_"), "wild")
     assert_eq(state, "pattern: qualified ctor", arm_kind("ast.Foo"), "ctor")
     assert_eq(state, "pattern: deep qualified ctor", arm_kind("a.b.c.Foo"), "ctor")
-    assert_eq(state, "pattern: qualified lower is a var", arm_kind("ast.foo"), "var")
-    assert_eq(state, "pattern: upper module, lower name", arm_kind("Foo.bar"), "var")
+    assert_eq(state, "pattern: a qualified lower name binds nothing",
+      parse_error_message("fn f(x: Int) -> Int = match x with | ast.foo -> 0"),
+      "`ast.foo` is not a binder: a name bound by a pattern is unqualified")
+    assert_eq(state, "pattern: upper module, lower name binds nothing",
+      parse_error_message("fn f(x: Int) -> Int = match x with | Foo.bar -> 0"),
+      "`Foo.bar` is not a binder: a name bound by a pattern is unqualified")
     assert_eq(state, "pattern: single upper letter", arm_kind("X"), "ctor")
     assert_eq(state, "pattern: underscore start is a var", arm_kind("_x"), "var")
     assert_eq(state, "pattern: ctor with arg", arm_kind("ast.Foo y"), "ctor")

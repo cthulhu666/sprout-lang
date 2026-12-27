@@ -278,6 +278,34 @@ fn is_constructor_name(name: String) -> Bool =
   | Nothing -> false
   | Just ch -> string.is_ascii_upper(ch)
 
+# What a bad parameter name's message offers. `TypeHint` adds `x: T`, for a name that stands
+# alone in a slot that takes an annotation, where it may be a type written without a name:
+# `Int` in `extern fn f(Int)` is the usual slip.
+type NameHint = TypeHint | RenameHint
+
+# A parameter name: a lowercase (or `_`-led), unqualified identifier. A capitalised name reads
+# as a constructor in a pattern, so it is not a parameter.
+fn lower_name_error(name: String, hint: NameHint) -> Maybe String =
+  if is_constructor_name(name) then
+    let base = `\`${name}\` is not a parameter name: a parameter name starts with a lowercase letter or \`_\``
+    in match hint with
+       | TypeHint -> Just(`${base}. Rename it, or, if \`${name}\` is a type, put a name before it: \`x: ${name}\``)
+       | RenameHint -> Just(`${base}; rename it`)
+  else if string.contains(".", name) then
+    Just(`\`${name}\` is not a parameter name: a parameter name is unqualified`)
+  else Nothing
+
+# For a slot that takes an annotation. `expected_ident` runs first to keep its keyword message.
+fn expected_lower_name(label: String, tokens: Vec token.Token, i: Int) -> Result ParseError (token.Token, Int) =
+  do
+    (t, i2) <- expected_ident(label, tokens, i)
+    let hint = if tok_is_symbol(tok_at(tokens, i2), ",") || tok_is_symbol(tok_at(tokens, i2), ")")
+               then TypeHint
+               else RenameHint
+    match lower_name_error(token.token_text(t), hint) with
+    | Just msg -> Err(make_error(msg, tokens, i))
+    | Nothing -> Ok((t, i2))
+
 # ---------------------------------------------------------------------------
 # Type expression parsing
 
@@ -562,7 +590,13 @@ fn parse_ident_pattern(tokens: Vec token.Token, i: Int, name: String, pos: sourc
       (args, i2) <- collect_pattern_atoms(tokens, i + 1, Nil)
       Ok((ast.ConstructorPattern(name, list_reverse(args), pos), i2))
   else
-    Ok((ast.VarPattern(name, pos), i + 1))
+    var_pattern(tokens, i, name, pos)
+
+# A name a pattern binds is unqualified.
+fn var_pattern(tokens: Vec token.Token, i: Int, name: String, pos: source.SourcePos) -> Result ParseError (ast.Pattern, Int) =
+  if string.contains(".", name) then
+    Err(make_error(`\`${name}\` is not a binder: a name bound by a pattern is unqualified`, tokens, i))
+  else Ok((ast.VarPattern(name, pos), i + 1))
 
 fn collect_pattern_items(tokens: Vec token.Token, i: Int, acc: List ast.Pattern) -> Result ParseError (List ast.Pattern, Int) =
   do
@@ -608,7 +642,7 @@ fn parse_pattern_atom(tokens: Vec token.Token, i: Int) -> Result ParseError (ast
 fn parse_ident_pattern_atom(tokens: Vec token.Token, i: Int, name: String, pos: source.SourcePos) -> Result ParseError (ast.Pattern, Int) =
   if name == "_" then Ok((ast.WildcardPattern(pos), i + 1))
   else if is_constructor_name(name) then Ok((ast.ConstructorPattern(name, Nil, pos), i + 1))
-  else Ok((ast.VarPattern(name, pos), i + 1))
+  else var_pattern(tokens, i, name, pos)
 
 fn nil_pattern(pos: source.SourcePos) -> ast.Pattern =
   ast.ConstructorPattern(ast.list_ctor_nil, Nil, pos)
@@ -1031,12 +1065,22 @@ fn collect_branch_params(tokens: Vec token.Token, i: Int, op: String, acc: List 
   let t = tok_at(tokens, i)
       name = token.token_text(t)
   in if tok_is_symbol(t, ")") && acc == Nil then Ok((Nil, i + 1))
-     else if !(is_plain_lower_name(t)) then Err(make_error(handle_branch_msg, tokens, i))
-     else if name != "_" && list_member(name, acc) then
-       Err(make_error(`\`${name}\` is bound more than once in the parameters of \`${op}\`; rename one, or use \`_\` for the one you do not read`, tokens, i))
-     else if tok_is_symbol(tok_at(tokens, i + 1), ",") then collect_branch_params(tokens, i + 2, op, Cons(name, acc))
-     else if tok_is_symbol(tok_at(tokens, i + 1), ")") then Ok((list_reverse(Cons(name, acc)), i + 2))
-     else Err(make_error(handle_branch_msg, tokens, i + 1))
+     else if !(tok_is_ident(t)) then Err(make_error(handle_branch_msg, tokens, i))
+     else match lower_name_error(name, RenameHint) with
+       | Just msg ->
+           # A capitalised head with more after it is a pattern, which a branch never takes.
+           if tok_is_symbol(tok_at(tokens, i + 1), ",") || tok_is_symbol(tok_at(tokens, i + 1), ")")
+           then Err(make_error(msg, tokens, i))
+           else Err(make_error(handle_branch_msg, tokens, i))
+       | Nothing -> collect_branch_param(tokens, i, op, name, acc)
+
+fn collect_branch_param(tokens: Vec token.Token, i: Int, op: String, name: String, acc: List String) ->
+    Result ParseError (List String, Int) =
+  if name != "_" && list_member(name, acc) then
+    Err(make_error(`\`${name}\` is bound more than once in the parameters of \`${op}\`; rename one, or use \`_\` for the one you do not read`, tokens, i))
+  else if tok_is_symbol(tok_at(tokens, i + 1), ",") then collect_branch_params(tokens, i + 2, op, Cons(name, acc))
+  else if tok_is_symbol(tok_at(tokens, i + 1), ")") then Ok((list_reverse(Cons(name, acc)), i + 2))
+  else Err(make_error(handle_branch_msg, tokens, i + 1))
 
 # An unqualified lower-case (or `_`-led) identifier: no pattern, no annotation, no constructor.
 fn is_plain_lower_name(t: token.Token) -> Bool =
@@ -1489,7 +1533,7 @@ fn parse_lambda_params(tokens: Vec token.Token, i: Int) -> Result ParseError (Li
         Ok((list_reverse(params), i4))
   | Nothing ->
       do
-        (t, i2) <- expected_ident("lambda parameter", tokens, i)
+        (t, i2) <- expected_lower_name("lambda parameter", tokens, i)
         Ok((Cons(ast.Param(token.token_text(t), Nothing, ast.ModeDefault), Nil), i2))
 
 fn parse_list_literal(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, Int) =
@@ -1688,7 +1732,7 @@ fn parse_paren_expr_cont(tokens: Vec token.Token, i: Int, first: ast.Expr, pos: 
 
 fn parse_param(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Param, Int) =
   do
-    (t, i2) <- expected_ident("parameter name", tokens, i)
+    (t, i2) <- expected_lower_name("parameter name", tokens, i)
     parse_param_cont(tokens, i2, token.token_text(t))
 
 # An optional ownership modifier sits between a parameter's `:` and its type

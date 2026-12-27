@@ -1,0 +1,6 @@
+module main
+
+fn f(match: Int) -> Int = 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(f(1)))

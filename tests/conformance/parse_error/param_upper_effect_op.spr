@@ -1,0 +1,7 @@
+module main
+
+effect Gfx
+  fn draw(X: Int, y: Int) -> Unit
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

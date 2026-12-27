@@ -1,0 +1,6 @@
+module main
+
+fn g(xs: List Int) -> Int = list_fold(\ (Acc, x) -> Acc + x, 0, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

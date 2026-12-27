@@ -1,0 +1,5 @@
+module main
+
+extern fn f(a: Int, b: Int) -> Int
+
+fn main() -> Unit !{IO} = print("ok")

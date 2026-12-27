@@ -1539,6 +1539,12 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   compiles, and `json.JsonEncode` in an expression then means this local constructor, not a member
   of the `json` import. The #422 check rejects it only when the name resolves to a type. Reject a
   dotted name in `parse_type_constructor_def`.
+- [ ] `P3` **The `@ctor:` drop in `bind_local_scheme` could go.** It is defensive now: the parser
+  rejects a capitalised parameter. Removing it rests on two premises, each needing a test: no
+  capitalised parameter (`tests/conformance/parse_error/param_upper_*`), and no lowercase
+  constructor declaration. `parse_type_constructor_def` has no case check, so `type T = | just`
+  declares a constructor a local can share a name with. Reject it there, add the test, then drop
+  the `@ctor:` removal in `stdlib/compiler/infer.sprout` and `test_bind_local_scheme.spr`.
 - [ ] `P3` **An unknown type in an imported module is reported at that module's line:col.** The
   file is not named, so the CLI and the LSP read the position against the entry: `fn unk(x: Nope)`
   on line 4 of `demo.unkdep` gives `4:8: ERROR: bundle: unknown type …` for a 3-line entry.
