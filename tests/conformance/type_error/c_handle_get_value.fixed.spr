@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_get)
+
+fn read_one(p: Ptr Const (CHandle Int)) -> Unit !{IO} =
+  match c_handle_get(p) with
+  | Ok _ -> ()
+  | Err _ -> ()
+
+fn read_all(ps: List (Ptr Const (CHandle Int))) -> Unit !{IO} =
+  list_each(\p -> read_one(p), ps)
+
+fn main() -> Unit !{IO} = print("ok")
