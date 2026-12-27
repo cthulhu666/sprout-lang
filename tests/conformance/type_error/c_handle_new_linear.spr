@@ -1,0 +1,13 @@
+module main
+
+import stdlib.foreign (c_handle_new)
+
+# C may call back any number of times, so a handle cannot hold a value that must be used once.
+
+wrap linear Res = Int
+
+fn main() -> Unit !{IO} =
+  do
+    let h = c_handle_new(Res(1))
+    print("ok")
+#~^^ ERROR

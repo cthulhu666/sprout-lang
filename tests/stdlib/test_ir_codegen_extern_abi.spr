@@ -222,6 +222,39 @@ let callback_clash_src =
   "    sprout_callback_foreign_thread()\n" ++
   "    print(to_string(ptr_to_int(c_callback(cb))))\n"
 
+# The four c_handle intrinsics (docs/c-handles-v0.md §7), on a type with a module name and on a nested one.
+let handle_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, CHandle, CHandleError, cast_ptr, c_handle_new, c_handle_get, c_handle_free, c_handle_live)\n" ++
+  "type Job = (id: Int)\n" ++
+  "fn make(j: Job) -> Ptr Const (CHandle Job) !{IO} = c_handle_new(j)\n" ++
+  "fn read(p: Ptr Const (CHandle Job)) -> Result CHandleError Job !{IO} = c_handle_get(p)\n" ++
+  "fn drop(p: Ptr Const (CHandle Job)) -> Result CHandleError Unit !{IO} = c_handle_free(p)\n" ++
+  "fn read2(p: Ptr Const (CHandle (List Job))) -> Result CHandleError (List Job) !{IO} = c_handle_get(p)\n" ++
+  "fn show(r: Result CHandleError Job) -> String = match r with | Ok _ -> \"ok\" | Err _ -> \"err\"\n" ++
+  "fn show2(r: Result CHandleError (List Job)) -> String = match r with | Ok _ -> \"ok\" | Err _ -> \"err\"\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = make(Job(id = 1))\n" ++
+  "    print(show(read(p)))\n" ++
+  "    print(show2(read2(cast_ptr(p))))\n" ++
+  "    match drop(p) with\n" ++
+  "    | Ok _ -> print(to_string(c_handle_live()))\n" ++
+  "    | Err _ -> print(\"stale\")\n"
+
+# Two uses of the same type share one key global; a program with none names no handle symbol.
+let handle_plain_src = "module main\nfn main() -> Unit !{IO} = print(\"x\")\n"
+
+# A user extern named like a runtime symbol the handle ops declare would declare it twice.
+let handle_clash_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, CHandle, c_handle_new)\n" ++
+  "extern fn sprout_chandle_live() -> Int !{IO}\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = c_handle_new(1)\n" ++
+  "    print(to_string(sprout_chandle_live()))\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 # The text of the thunk `name` defines, from its `define` to the closing brace.
@@ -578,4 +611,30 @@ fn main() -> Unit !{IO} =
           cb_clash <- program_ir(root, "callback_clash", callback_clash_src)
           assert_true(state, "C15: a user extern named like the runtime symbol fails the compile, naming it",
                       has(cb_clash, "compile failed") && has(cb_clash, "sprout_callback_foreign_thread"))
+
+          # --- c_handle: one runtime declare set, one global per key, the status ladder ---
+          hd <- program_ir(root, "handles", handle_src)
+          assert_true(state, "H1: the four runtime symbols are declared once each",
+                      count_of("declare i64 @sprout_chandle_new(i64, i64)", hd) == 1
+                        && count_of("declare i128 @sprout_chandle_get(i64, i64)", hd) == 1
+                        && count_of("declare i64 @sprout_chandle_free(i64, i64)", hd) == 1
+                        && count_of("declare i64 @sprout_chandle_live()", hd) == 1)
+          assert_true(state, "H2: a key is one linkonce_odr constant, never unnamed_addr, written once per type",
+                      count_of("@\"__sprout_chandle.main.Job\" = linkonce_odr constant i8 0\n", hd) == 1
+                        && count_of("@\"__sprout_chandle.(List main.Job)\" = linkonce_odr constant i8 0\n", hd) == 1
+                        && !has(hd, "unnamed_addr constant i8 0"))
+          assert_true(state, "H3: a call passes the key's address as the hidden last argument",
+                      has(hd, "ptrtoint ptr @\"__sprout_chandle.main.Job\" to i64")
+                        && has(hd, "call i64 @sprout_chandle_new(i64 "))
+          assert_true(state, "H4: get reads an i128 and splits it into status and word",
+                      has(hd, "call i128 @sprout_chandle_get(i64 ") && has(hd, "lshr i128"))
+          assert_true(state, "H5: the status ladder builds Ok, then Err Stale, then Err WrongType",
+                      has(hd, "chr_ok_") && has(hd, "chr_stale_") && has(hd, "chr_wrong_") && has(hd, "chr_join_"))
+          ok_hd <- ir_verify.clang_verifies_ir(hd)
+          assert_true(state, "H6: clang accepts the module", ok_hd)
+          hp <- program_ir(root, "handles_plain", handle_plain_src)
+          assert_false(state, "H7: a program with no c_handle names no handle symbol", has(hp, "sprout_chandle"))
+          hc <- program_ir(root, "handle_clash", handle_clash_src)
+          assert_true(state, "H8: a user extern named like a handle runtime symbol fails the compile, naming it",
+                      has(hc, "compile failed") && has(hc, "sprout_chandle_live"))
     summary(state)

@@ -1,0 +1,12 @@
+module testsupport.chandle_user
+
+# A user's own functions named like the `stdlib.foreign` intrinsics, in another module. Canonical names
+# keep the two apart (docs/c-handles-v0.md §7).
+
+export fn c_handle_new(x: Int) -> Int = x + 1
+
+export fn c_handle_get(x: Int) -> Int = x + 2
+
+export fn c_handle_free(x: Int) -> Int = x + 3
+
+export fn c_handle_live(x: Int) -> Int = x + 4

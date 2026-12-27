@@ -48,6 +48,11 @@
 #     (docs/c-callbacks-v0.md §7.2): the number of callbacks entered, and a thread-local flag set on
 #     the thread that runs Sprout. Like the ABI markers, DATA, not functions: no `extern fn` names
 #     them and the thunk declares them itself (`external global`), only when it exists.
+#   c_handle_new / c_handle_get / c_handle_free / c_handle_live — stdlib.foreign, docs/c-handles-v0.md.
+#     COMPILER INTRINSICS with no C definition: each is a call to the runtime symbol of the same
+#     name with `sprout_chandle_` in place of `c_handle_` (listed below), with the type key the
+#     compiler adds, so there is no @c_handle_* symbol to allowlist. Their `extern fn` is never
+#     declared.
 #   sprout_callback_no_park — the runtime's own failure for a parking operation inside a callback,
 #     called from C by every may-park entry. No Sprout name and no `declare`: not a builtin.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —
@@ -125,6 +130,10 @@ sprout_abort_match
 sprout_alloc_obj  # arity-generic boxed-product allocation; replaces the former sprout_make0..sprout_make10 set (codegen now emits one call plus a store per field, as IRMakeTuple already did). Allocation writes the GC object header, so it cannot live in Sprout
 sprout_alloc_closure  # closure-env allocation carrying the closure's parameter count; writes the GC object header (kind plus the packed capture-count/arity aux), so it cannot live in Sprout. Replaces sprout_alloc_closure_env, which recorded no arity
 sprout_callback_foreign_thread  # the thunk of a `c_callback` calls it when C enters a callback on a thread the runtime did not start (docs/c-callbacks-v0.md D4a). Correctness, not speed (AGENTS.md "Builtin vs Stdlib" 6): it writes the message and ends the process with `_exit`, which compiled code cannot do without declaring `write` and `_exit`, and a declare of either clashes with a user `extern fn write` (ir_lowering.extern_header_conflict). `exit` would run the atexit collection on the wrong thread
+sprout_chandle_free  # frees a C value handle by pointer, checked (docs/c-handles-v0.md H3a). The table is process-wide mutable state scanned as a GC root; Sprout has no global mutable state (spec 5.2), so it cannot be written in Sprout. Approved by Kuba, c-handles H4a, 2026-12-26
+sprout_chandle_get  # reads a C value handle's word and checks its type key (docs/c-handles-v0.md H1a, H2a). Same justification as sprout_chandle_free: the table is a runtime-owned GC root, not expressible in Sprout. Approved by Kuba, H4a
+sprout_chandle_live  # counts live C value handles, the length of the dense root list (docs/c-handles-v0.md H3a). Same justification as sprout_chandle_free. Approved by Kuba, H4a
+sprout_chandle_new  # stores a Sprout word as a C value handle, scanned by the collector until freed (docs/c-handles-v0.md H1a). Same justification as sprout_chandle_free. Approved by Kuba, H4a
 sprout_closure_arity_check  # guards every application of a closure VALUE, whose arity a Sprout function type does not determine (`\(x, y) -> …` and `\x -> \y -> …` share one type). Reads the GC header word, which Sprout cannot address, and must abort without returning, which no Sprout expression can do
 sprout_gc_write_barrier  # emitted after a linear in-place reuse stores into a cell that may be old (docs/gc-generational-v0.md §14.4). The remembered set is collector state Sprout code cannot reach; skipping reuse for old cells would need the same header test and give up reuse for the long-lived cells
 sprout_alloc_tuple_blob

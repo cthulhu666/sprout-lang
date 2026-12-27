@@ -1,0 +1,17 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_get)
+
+wrap linear Res = Int
+
+fn use_up(r: Res) -> Unit =
+  match r with
+  | Res _ -> ()
+
+fn read(p: Ptr Const (CHandle Res)) -> Unit !{IO} =
+  match c_handle_get(p) with
+  | Ok r -> use_up(r)
+  | Err _ -> print("err")
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

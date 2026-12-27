@@ -1,0 +1,8 @@
+module main
+
+import stdlib.foreign (c_handle_free)
+
+fn main() -> Unit !{IO} =
+  let g = c_handle_free
+  in print("ok")
+#~^^ ERROR

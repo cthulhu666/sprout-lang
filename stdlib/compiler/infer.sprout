@@ -2076,6 +2076,8 @@ fn infer_var(
       if is_declared_unsafe_pure(name, env) then InferErr(pos, source.unsafe_pure_value_message)
       # Nor has `c_callback` a value: it names the thunk of one function (docs/c-callbacks-v0.md §6.1).
       else if is_declared_callback(name, env) then InferErr(pos, source.callback_value_message)
+      # Nor the three C value handle calls: each takes the type key of its call site (docs/c-handles-v0.md §6).
+      else if is_declared_c_handle(name, env) then InferErr(pos, source.handle_value_message(name))
       else
       match value_ref_eta(name, scheme, pos, env) with
       # Re-enter inference on the synthesized lambda, the same way the dotted-name case above
@@ -2533,11 +2535,15 @@ fn park_one_bound(state: unifier.InferState, name: String, scheme: types.Scheme,
   | Nothing -> ()
 
 fn unbounded_vars(name: String, scheme: types.Scheme, env: Dict String types.Scheme) -> List String =
-  match types.scheme_vars(scheme) with
-  | [] -> Nil
-  | vars ->
-      list_diff(list_diff(list_diff(vars, linear_bounds_of(name, env)), class_own_vars(name, env)),
-                ctor_data_params(name, scheme, env))
+  # A handle's type may not be linear, and `checker.enforce_c_handles` says so in its own words: the
+  # generic advice to add `where linear` is wrong for an intrinsic C may call back any number of times.
+  if is_declared_c_handle(name, env) then Nil
+  else
+    match types.scheme_vars(scheme) with
+    | [] -> Nil
+    | vars ->
+        list_diff(list_diff(list_diff(vars, linear_bounds_of(name, env)), class_own_vars(name, env)),
+                  ctor_data_params(name, scheme, env))
 
 fn class_own_vars(name: String, env: Dict String types.Scheme) -> List String =
   match dict_get(types.class_marker_key(name), env) with
@@ -2624,6 +2630,12 @@ fn callback_target(name: String, args: List ast.Expr, env: Dict String types.Sch
 # class method: those lack one marker or the other.
 fn is_top_level_fn(name: String, env: Dict String types.Scheme) -> Bool =
   dict_member(types.written_sig_key(name), env) && dict_member(types.arity_marker_key(name), env)
+
+# `c_handle_new`, `c_handle_get` or `c_handle_free` as `stdlib.foreign` declares it, under the same two
+# markers as `is_declared_callback`.
+fn is_declared_c_handle(name: String, env: Dict String types.Scheme) -> Bool =
+  source.is_keyed_handle_name(name) && dict_member(types.arity_marker_key(name), env)
+    && !dict_member(types.written_sig_key(name), env)
 
 fn is_declared_callback(name: String, env: Dict String types.Scheme) -> Bool =
   name == source.foreign_callback_name && dict_member(types.arity_marker_key(name), env)

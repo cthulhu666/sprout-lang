@@ -379,10 +379,25 @@ export let foreign_lend_name: String = "unsafe_lend_bytes"
 # `infer` and then on the bundled declarations (checker.sprout), never a value.
 export let foreign_callback_name: String = "c_callback"
 
+# The C value handle intrinsics (docs/c-handles-v0.md §6). The first three take the type key of
+# their call site as a hidden argument and are never a value; `c_handle_live` takes no key. None has
+# a C symbol under its own name: ast_to_ir calls `sprout_chandle_*`.
+export let foreign_handle_new_name: String = "c_handle_new"
+
+export let foreign_handle_get_name: String = "c_handle_get"
+
+export let foreign_handle_free_name: String = "c_handle_free"
+
+export let foreign_handle_live_name: String = "c_handle_live"
+
+export fn is_keyed_handle_name(name: String) -> Bool =
+  name == foreign_handle_new_name || name == foreign_handle_get_name || name == foreign_handle_free_name
+
 let foreign_intrinsic_set: Set String =
   set_from_list(list_append(list_append(foreign_load_names, foreign_store_names),
                             [foreign_copy_name, foreign_fill_name, foreign_lend_name,
-                             foreign_callback_name]))
+                             foreign_callback_name, foreign_handle_new_name, foreign_handle_get_name,
+                             foreign_handle_free_name, foreign_handle_live_name]))
 
 export fn is_foreign_intrinsic(name: String) -> Bool =
   set_member(name, foreign_intrinsic_set)
@@ -397,6 +412,11 @@ export let foreign_lend_export_message: String =
 
 export let callback_value_message: String =
   "c_callback is not a value: call it as `c_callback(f)`"
+
+# `c_handle_new(v)`, `c_handle_get(p)` and `c_handle_free(p)` name the argument their call takes.
+export fn handle_value_message(name: String) -> String =
+  let arg = if name == foreign_handle_new_name then "v" else "p"
+  in `${name} is no value: call it as \`${name}(${arg})\``
 
 export let callback_argument_message: String = "c_callback needs a top-level function name"
 

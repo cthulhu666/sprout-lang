@@ -35,15 +35,19 @@ export type TargetArg (..) =
   | KnownTarget Target
 
 # The target a triple names, or Nothing when its architecture or its OS is not one of the five
-# ABIs. The architecture is the first component; the OS is the first later component that
+# ABIs, or its pointers are 32-bit (`x32`, `ilp32`). The architecture is the first component; the OS is the first later component that
 # starts with a known OS name, so `darwin24.6.0` and `macosx15.0.0` read.
 export fn parse_triple(raw: String) -> Maybe Target =
   match string.split("-", raw) with
   | [] -> Nothing
   | [arch_text | rest] ->
-      let Just arch = arch_of(arch_text) else Nothing
-          Just os = find_map(os_of, rest) else Nothing
-      in Just(Target(arch = arch, os = os))
+      # The `x32` and `ilp32` environments run these architectures with 32-bit pointers, which none of the
+      # five ABIs describes.
+      if any(is_narrow_abi, rest) then Nothing
+      else
+        let Just arch = arch_of(arch_text) else Nothing
+            Just os = find_map(os_of, rest) else Nothing
+        in Just(Target(arch = arch, os = os))
 
 fn arch_of(text: String) -> Maybe Arch =
   if text == "x86_64" || text == "amd64" then Just(X86_64)
@@ -55,6 +59,27 @@ fn os_of(component: String) -> Maybe Os =
   else if string.starts_with("darwin", component) || string.starts_with("macos", component) then Just(Darwin)
   else if string.starts_with("windows", component) then Just(Windows)
   else Nothing
+
+# Whether the architecture of a triple has pointers narrower than 64 bits, read from its name: the
+# five ABIs above are 64-bit, and any other triple reaches here as `UnknownTarget`. A deny-list of
+# the 32-bit architectures LLVM names, so an architecture it does not list (`riscv64`, `s390x`) counts
+# as 64-bit, and the `x32` ABI of x86-64 and `ilp32` ones are named by their environment.
+export fn has_narrow_pointers(raw: String) -> Bool =
+  match string.split("-", raw) with
+  | [] -> false
+  | [arch_text | rest] -> is_narrow_arch(string.to_lower_ascii(arch_text)) || any(is_narrow_abi, rest)
+
+fn is_narrow_arch(a: String) -> Bool =
+  string.ends_with("32", a)
+    || (any(\prefix -> string.starts_with(prefix, a), narrow_arch_prefixes) && !string.contains("64", a)
+        && a != "sparcv9")
+
+let narrow_arch_prefixes: List String =
+  ["i386", "i486", "i586", "i686", "x86", "arm", "thumb", "mips", "powerpc", "ppc", "sparc", "hexagon",
+   "xtensa", "avr", "msp430", "m68k"]
+
+fn is_narrow_abi(component: String) -> Bool =
+  string.ends_with("x32", component) || string.ends_with("ilp32", component)
 
 export fn target_arg(raw: String) -> TargetArg =
   match parse_triple(raw) with

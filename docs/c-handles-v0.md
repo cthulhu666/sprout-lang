@@ -1,7 +1,7 @@
 # C handles v0: a Sprout value in C userdata
 
-Stage 2A of `docs/c-callbacks-v0.md` (#926), its D5b/D5c. Decisions: H3a, H1a, H2a, H4a (approved 2026-12-26). Not in
-`docs/spec-v0.md` yet; the spec's §Externs gains it when it lands.
+Stage 2A of `docs/c-callbacks-v0.md` (#926), its D5b/D5c. Decisions: H3a, H1a, H2a, H4a (approved 2026-12-26). Landed:
+the runtime in #1097, the compiler side in the change that added `chandle_key.sprout`; the spec's §Externs has the rules.
 
 ## 1. Problem
 
@@ -162,8 +162,10 @@ dropped.
   from the callback's own parameter annotation, ground by `c_callback`'s rule. At `c_handle_new`
   the value's inferred type must be ground.
   - **The rule.** At every call of `c_handle_new`, `c_handle_get` and `c_handle_free`, `a` is ground
-    once the enclosing binding group is solved. It is checked as an obligation after solving, as a
-    `BoundObligation` is, not when the call is inferred. These three take a key and are refused in
+    once the enclosing binding group is solved. It is checked after solving, not when the call is
+    inferred: a post-pass over the solved typed AST (`checker.enforce_c_handles`), as the callback
+    rules are. (Landed so, not as a `BoundObligation`, which would park and consume at four
+    declaration boundaries in `infer` for the same observable behaviour.) These three take a key and are refused in
     value position (`let g = c_handle_new`, `list_map(c_handle_get, ps)`), as `c_callback` is
     (`callback_not_a_value_msg`). `c_handle_live` takes no key and has no type to check; it is an
     ordinary extern, usable as a value.
@@ -212,7 +214,10 @@ dropped.
 - *Typical workloads.* Per-request handles, program-lifetime handlers and per-row callbacks.
 - *Performance is measured.* The GC scan is O(live value handles) (H1a's dense list); the lookup is an array index, a generation compare, a key pointer
   compare and a `Result`; measured per call on an `sqlite3_exec`-shaped row callback against the
-  stage-1 foreign-memory version.
+  stage-1 foreign-memory version: 2.6 ns against 20.8 ns median, so a callback that only counts
+  rows costs about 18 ns more through a handle; and the minor-collection pause after 10^5 tasks each
+  made and freed a handle is the same with one live handle as with none (p50 6 us; roots 9), so the
+  scan follows live handles only (`bench/results-2026-12-27-chandle.md`).
 
 ## 6. Semantics (with H3a, H1a, H2a, H4a)
 
@@ -285,8 +290,11 @@ Checker errors, reported at the call:
 
 Landed in #1097 (runtime): the value kind, the dense list, `find`, the visitor in
 `sprout_gc_mark_roots`, and the four builtins in `sprout_scheduler.c`, declared in
-`sprout_scheduler.h`. Open (BACKLOG "Implement C value handles"): the `APPROVED_BUILTINS` entries
-with the declares, the intrinsics, the key encoder, the smoke shape, and the e2e tests.
+`sprout_scheduler.h`. Landed with the compiler side: the `APPROVED_BUILTINS` entries with the
+declares, the intrinsics, the key encoder, the smoke shape, and the e2e tests. The declares take the
+key as an `i64` (the address of its global through `ptrtoint`), which `check_extern_abi.sh` reads as the
+`const void*` it is, and are written per module by a module that has a handle op, not in the
+permanent header, so no other program's IR changed.
 
 - Names: the Sprout names are `c_handle_*`; the C symbols `sprout_chandle_*`. An extern resolves by
   its bare name (spec §Externs), so all four join `foreign_intrinsic_set` (`source.sprout`). `new`,
@@ -299,8 +307,10 @@ with the declares, the intrinsics, the key encoder, the smoke shape, and the e2e
 - IR: the key globals (H2a); `sprout_chandle_get` returns a `SproutUnboxed2` (status in the tag
   word: 0 found, 1 stale, 2 wrong type; the value in the payload word), and the IR builds the
   `Result`, so the runtime allocates nothing and the constructors stay out of
-  `SPROUT_RUNTIME_CTORS`. `sprout_chandle_free` returns the status alone. If the IR boxes the result,
-  `sprout_chandle_get` stays out of `ir_rooting.is_nonallocating_read`.
+  `SPROUT_RUNTIME_CTORS`. `sprout_chandle_free` returns the status alone. The IR builds the result, so
+  `sprout_chandle_get` is in `ir_rooting.is_nonallocating_unboxed_read` (it runs no collection; the
+  `Ok` after it is the allocation). A 32-bit target is read off the triple (`target.has_narrow_pointers`),
+  so an architecture the C classifier does not know is refused only when its name says 32-bit.
 - Runtime (landed, runtime: #1097, except the `APPROVED_BUILTINS` entries and names): H1a's changes in `sprout_scheduler.c`, which defines the four builtins; the visitor call
   in `sprout_gc_mark_roots`; the four in `APPROVED_BUILTINS` with justifications, and the Sprout
   names in its "DELIBERATELY ABSENT" note and in spec §Externs' intrinsic list.

@@ -29,6 +29,14 @@ let lend_decl: String = "extern fn unsafe_lend_bytes(f: local Int -> c !{IO}, x:
 
 let callback_decl: String = "extern fn c_callback(f: a) -> Int\n"
 
+let handle_new_decl: String = "extern fn c_handle_new(v: a) -> Int !{IO}\n"
+
+let handle_get_decl: String = "extern fn c_handle_get(p: a) -> Int !{IO}\n"
+
+let handle_free_decl: String = "extern fn c_handle_free(p: a) -> Int !{IO}\n"
+
+let handle_live_decl: String = "extern fn c_handle_live() -> Int !{IO}\n"
+
 # The same name with no `local`, so only the lend's own export rule can reject `export` on it.
 let lend_plain_decl: String = "extern fn unsafe_lend_bytes(f: Int, x: Bytes) -> Int !{IO}\n"
 
@@ -58,6 +66,12 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "a private unsafe_lend_bytes bundles in stdlib.foreign", ok_lend, "")
     assert_eq(state, "an exported c_callback bundles in stdlib.foreign", ok_callback, "")
 
+    ok_handles <- bundle_message(
+      foreign_src("export " ++ handle_new_decl ++ "export " ++ handle_get_decl ++ "export " ++ handle_free_decl
+                    ++ "export " ++ handle_live_decl),
+      importing_entry)
+    assert_eq(state, "the four c_handle intrinsics bundle in stdlib.foreign", ok_handles, "")
+
     # nothing else may declare them
     other_copy <- bundle_message(foreign_src(""), declaring_entry(copy_decl))
     other_fill <- bundle_message(foreign_src(""), declaring_entry(fill_decl))
@@ -71,6 +85,19 @@ fn main() -> Unit !{IO} =
               source.foreign_declaration_message("unsafe_lend_bytes"))
     assert_eq(state, "c_callback outside stdlib.foreign is refused", other_callback,
               source.foreign_declaration_message("c_callback"))
+
+    other_new <- bundle_message(foreign_src(""), declaring_entry(handle_new_decl))
+    other_get <- bundle_message(foreign_src(""), declaring_entry(handle_get_decl))
+    other_free <- bundle_message(foreign_src(""), declaring_entry(handle_free_decl))
+    other_live <- bundle_message(foreign_src(""), declaring_entry(handle_live_decl))
+    assert_eq(state, "c_handle_new outside stdlib.foreign is refused", other_new,
+              source.foreign_declaration_message("c_handle_new"))
+    assert_eq(state, "c_handle_get outside stdlib.foreign is refused", other_get,
+              source.foreign_declaration_message("c_handle_get"))
+    assert_eq(state, "c_handle_free outside stdlib.foreign is refused", other_free,
+              source.foreign_declaration_message("c_handle_free"))
+    assert_eq(state, "c_handle_live outside stdlib.foreign is refused", other_live,
+              source.foreign_declaration_message("c_handle_live"))
 
     # `export` on the lend has its own message, with or without `local` in its signature
     exported_plain <- bundle_message(foreign_src("export " ++ lend_plain_decl), importing_entry)

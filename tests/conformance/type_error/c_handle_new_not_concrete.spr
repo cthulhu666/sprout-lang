@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (c_handle_new)
+
+# The empty list has an unresolved element type, so its handle has no type to check against
+# (docs/c-handles-v0.md §6).
+
+fn main() -> Unit !{IO} =
+  do
+    let h = c_handle_new([])
+    print("ok")
+#~^^ ERROR

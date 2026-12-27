@@ -581,8 +581,9 @@ by architecture, so CI runs it on x86_64 (`ci-fast-gates`) and arm64 (the macOS 
 a `grep`, so a new module joins on its own), emits the IR, and runs the script against
 `runtime/*.c`. It then runs the script a second time over the IR of `tests/smoke_shapes/16_c_callback.spr`,
 requiring `sprout_callback_foreign_thread`: a module declares that symbol only when it has a
-`c_callback`, so no stdlib import reaches it. `check-approved-builtins` joins that IR to its header
-IR for the same reason. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
+`c_callback`, so no stdlib import reaches it. A third run over `tests/smoke_shapes/17_c_handle.spr`
+requires the four `sprout_chandle_*` symbols, which a module declares only when it has a handle op.
+`check-approved-builtins` joins both IRs to its header IR for the same reason. Its `--require` list is every stdlib `extern fn` name that a runtime file defines
 (`nm`, as `check-approved-builtins` does). That covers the compiler-emitted header declares too
 (`ir_lowering.runtime_declares`). The skipped names are the intrinsics, which have no runtime
 definition. Fixtures: `just test-check-extern-abi` (`tests/extern_abi_gate/`, each `reject_*` pair

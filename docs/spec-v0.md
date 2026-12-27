@@ -509,7 +509,8 @@ in the source. Gating the declaration is not part of this rule, except for `unsa
 inline by name, so a declaration of one outside its module, with whatever signature, would be
 trusted: it is a compile error that names the declaring module. The `stdlib.foreign`
 intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe_copy`,
-`unsafe_fill`, `c_callback` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on
+`unsafe_fill`, `c_callback`, `c_handle_new`, `c_handle_get`, `c_handle_free`, `c_handle_live` and the
+lend `unsafe_lend_bytes`, which is never exported, so `export` on
 its declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
@@ -603,6 +604,42 @@ inside a callback flushes standard output and error, restores the terminal and l
 `_Exit(1)`. C calling the
 callback from a thread the runtime did not start prints ``runtime error: callback called from a
 thread the runtime did not start`` and exits with status 70.
+
+**C value handles.** A Sprout value reaches a callback through a handle, a number that fits a
+`void*` and names a slot of a runtime table (`docs/c-handles-v0.md`). `stdlib.foreign` exports the
+phantom `CHandle a`, `CHandleError = Stale | WrongType`, and four compiler intrinsics, all `!{IO}`:
+
+- `c_handle_new(v: a) -> Ptr Const (CHandle a)` stores `v` and keeps it, and what it reaches, alive
+  across any number of collections until it is freed. `cast_ptr` turns the handle into the binding's
+  pointer type; the number is never peeked or poked, and `0` is never one.
+- `c_handle_get(p: Ptr m (CHandle a)) -> Result CHandleError a` reads it back. A freed, forged or
+  other-kind number is `Err Stale`; a live handle made at another type is `Err WrongType`.
+- `c_handle_free(p: Ptr m (CHandle a)) -> Result CHandleError Unit` frees by pointer, in a callback
+  too. A second free is `Err Stale`; a wrong-typed one is `Err WrongType` and frees nothing.
+- `c_handle_live() -> Int` counts the live handles, so a test can assert none leaked.
+
+A handle's type is exact: its key is the type's canonical name and arguments, with each function
+parameter's ownership and each closed effect row, so `T -> U` and `borrowing T -> U`, or a pure and
+an `!{IO}` function, are two types. An alias is its expansion; two modules' same-named types are two.
+The reader names the exact stored type, through an annotated helper if need be. These rules are
+compile errors, reported at the call once the enclosing function is solved:
+
+- `a` is ground: no type variable, skolem or open effect row, so no generic code calls the three
+  (``c_handle_new: the value's type `List t` is not concrete; give it a type with an annotated
+  helper``; for get and free, ``the handle's type `t` is not concrete; name it in the pointer's
+  annotation``).
+- `a` is not linear (``c_handle_new: the value's type `File` is linear; C may call back any number
+  of times``; the same for get and free).
+- The three are calls, not values: ``c_handle_new is no value: call it as `c_handle_new(v)` ``, and
+  likewise `c_handle_get(p)` and `c_handle_free(p)`. `c_handle_live` is an ordinary function.
+- The target has 64-bit pointers (``c_handle_new needs 64-bit pointers: target `i686-…` has narrower
+  ones``, for each of the four); a handle `(generation << 32) | index` does not fit a 32-bit `void*`.
+  A triple the compiler cannot read counts as 32-bit only when its architecture or environment
+  names a 32-bit one (`i686`, `armv7`, `wasm32`, `x32`).
+
+A handle is not a capability: a forged number that equals a live handle of the right type reads it.
+`c_handle_get` returns an `i128` as the unboxed-result externs do, which Windows x64 returns
+differently; the runtime does not link there yet.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no

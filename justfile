@@ -1870,6 +1870,11 @@ extern-abi-check: bootstrap-from-seed
   echo sprout_callback_foreign_thread > "$TMPD/callback_required.txt"
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/16_c_callback.spr > "$TMPD/callback.ll"
   bash scripts/check_extern_abi.sh "$TMPD/callback.ll" "${c_args[@]}" --require "$TMPD/callback_required.txt"
+  # The same for C value handles: the four `sprout_chandle_*` symbols are declared only by a module that
+  # has a handle op (docs/c-handles-v0.md §7), so a third pass over the handle smoke shape must check them.
+  printf '%s\n' sprout_chandle_new sprout_chandle_get sprout_chandle_free sprout_chandle_live > "$TMPD/handle_required.txt"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/17_c_handle.spr > "$TMPD/handle.ll"
+  bash scripts/check_extern_abi.sh "$TMPD/handle.ll" "${c_args[@]}" --require "$TMPD/handle_required.txt"
 
 # The by-value struct classifier against clang for six triples: declares, layouts, backend, the ABI
 # marker in each object, and the link-time mismatch guard on the host. docs/gates.md §Extern ABI.
@@ -2975,6 +2980,8 @@ check-approved-builtins: bootstrap-from-seed
   # A module with a `c_callback` declares `sprout_callback_foreign_thread` itself, so a second IR joins
   # the first: the allowlist is checked against the declares of both.
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/16_c_callback.spr >> "$TMPD/header.ll"
+  # The same for a module with a C value handle, which declares the four `sprout_chandle_*` symbols.
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/17_c_handle.spr >> "$TMPD/header.ll"
   ./scripts/check_approved_builtins.sh --allowlist runtime/APPROVED_BUILTINS --ir "$TMPD/header.ll" \
     --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide \
     --exclude tests/approved_builtins -- {{runtime_src}}

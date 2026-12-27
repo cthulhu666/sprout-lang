@@ -7,10 +7,11 @@ import stdlib.bytes as bytes
 # byte offset, bulk copy and fill, and a `Buffer` of GC-owned mutable bytes. Design:
 # docs/foreign-memory-v0.md.
 #
-# The loads, stores, copy, fill, `c_callback` and the private lend are compiler intrinsics with no C
-# symbol, like `stdlib.bits`: a load or store is one unaligned LLVM instruction. The other
-# `unsafe_` names are Sprout functions. Only this module may declare the intrinsics; call them by
-# bare name, since an extern is never qualified.
+# The loads, stores, copy, fill, `c_callback`, `c_handle_*` and the private lend are compiler
+# intrinsics, like `stdlib.bits`: a load or store is one unaligned LLVM instruction, and a
+# `c_handle_*` call is one call of a `sprout_chandle_*` runtime function with a type key the
+# compiler adds. The other `unsafe_` names are Sprout functions. Only this module may declare the
+# intrinsics; call them by bare name, since an extern is never qualified.
 
 # Capability markers. Abstract: no importer builds a value; they only index a `Ptr`.
 export type Mut = | Mut
@@ -164,6 +165,31 @@ export extern fn unsafe_fill(n: Int, byte: Int, p: Ptr Mut a) -> Unit !{IO}
 # (docs/c-callbacks-v0.md). `f` is named, not computed, and `c_callback` is no value: call it as
 # `c_callback(f)`. The checker holds `f` to what C can call; a by-value struct position needs `--target`.
 export extern fn c_callback(f: a) -> Ptr Const Unit
+
+# --- C value handles: a Sprout value in C userdata (docs/c-handles-v0.md) ---
+
+# Phantom marker, never built: `Ptr Const (CHandle a)` is a handle to a value of type `a`, as `Mut`
+# and `Const` mark a `Ptr`.
+export type CHandle a = | CHandle
+
+export type CHandleError (..) = | Stale | WrongType
+
+# `c_handle_new(v)` keeps `v` alive, across any number of collections, until `c_handle_free`, and
+# returns a handle to pass to C as userdata (`cast_ptr` to the binding's pointer type). The `Ptr`
+# is a number, not an address: never peek or poke it, and `0` is never one. `v` is any non-linear
+# value, and its type is ground: no type variable, no open effect row, no skolem, so no generic
+# code calls these three. A forgotten free leaks the entry and what it reaches, and
+# `c_handle_live()` counts them.
+#
+# `c_handle_get(p)` and `c_handle_free(p)` take the type from the pointer's annotation. A freed,
+# forged or other-kind number is `Err(Stale)`; a live handle of another type is `Err(WrongType)`,
+# and `c_handle_free` then frees nothing. The type is exact: a function that borrows, or a row
+# with `!{IO}`, is not the same type as one without. The three are no values: call them as
+# `c_handle_new(v)`, `c_handle_get(p)`, `c_handle_free(p)`. `c_handle_live` is an ordinary call.
+export extern fn c_handle_new(v: a) -> Ptr Const (CHandle a) !{IO}
+export extern fn c_handle_get(p: Ptr m (CHandle a)) -> Result CHandleError a !{IO}
+export extern fn c_handle_free(p: Ptr m (CHandle a)) -> Result CHandleError Unit !{IO}
+export extern fn c_handle_live() -> Int !{IO}
 
 # --- the lend and the allocation behind it ---
 

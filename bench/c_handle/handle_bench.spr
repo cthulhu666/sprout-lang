@@ -1,0 +1,102 @@
+module main
+
+# Cost of a row callback that reaches its state through a C value handle, against the stage-1 form that
+# keeps it in foreign memory (docs/c-handles-v0.md §5.5, §8). `bench_rows` in handle_bench.c calls the
+# callback n times through the pointer, as `sqlite3_exec` calls its row callback. Both callbacks count
+# the rows: the foreign-memory one peeks and pokes an `Int` cell, the handle one reads and writes a
+# `Ref Int` behind `c_handle_get`.
+#
+# The `churn` mode is the pause measurement: n tasks each make and free a handle, then one handle is
+# kept live (or none) while an allocating loop drives minor collections.
+#
+# usage: handle_bench <path> <n>   (path is `foreign`, `handle`, `churn_live` or `churn_none`)
+
+import stdlib.argv as argv
+import stdlib.foreign (Ptr, Mut, Const, I32, i32, cast_ptr, ptr_from_int, ptr_to_int, unsafe_peek_i64, unsafe_poke_64, c_callback,
+                       CHandle, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+import stdlib.task (Scope, with_scope, task_spawn)
+
+extern fn bench_rows(cb: Ptr Const Unit, userdata: Ptr Const Unit, n: Int) -> Int !{IO}
+extern fn bench_alloc_cell() -> Ptr Mut Int !{IO}
+extern fn bench_cell(p: Ptr Mut Int) -> Int !{IO}
+
+fn row_foreign(ud: Ptr Mut Int, ncols: I32, values: Ptr Const Unit, names: Ptr Const Unit) -> I32 !{IO} =
+  do
+    n <- unsafe_peek_i64(0, ud)
+    unsafe_poke_64(0, n + 1, ud)
+    i32(0)
+
+fn row_handle(ud: Ptr Const (CHandle (Ref Int)), ncols: I32, values: Ptr Const Unit, names: Ptr Const Unit) -> I32 !{IO} =
+  match c_handle_get(ud) with
+  | Ok r ->
+      do
+        ref_write(r, ref_read(r) + 1)
+        i32(0)
+  | Err _ -> i32(1)
+
+fn run_foreign(n: Int) -> Int !{IO} =
+  do
+    cell <- bench_alloc_cell()
+    us <- bench_rows(c_callback(row_foreign), ptr_from_int(ptr_to_int(cell)), n)
+    seen <- bench_cell(cell)
+    if seen == n then us else -1
+
+fn run_handle(n: Int) -> Int !{IO} =
+  do
+    r <- ref_new(0)
+    h <- c_handle_new(r)
+    us <- bench_rows(c_callback(row_handle), cast_ptr(h), n)
+    seen <- ref_read(r)
+    match c_handle_free(h) with
+    | Ok _ -> if seen == n then us else -1
+    | Err _ -> -1
+
+fn make_free() -> Unit !{IO} =
+  do
+    let h = c_handle_new(1)
+    match c_handle_free(h) with
+    | Ok _ -> ()
+    | Err _ -> ()
+
+fn spawn_all(scope: Scope, n: Int) -> Unit !{IO} =
+  if n <= 0 then () else
+    do
+      task_spawn(scope, \_ -> make_free())
+      spawn_all(scope, n - 1)
+
+# Allocates short-lived lists in a loop: about 10^6 small objects, enough for minor collections.
+fn churn_loop(i: Int, acc: Int) -> Int =
+  if i == 0 then acc else churn_loop(i - 1, acc + list_length([i, i + 1, i + 2]))
+
+fn run_churn(n: Int, keep: Bool) -> Int !{IO} =
+  do
+    with_scope(\scope -> spawn_all(scope, n))
+    h <- c_handle_new([1, 2, 3])
+    live <- c_handle_live()
+    let total = churn_loop(3000000, 0)
+    print(`churn n=${n} keep=${keep} live=${live} total=${total}`)
+    if keep then 0 else
+      match c_handle_free(h) with
+      | Ok _ -> 0
+      | Err _ -> 1
+
+fn run_timed(name: String, n: Int) -> Int !{IO} =
+  do
+    us <- if name == "foreign" then run_foreign(n) else run_handle(n)
+    print(`${name} n=${n} us=${us} compares=${n}`)
+    0
+
+fn usage_error() -> Int !{IO} =
+  do
+    eprint("usage: handle_bench <path> <n>")
+    1
+
+fn main() -> Int !{IO} =
+  do
+    let Ok([name, n_text]) = argv.all() else usage_error()
+    let Just(n) = parse_int(n_text) else usage_error()
+    if n <= 0 then usage_error()
+    else if name == "foreign" || name == "handle" then run_timed(name, n)
+    else if name == "churn_live" then run_churn(n, true)
+    else if name == "churn_none" then run_churn(n, false)
+    else usage_error()

@@ -1,0 +1,188 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, CHandleError, Stale, WrongType, c_callback, cast_ptr, ptr_from_int,
+                       c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+import stdlib.string as string
+import stdlib.task (with_scope, task_spawn)
+
+# C value handles (docs/c-handles-v0.md): a Sprout value travels through C as a `Ptr` and comes back
+# in a callback, typed. Each section prints what it checked; `c_handle_live` is back to 0 at the end.
+# The recipe runs this at -O0, -O2 and under SPROUT_GC_STRESS=1.
+
+extern fn req_store(slot: Int, cb: Ptr Const Unit, ud: Ptr Const Unit) -> Unit !{IO}
+extern fn req_fire(slot: Int, arg: Int) -> Unit !{IO}
+
+fn why(e: CHandleError) -> String =
+  match e with
+  | Stale -> "stale"
+  | WrongType -> "wrong type"
+
+# --- one handle per request, freed in its callback; the values are heap objects ---
+
+type Job = (id: Int, names: List String, total: Ref Int)
+
+fn new_job(id: Int, total: Ref Int) -> Ptr Const (CHandle Job) !{IO} =
+  c_handle_new(Job(id = id, names = [`n${id}`, `m${id}`], total = total))
+
+fn free_job(u: Ptr Const (CHandle Job)) -> Unit !{IO} =
+  match c_handle_free(u) with
+  | Ok _ -> ()
+  | Err e -> print("free_job: " ++ why(e))
+
+fn on_job(u: Ptr Const (CHandle Job), n: Int) -> Unit !{IO} =
+  match c_handle_get(u) with
+  | Ok job ->
+      do
+        ref_write(job.total, ref_read(job.total) + string.length(string.join(",", job.names)) + job.id * n)
+        free_job(u)
+  | Err e -> print("on_job: " ++ why(e))
+
+fn make_jobs(total: Ref Int, lo: Int, hi: Int) -> Unit !{IO} =
+  if lo >= hi then ()
+  else
+    do
+      let h = new_job(lo, total)
+      req_store(lo, c_callback(on_job), cast_ptr(h))
+      make_jobs(total, lo + 1, hi)
+
+fn fire_jobs(lo: Int, hi: Int, n: Int) -> Unit !{IO} =
+  if lo >= hi then ()
+  else
+    do
+      req_fire(lo, n)
+      fire_jobs(lo + 1, hi, n)
+
+# Allocation between the store and the callback: the collector runs with every handle live.
+fn churn(i: Int, n: Int, acc: List String) -> Int =
+  if i >= n then list_length(acc)
+  else churn(i + 1, n, if i / 50 * 50 == i then [] else Cons(`garbage ${i}`, acc))
+
+fn section_jobs() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    make_jobs(total, 0, 80)
+    print(`jobs: ${c_handle_live()} live after store`)
+    print(`jobs: churn ${churn(0, 20000, [])}`)
+    fire_jobs(0, 80, 3)
+    print(`jobs: total ${ref_read(total)}, ${c_handle_live()} live after fire`)
+    # The handles are gone: a second fire finds each one stale, as a value.
+    fire_jobs(0, 2, 3)
+
+# --- a callback that calls C, which calls it back with the same handle ---
+
+type Nest = (slot: Int, total: Ref Int)
+
+fn on_nest(u: Ptr Const (CHandle Nest), n: Int) -> Unit !{IO} =
+  match c_handle_get(u) with
+  | Ok nest ->
+      do
+        ref_write(nest.total, ref_read(nest.total) + n)
+        if n > 0 then req_fire(nest.slot, n - 1)
+        else
+          match c_handle_free(u) with
+          | Ok _ -> ()
+          | Err e -> print("on_nest free: " ++ why(e))
+  | Err e -> print("on_nest: " ++ why(e))
+
+fn section_nested() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    let h = c_handle_new(Nest(slot = 300, total = total))
+    req_store(300, c_callback(on_nest), cast_ptr(h))
+    req_fire(300, 5)
+    print(`nested: total ${ref_read(total)}, ${c_handle_live()} live`)
+
+# --- a handle made in a task, and one made in a callback, used after both are gone ---
+
+fn spawn_one(total: Ref Int, slot: Int) -> Unit !{IO} =
+  with_scope(\scope -> task_spawn(scope, \_ -> req_store(slot, c_callback(on_job), cast_ptr(new_job(slot, total)))))
+
+# The callback makes the handle that a later fire uses.
+fn on_maker(u: Ptr Const (CHandle (Ref Int)), n: Int) -> Unit !{IO} =
+  match c_handle_get(u) with
+  | Ok total ->
+      do
+        req_store(400 + n, c_callback(on_job), cast_ptr(new_job(400 + n, total)))
+        match c_handle_free(u) with
+        | Ok _ -> ()
+        | Err e -> print("on_maker free: " ++ why(e))
+  | Err e -> print("on_maker: " ++ why(e))
+
+fn section_lifetimes() -> Unit !{IO} =
+  do
+    let total = ref_new(0)
+    spawn_one(total, 350)
+    print(`lifetimes: ${c_handle_live()} live, made in a task`)
+    req_store(399, c_callback(on_maker), cast_ptr(c_handle_new(total)))
+    req_fire(399, 2)
+    print(`lifetimes: ${c_handle_live()} live, made in a callback`)
+    print(`lifetimes: churn ${churn(0, 20000, [])}`)
+    req_fire(350, 1)
+    req_fire(402, 1)
+    print(`lifetimes: total ${ref_read(total)}, ${c_handle_live()} live`)
+
+# --- a word of 0 is a live value, not a free slot ---
+
+fn read_int(p: Ptr Const (CHandle Int)) -> String !{IO} =
+  match c_handle_get(p) with
+  | Ok n -> `Ok ${n}`
+  | Err e -> why(e)
+
+fn read_unit(p: Ptr Const (CHandle Unit)) -> String !{IO} =
+  match c_handle_get(p) with
+  | Ok _ -> "Ok ()"
+  | Err e -> why(e)
+
+fn read_bool(p: Ptr Const (CHandle Bool)) -> String !{IO} =
+  match c_handle_get(p) with
+  | Ok b -> `Ok ${b}`
+  | Err e -> why(e)
+
+fn free_int(p: Ptr Const (CHandle Int)) -> String !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> "freed"
+  | Err e -> why(e)
+
+fn free_bool(p: Ptr Const (CHandle Bool)) -> String !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> "freed"
+  | Err e -> why(e)
+
+fn section_zero() -> Unit !{IO} =
+  do
+    let hi = c_handle_new(0)
+    let hu = c_handle_new(())
+    let hb = c_handle_new(false)
+    print(`zero: churn ${churn(0, 20000, [])}`)
+    print(`zero: ${read_int(hi)}, ${read_unit(hu)}, ${read_bool(hb)}, ${c_handle_live()} live`)
+    print(`zero: ${free_int(hi)}, ${free_int(hi)}`)
+    print(`zero: ${free_bool(hb)}, ${c_handle_live()} live`)
+    cast_free_unit(hu)
+
+fn cast_free_unit(p: Ptr Const (CHandle Unit)) -> Unit !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> print("zero: unit freed")
+  | Err e -> print("zero: unit " ++ why(e))
+
+# --- stale, double free, wrong type, a forged number ---
+
+fn as_bool(p: Ptr Const (CHandle Int)) -> Ptr Const (CHandle Bool) = cast_ptr(p)
+
+fn section_errors() -> Unit !{IO} =
+  do
+    let h = c_handle_new(7)
+    print(`errors: get ${read_int(h)}`)
+    print(`errors: as Bool: get ${read_bool(as_bool(h))}, free ${free_bool(as_bool(h))}, then get ${read_int(h)}`)
+    print(`errors: free ${free_int(h)}`)
+    print(`errors: after free: get ${read_int(h)}, free ${free_int(h)}`)
+    print(`errors: the number 0: get ${read_int(ptr_from_int(0))}, free ${free_int(ptr_from_int(0))}`)
+    print(`errors: ${c_handle_live()} live`)
+
+fn main() -> Unit !{IO} =
+  do
+    section_jobs()
+    section_nested()
+    section_lifetimes()
+    section_zero()
+    section_errors()
+    print(`end: ${c_handle_live()} live`)

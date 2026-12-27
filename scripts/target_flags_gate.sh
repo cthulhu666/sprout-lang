@@ -22,6 +22,10 @@
 #                target, one referenced from a lambda, a top-level `let` and two functions has exactly one
 #                outer thunk, one inner function and no pre-pass warning, and a module that has it, or it
 #                and a struct extern call, references the ABI marker once.
+#   Handles:     a `c_handle_*` program (docs/c-handles-v0.md §3, §7) needs 64-bit pointers: with a
+#                64-bit target, an unreadable but 64-bit one or none, it compiles and declares the
+#                runtime symbols; with a 32-bit triple (`i686`, `armv7`, `wasm32`, `riscv32`) it is the
+#                error naming the call and the target, `c_handle_live` included.
 #   Usage:       `--target` with no value, or `--target=` with none, is a usage error, on stderr,
 #                nonzero, nothing on stdout; `--target=<triple>` is `--target <triple>`.
 #   Check:       `--phase check` takes the flags and ignores them.
@@ -250,6 +254,33 @@ if [ "$EMIT_RC" -eq 0 ]; then
 else
   bad "a struct callback: --phase check gives no error"; head -3 "$TMPD/cbt3.err"
 fi
+
+# C value handles need 64-bit pointers. A target the C classifier does not know is no reason to refuse:
+# only a 32-bit one is.
+emit hd0 --emit-ir "$STDLIB" "$FIX/handle_ops.spr"
+emit hd1 --emit-ir --target x86_64-unknown-linux-gnu "$STDLIB" "$FIX/handle_ops.spr"
+emit hd2 --emit-ir --target riscv64-unknown-linux-gnu "$STDLIB" "$FIX/handle_ops.spr"
+if [ -s "$TMPD/hd0.ll" ] && [ -s "$TMPD/hd1.ll" ] && [ -s "$TMPD/hd2.ll" ] \
+   && grep -q 'declare i128 @sprout_chandle_get' "$TMPD/hd0.ll" "$TMPD/hd1.ll" "$TMPD/hd2.ll"; then
+  pass "c_handle compiles with no target, a known 64-bit one and an unknown 64-bit one"
+else
+  bad "c_handle compiles with a 64-bit or no target"; head -3 "$TMPD/hd0.err" "$TMPD/hd2.err"
+fi
+for triple in i686-unknown-linux-gnu armv7-unknown-linux-gnueabihf wasm32-unknown-unknown riscv32-unknown-none \
+              thumbv7m-none-eabi x86_64-unknown-linux-gnux32; do
+  emit hd3 --emit-ir --target "$triple" "$STDLIB" "$FIX/handle_ops.spr"
+  if [ "$EMIT_RC" -ne 0 ] && [ ! -s "$TMPD/hd3.ll" ] && grep -qF "needs 64-bit pointers: target \`$triple\`" "$TMPD/hd3.err"; then
+    pass "c_handle_new on 32-bit target $triple is refused, naming it"
+  else
+    bad "c_handle_new on 32-bit target $triple is refused"; head -3 "$TMPD/hd3.err"
+  fi
+  emit hd4 --emit-ir --target "$triple" "$STDLIB" "$FIX/handle_live_only.spr"
+  if [ "$EMIT_RC" -ne 0 ] && grep -qF 'c_handle_live needs 64-bit pointers' "$TMPD/hd4.err"; then
+    pass "c_handle_live on 32-bit target $triple is refused"
+  else
+    bad "c_handle_live on 32-bit target $triple is refused"; head -3 "$TMPD/hd4.err"
+  fi
+done
 
 # --declare-all-externs keeps the error: it declares every extern, so it needs the target.
 emit all --emit-ir --declare-all-externs "$STDLIB" "$FIX/no_main.spr"
