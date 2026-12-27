@@ -576,8 +576,10 @@ the program still type-checks as consume-exactly-once clean. Sprout has no
 destructors, so closing this requires release-on-drop in the scheduler rather than
 a typing rule. Until it exists, do not cancel a scope whose tasks hold a linear
 resource across a park, and do not let a `with_timeout` body create one it holds
-across a park. Lending is safe: a `with_timeout` body is a `local` closure, so the
-caller keeps a borrowed value and releases it after either outcome.
+across a park. A drain loop holds a `CListener` across the park in `c_listener_wait`,
+so it is ended by `c_listener_stop`, never by cancelling its scope. Lending is safe: a
+`with_timeout` body is a `local` closure, so the caller keeps a borrowed value and
+releases it after either outcome.
 
 **Deferred (rejected with a diagnostic, never silently accepted):**
 
