@@ -35,14 +35,15 @@ export type TargetArg (..) =
   | KnownTarget Target
 
 # The target a triple names, or Nothing when its architecture or its OS is not one of the five
-# ABIs, or its pointers are 32-bit (`x32`, `ilp32`). The architecture is the first component; the OS is the first later component that
-# starts with a known OS name, so `darwin24.6.0` and `macosx15.0.0` read.
+# ABIs, or its pointers are 32-bit (`x32`, `n32`, `ilp32`). The architecture is the first component;
+# the OS is the first later component that starts with a known OS name, so `darwin24.6.0` and
+# `macosx15.0.0` read.
 export fn parse_triple(raw: String) -> Maybe Target =
   match string.split("-", raw) with
   | [] -> Nothing
   | [arch_text | rest] ->
-      # The `x32` and `ilp32` environments run these architectures with 32-bit pointers, which none of the
-      # five ABIs describes.
+      # The `x32`, `n32` and `ilp32` environments run these architectures with 32-bit pointers, which
+      # none of the five ABIs describes.
       if any(is_narrow_abi, rest) then Nothing
       else
         let Just arch = arch_of(arch_text) else Nothing
@@ -60,26 +61,33 @@ fn os_of(component: String) -> Maybe Os =
   else if string.starts_with("windows", component) then Just(Windows)
   else Nothing
 
-# Whether the architecture of a triple has pointers narrower than 64 bits, read from its name: the
-# five ABIs above are 64-bit, and any other triple reaches here as `UnknownTarget`. A deny-list of
-# the 32-bit architectures LLVM names, so an architecture it does not list (`riscv64`, `s390x`) counts
-# as 64-bit, and the `x32` ABI of x86-64 and `ilp32` ones are named by their environment.
+# Whether a triple has pointers narrower than 64 bits, read from its name: the five ABIs above are
+# 64-bit, and any other triple reaches here as `UnknownTarget`. A deny-list of the 32-bit architectures
+# LLVM names, so an architecture it does not list (`riscv64`, `s390x`) counts as 64-bit; the `x32`,
+# `n32` and `ilp32` ABIs of 64-bit architectures are named by their environment. Components compare
+# in lower case, as LLVM reads them.
 export fn has_narrow_pointers(raw: String) -> Bool =
-  match string.split("-", raw) with
+  match string.split("-", string.to_lower_ascii(raw)) with
   | [] -> false
-  | [arch_text | rest] -> is_narrow_arch(string.to_lower_ascii(arch_text)) || any(is_narrow_abi, rest)
+  | [arch_text | rest] -> is_narrow_arch(arch_text) || any(is_narrow_abi, rest)
 
 fn is_narrow_arch(a: String) -> Bool =
   string.ends_with("32", a)
+    || list_member(a, narrow_arch_names)
     || (any(\prefix -> string.starts_with(prefix, a), narrow_arch_prefixes) && !string.contains("64", a)
         && a != "sparcv9")
+
+# 32-bit architectures with no `32` in the name, whole names so `arc` is not `arc64` and `spir` not `spirv`.
+let narrow_arch_names: List String =
+  ["nvptx", "spir", "r600", "lanai", "csky", "arc", "xcore", "dxil", "tce", "tcele"]
 
 let narrow_arch_prefixes: List String =
   ["i386", "i486", "i586", "i686", "x86", "arm", "thumb", "mips", "powerpc", "ppc", "sparc", "hexagon",
    "xtensa", "avr", "msp430", "m68k"]
 
 fn is_narrow_abi(component: String) -> Bool =
-  string.ends_with("x32", component) || string.ends_with("ilp32", component)
+  let c = string.to_lower_ascii(component)
+  in string.ends_with("x32", c) || string.ends_with("abin32", c) || string.ends_with("ilp32", c)
 
 export fn target_arg(raw: String) -> TargetArg =
   match parse_triple(raw) with

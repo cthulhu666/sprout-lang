@@ -12766,7 +12766,7 @@ fn typecheck_fn_group(
               match r with
               | GroupSettledErr pos msg -> GroupErr(pos, msg)
               | GroupSettledOk settled read_row ->
-                  let (new_out, new_env, new_env_ftv) = commit_group_members(list_map(member_with_rows(read_row, _), inferred),
+                  let (new_out, new_env, new_env_ftv) = commit_group_members(list_map(member_with_rows(read_row, settled.eff_subst, global_env_dict(env), _), inferred),
                                                                              settled.schemes, final_subst, env, env_ftv, out)
                   in GroupOk(new_out, new_env, final_subst, alias_env, new_env_ftv)
 
@@ -12775,10 +12775,13 @@ type GroupSettled =
   | GroupSettledOk unifier.Boundary unifier.RowReader
   | GroupSettledErr source.SourcePos String
 
-# A member whose body holds a `handle` with its branch rows read; any other member as it is.
-fn member_with_rows(read_row: unifier.RowReader, m: (Int, FnInferred)) -> (Int, FnInferred) =
+# A member whose body holds a `handle` with its branch rows read, and a `c_handle_new` with its effect
+# rows read; any other member as it is.
+fn member_with_rows(read_row: unifier.RowReader, eff_subst: Dict String types.Effect,
+                    env: Dict String types.Scheme, m: (Int, FnInferred)) -> (Int, FnInferred) =
   let (i, FnInferred decl body ty fwd constraints ftv gate boundary) = m
-  in (i, FnInferred(decl, rows_read(boundary.handles, read_row, body), ty, fwd, constraints, ftv, gate, boundary))
+  in (i, FnInferred(decl, handle_new_rows_read(eff_subst, env, rows_read(boundary.handles, read_row, body)),
+                    ty, fwd, constraints, ftv, gate, boundary))
 
 # Each `handle` branch's row, read as the solve read it (`unifier.solve_handles`), so codegen can
 # tell a branch that cannot perform a label from one that can. Called once per body, after its
@@ -12799,6 +12802,25 @@ fn rows_read(handles: List unifier.HandleObligation, read_row: unifier.RowReader
   match handles with
   | Nil -> e
   | _ -> resolve_handle_rows(read_row, e)
+
+# The type of each `c_handle_new` call, its effect rows read under the final effect substitution. The key
+# of a handle is the exact type the call's pointer names (`chandle_key.payload_type`), and a pure function
+# stored where the pointer says `!{IO}` has a flexible row in the typed AST until the solve settles it. A
+# row left unsettled reads at its floor, as a message reads it. A program that does not declare the
+# intrinsics is not walked.
+fn handle_new_rows_read(eff_subst: Dict String types.Effect, env: Dict String types.Scheme,
+                        e: typed_ast.TypedExpr) -> typed_ast.TypedExpr =
+  if !dict_member(types.arity_marker_key(source.foreign_handle_new_name), env) then e
+  else maybe_with_default(e, handle_new_rows_shared(eff_subst, e))
+
+fn handle_new_rows_shared(eff_subst: Dict String types.Effect, e: typed_ast.TypedExpr) -> Maybe typed_ast.TypedExpr =
+  let inner = typed_ast.map_children_shared(handle_new_rows_shared(eff_subst, _), e)
+  in match maybe_with_default(e, inner) with
+     | typed_ast.TCall (typed_ast.TVar name vt vpos) args t pos ->
+         if name == source.foreign_handle_new_name
+         then Just(typed_ast.TCall(typed_ast.TVar(name, vt, vpos), args, unifier.type_at_floor(eff_subst, t), pos))
+         else inner
+     | _ -> inner
 
 fn handle_branch_with_row(read_row: unifier.RowReader, b: typed_ast.THandleBranch) -> typed_ast.THandleBranch =
   let typed_ast.THandleBranch op params body row pos = b
@@ -13287,8 +13309,9 @@ fn typecheck_decl(
                         | Just (bp, bm) -> TypedDeclErr(bp, bm)
                         | Nothing ->
                             finish_let_decl(name, expr,
-                              rows_read(handles, read_row,
-                                        resolve_dispatch_typed_expr(global_env_dict(env), s1, set_empty(), typed_expr)),
+                              handle_new_rows_read(es_cap, global_env_dict(env),
+                                rows_read(handles, read_row,
+                                          resolve_dispatch_typed_expr(global_env_dict(env), s1, set_empty(), typed_expr))),
                               s1, let_pos, env, bound_env, env_ftv, es_cap, state.variances)
   | ast.AliasDecl _ _ _ _ ->
       TypedDeclOk(typed_ast.TPassThrough(decl), env, env_ftv, subst)
@@ -14591,6 +14614,21 @@ fn bound_fix(callee: String, scheme: types.Scheme, v: String, env: Dict String t
 fn written_var(sig: types.Scheme, scheme: types.Scheme, v: String) -> Maybe String =
   let renaming = var_renaming(sig, types.scheme_type(scheme))
   in find(\w -> dict_get(w, renaming) == Just(v), types.scheme_vars(sig))
+
+# Each variable of `name`'s committed scheme to the name its written signature gives it, for a
+# diagnostic after inference that shows a type the author wrote. A variable the signature does not
+# write (an unannotated parameter's) has no entry.
+export fn written_var_names(name: String, env: Dict String types.Scheme) -> Dict String String =
+  match (dict_get(types.written_sig_key(name), env), dict_get(name, env)) with
+  | (Just sig, Just scheme) ->
+      let renaming = var_renaming(sig, types.scheme_type(scheme))
+      in list_fold(written_entry(renaming, _, _), dict_empty(), types.scheme_vars(sig))
+  | _ -> dict_empty()
+
+fn written_entry(renaming: Dict String String, acc: Dict String String, w: String) -> Dict String String =
+  match dict_get(w, renaming) with
+  | Just v -> if types.is_generated_var(w) then acc else dict_set(v, w, acc)
+  | Nothing -> acc
 
 fn bound_violation_msg(f: String, fix: BoundFix, reason: String) -> String =
   match fix with
@@ -16180,7 +16218,7 @@ fn instance_method_checked(
               obligations <- unifier.take_bound_obligations(state)
               unpacks <- unifier.take_decl_unpacks(state)
               lin <- unifier.get_lin_tables(state)
-              let typed_read = rows_read(handles, read_row, typed_body)
+              let typed_read = handle_new_rows_read(es_cap, body_env, rows_read(handles, read_row, typed_body))
               finish_instance_method(name, label, params, ret_maybe, eff_maybe, body_env, s2, inst_type,
                 typed_read, env, inst_constraints, method_constraints,
                 LinearGate(owner = label_text(label), module = head.module, bounds = bounds, head = head, prog_to_fresh = prog_to_fresh,

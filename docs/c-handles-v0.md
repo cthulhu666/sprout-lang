@@ -160,7 +160,9 @@ dropped.
   pointee: `c_handle_new(v: a) -> Ptr Const (CHandle a)` and
   `c_handle_get(p: Ptr m (CHandle a)) -> Result CHandleError a`. At `c_handle_get` the type comes
   from the callback's own parameter annotation, ground by `c_callback`'s rule. At `c_handle_new`
-  the value's inferred type must be ground.
+  the `a` of the call's result type must be ground. It is the key, not the argument's own type:
+  effect subsumption lets a pure function stand where the result says `!{IO}`, and the reader's
+  pointer type is the `!{IO}` one.
   - **The rule.** At every call of `c_handle_new`, `c_handle_get` and `c_handle_free`, `a` is ground
     once the enclosing binding group is solved. It is checked after solving, not when the call is
     inferred: a post-pass over the solved typed AST (`checker.enforce_c_handles`), as the callback
@@ -170,7 +172,8 @@ dropped.
     (`callback_not_a_value_msg`). `c_handle_live` takes no key and has no type to check; it is an
     ordinary extern, usable as a value.
   - **The key is exact type identity.** A dedicated encoder over `types.Type`, not the diagnostic
-    printer: fully parenthesised; canonical names (`type_id_name`); phantom arguments kept; every
+    printer: fully parenthesised; canonical names (`type_id_name`, which for a file with no `module`
+    header or a REPL `:load` start with `$`: `$entry.Job`, `$loaded.Job`); phantom arguments kept; every
     `TFunc`'s `Ownership` kept (parameter ownership is invariant, `unifier.unify_tfunc_owned`, so
     erasing it would let a `File -> Unit` come back as `borrowing File -> Unit` and close a file
     twice); closed effect rows kept in `types.effect_row` order (erasing them would launder an
@@ -178,7 +181,8 @@ dropped.
     wraps by name and arguments. An open row variable, a type variable or a skolem is not ground.
     Subsumption does not apply through a handle: the reader names the exact type the creator stored,
     through an annotated helper if needed (§6).
-  - **Where it is computed.** In `ast_to_ir`, from the call's final type, with the same encoder; a
+  - **Where it is computed.** In `ast_to_ir`, from the pointer's final type (the call's result for
+    `new`, its argument for `get` and `free`), with the same encoder; a
     non-ground type there is an `Err` backstop for paths that skip the post-pass (`:type`).
   - **Its symbol.** One global per key, `@"__sprout_chandle.<key>" = linkonce_odr constant`, never
     `unnamed_addr`: the address is the identity, as for effect labels (`effect_label_global`). The
@@ -278,8 +282,9 @@ The caller keeps `errs` and reads it after each `wgpuInstanceProcessEvents`; the
 
 Checker errors, reported at the call:
 - ``c_handle_new: the value's type `List t` is not concrete; give it a type with an annotated helper``
-- ``c_handle_get: the handle's type `t` is not concrete; name it in the pointer's annotation``, and
-  the same for `c_handle_free`
+- ``c_handle_get: the handle's type `a` is not concrete; name it in the pointer's annotation``, and
+  the same for `c_handle_free` (`a` is the name the function's signature wrote; `t` for a variable it
+  did not)
 - ``c_handle_new: the value's type `File` is linear; C may call back any number of times``, and the
   same for `c_handle_get` and `c_handle_free` (not the generic "add `where linear a`" advice, which
   spec §5.8's phantom rule would otherwise print for a stdlib intrinsic)

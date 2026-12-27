@@ -101,8 +101,9 @@ fn is_nonallocating_read(fname: String) -> Bool =
 # (4342-4437); every one had drifted ~1100 lines out of date by 2026-08-19 while
 # still reading as authoritative — the same rot that had test_ir_rooting.spr's
 # Test 21 naming a function deleted three commits earlier.  Grep the name.
-# This list is now the WHOLE of unboxed_maybe_extern_name — every CPR variant
-# the codegen can emit is non-allocating.  It had two exclusions until
+# The first four names are the WHOLE of unboxed_maybe_extern_name — every CPR
+# variant the codegen can emit is non-allocating.  `sprout_chandle_get` is no
+# CPR variant: ast_to_ir emits it directly for `c_handle_get`.  The list had two exclusions until
 # 2026-08-19 (regex_find_match_unboxed, which built its Match via sprout_make2,
 # and term_read_line_unboxed, which registered a cstr); both were deleted rather
 # than kept as triggers, so there is no allocating variant left to exclude.

@@ -1,0 +1,19 @@
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+
+# A file with no `module` header names its types `$entry.<T>`: they are types like any other, so a
+# handle to one is keyed, not refused as not concrete (docs/c-handles-v0.md §5).
+
+type Job = (id: Int)
+
+fn make(id: Int) -> Ptr Const (CHandle Job) !{IO} = c_handle_new(Job(id = id))
+
+fn main() -> Unit !{IO} =
+  do
+    let p = make(7)
+    match c_handle_get(p) with
+    | Ok job -> print(`got ${job.id}`)
+    | Err _ -> print("err")
+    match c_handle_free(p) with
+    | Ok _ -> print("freed")
+    | Err _ -> print("stale")
+    print(`live ${c_handle_live()}`)

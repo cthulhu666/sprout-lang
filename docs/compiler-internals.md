@@ -757,8 +757,11 @@ by `ast_to_ir.translate_handle_call`, beside `c_callback`'s `translate_call_site
   message, and `infer_var` rejects the three as values (`source.handle_value_message`).
 - **The key is `chandle_key.key_of`**, an exact type identity: canonical names, parenthesised, each
   function's ownership and closed effect row, a thunk apart from `() -> R`. It is not
-  `types.type_to_string`, which drops modules and parentheses. `ast_to_ir` computes it from the final
-  argument type (`chandle_key.payload_type`); a type with no key there is an `Err` backstop.
+  `types.type_to_string`, which drops modules and parentheses. `ast_to_ir` computes it from the
+  pointer's final type (`chandle_key.payload_type`: the call's result for `new`, its argument for the
+  others, since effect subsumption lets the argument's own type differ); a type with no key there is
+  an `Err` backstop. Only a skolem or an existential head has no key among the `$` names: a file with
+  no `module` header names its types `$entry.<T>`.
 - **Ops.** `IRChandleKey(r, key)` is `r = ptrtoint ptr @"__sprout_chandle.<key>" to i64`; the global is
   `linkonce_odr constant i8 0`, never `unnamed_addr`, written once per module (`walk_chandle_global`),
   so every module that names a type agrees on one address. `IRChandleLive(r)` calls
@@ -775,9 +778,10 @@ by `ast_to_ir.translate_handle_call`, beside `c_callback`'s `translate_call_site
 - **User names.** A user `extern fn c_handle_*` is `bundler.foreign_decl_error`; one named
   `sprout_chandle_*` is `extern_header_conflict` (`chandle_runtime_names`). A user's own `fn
   c_handle_new` in another module is a different canonical name and is untouched.
-- **32-bit targets.** `translate_handle_call` refuses all four when the driver's target has 32-bit
-  pointers (`target.has_narrow_pointers`, read off the triple for the ones `parse_triple` does not
-  know; `x32` and `ilp32` triples no longer parse). No target, or a 64-bit one, is accepted.
+- **32-bit targets.** `translate_handle_call` and `translate_handle_live_call` refuse all four when
+  the driver's target has 32-bit pointers (`target.has_narrow_pointers`, read off the lower-cased
+  triple for the ones `parse_triple` does not know; `x32`, `n32` and `ilp32` triples no longer
+  parse). No target, or a 64-bit one, is accepted.
 
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 

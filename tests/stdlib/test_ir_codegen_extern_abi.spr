@@ -255,6 +255,34 @@ let handle_clash_src =
   "    let p = c_handle_new(1)\n" ++
   "    print(to_string(sprout_chandle_live()))\n"
 
+# A pure function stored where the pointer says `!{IO}`: the key is the pointer's type, not the argument's.
+let handle_subsume_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get)\n" ++
+  "fn inc(x: Int) -> Int = x + 1\n" ++
+  "fn make() -> Ptr Const (CHandle (Int -> Int !{IO})) !{IO} = c_handle_new(inc)\n" ++
+  "fn make2() -> Ptr Const (CHandle (Int -> Int !{IO})) !{IO} = c_handle_new(\\x -> x + 2)\n" ++
+  "fn read(p: Ptr Const (CHandle (Int -> Int !{IO}))) -> Bool !{IO} =\n" ++
+  "  match c_handle_get(p) with\n" ++
+  "  | Ok _ -> true\n" ++
+  "  | Err _ -> false\n" ++
+  "fn main() -> Unit !{IO} = print(to_string(read(make()) && read(make2())))\n"
+
+# A file with no `module` header: its types are named `$entry.<T>`, and are still types.
+let handle_headerless_src =
+  "import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get, c_handle_free)\n" ++
+  "type Job = (id: Int)\n" ++
+  "fn make(j: Job) -> Ptr Const (CHandle Job) !{IO} = c_handle_new(j)\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = make(Job(id = 1))\n" ++
+  "    match c_handle_get(p) with\n" ++
+  "    | Ok j -> print(to_string(j.id))\n" ++
+  "    | Err _ -> print(\"err\")\n" ++
+  "    match c_handle_free(p) with\n" ++
+  "    | Ok _ -> print(\"freed\")\n" ++
+  "    | Err _ -> print(\"stale\")\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 # The text of the thunk `name` defines, from its `define` to the closing brace.
@@ -632,6 +660,13 @@ fn main() -> Unit !{IO} =
                       has(hd, "chr_ok_") && has(hd, "chr_stale_") && has(hd, "chr_wrong_") && has(hd, "chr_join_"))
           ok_hd <- ir_verify.clang_verifies_ir(hd)
           assert_true(state, "H6: clang accepts the module", ok_hd)
+          hs <- program_ir(root, "handle_subsume", handle_subsume_src)
+          assert_true(state, "H9: a pure function stored as an !{IO} handle has the one !{IO} key, none pure",
+                      count_of("@\"__sprout_chandle.(-> own Int Int !{IO})\" = linkonce_odr constant i8 0\n", hs) == 1
+                        && !has(hs, "__sprout_chandle.(-> own Int Int !{})"))
+          hh <- program_ir(root, "handle_headerless", handle_headerless_src)
+          assert_true(state, "H10: a type of a file with no module header is keyed, not refused",
+                      has(hh, "@\"__sprout_chandle.$entry.Job\" = linkonce_odr constant i8 0\n"))
           hp <- program_ir(root, "handles_plain", handle_plain_src)
           assert_false(state, "H7: a program with no c_handle names no handle symbol", has(hp, "sprout_chandle"))
           hc <- program_ir(root, "handle_clash", handle_clash_src)

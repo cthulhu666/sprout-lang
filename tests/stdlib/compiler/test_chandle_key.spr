@@ -70,6 +70,11 @@ fn main() -> Unit !{IO} =
     check_eq("a variable in a function result has no key",
       key(arrow(int_t(), var("a"), types.effect_pure, types.OwnConsume)), "none"),
     check_eq("a skolem has no key", key(con("$sk3_a")), "none"),
+    check_eq("an existential head has no key", key(con("$ex_a_1")), "none"),
+    check_eq("a type of a file with no module header is keyed", key(con("$entry.Job")), "$entry.Job"),
+    check_eq("a type of a REPL :load is keyed", key(con("$loaded.Job")), "$loaded.Job"),
+    check_eq("such a type inside an application is keyed",
+      key(list_of(con("$entry.Job"))), "(List $entry.Job)"),
     check_eq("an open effect row has no key",
       key(arrow(int_t(), unit_t(), types.effect_row(["IO"], ["e"]), types.OwnConsume)), "none"),
     check_true("a ground type is ground", chandle_key.is_ground(list_of(int_t()))),
@@ -78,5 +83,14 @@ fn main() -> Unit !{IO} =
       chandle_key.show(app(con("main.Box"), list_of(var("$t12")))), "Box (List t)"),
     check_eq("a diagnostic shows an arrow's ownership and effect",
       chandle_key.show(arrow(int_t(), unit_t(), types.effect_io, types.OwnBorrow)), "borrowing Int -> Unit !{IO}"),
-    check_eq("a diagnostic keeps the name an author wrote", chandle_key.show(list_of(var("a"))), "List a")
+    check_eq("a diagnostic keeps the name an author wrote", chandle_key.show(list_of(var("a"))), "List a"),
+    check_eq("a made variable is shown as the name its signature wrote",
+      chandle_key.show_named(dict_set("$t12", "a", dict_empty()), app(con("main.Box"), var("$t12"))), "Box a"),
+    check_eq("a made variable the signature did not write stays `t`",
+      chandle_key.show_named(dict_set("$t12", "a", dict_empty()), list_of(var("$t13"))), "List t"),
+    check_eq("a skolem is shown as its binder's written name",
+      chandle_key.show(list_of(con("$sk3_a_1"))), "List a"),
+    check_eq("a skolem whose binder has no index is shown as the binder",
+      chandle_key.show(list_of(con("$sk3_a"))), "List a"),
+    check_eq("a skolem with no binder is `t`", chandle_key.show(list_of(con("$sk3"))), "List t")
   ])

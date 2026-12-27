@@ -4627,8 +4627,8 @@ fn translate_call_site_intrinsic(fname: String, call_pos: source.SourcePos,
   then translate_unsafe_pure_call(args, params, env, idx, cur_label, cur_ops, captures)
   else if fname == source.foreign_callback_name
   then translate_callback_call(args, env, idx, cur_label, cur_ops)
-  else if source.is_keyed_handle_name(fname) || fname == source.foreign_handle_live_name
-  then translate_handle_call(fname, call_pos, args, params, env, idx, cur_label, cur_ops, captures)
+  else if fname == source.foreign_handle_live_name
+  then translate_handle_live_call(env, idx, cur_label, cur_ops)
   else if source.is_foreign_intrinsic(fname)
   then translate_foreign_call(fname, args, params, env, idx, cur_label, cur_ops, captures)
   else translate_bits_call(fname, args, params, env, idx,
@@ -5063,6 +5063,10 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
             # callable at the call site, as in the captures branch above.
             translate_closure_call(sprout_ir.param_ssa(fname), args, params, env, idx,
                                    cur_label, cur_ops, captures)
+          # The keyed handle calls take their key from the call's type, which the
+          # value-position dispatcher below has no call to read it from.
+          else if source.is_keyed_handle_name(fname)
+          then translate_handle_call(fname, call_pos, args, call_ty, params, env, idx, cur_label, cur_ops, captures)
           # A builtin whose lowering the call site chooses — see
           # is_call_site_intrinsic.  Routed through one dispatcher so the
           # eta-expansion path can reuse it for a reference in VALUE position.
@@ -8032,44 +8036,48 @@ fn callback_not_a_value_msg(pos: source.SourcePos) -> String =
 fn handle_not_a_value_msg(name: String, pos: source.SourcePos) -> String =
   `ast_to_ir: internal error: '${name}' used as a first-class value (line ${int_to_string(pos.line)}, column ${int_to_string(pos.column)}); infer rejects it`
 
-# A call of `c_handle_new`, `c_handle_get`, `c_handle_free` or `c_handle_live` (docs/c-handles-v0.md §7).
-# The first three pass the address of the global of the call's type key (`IRChandleKey`) as a hidden
-# argument to `sprout_chandle_*`; `c_handle_live` is a call with none. The key comes from the call's
-# final argument type, with the encoder the checker's groundness rule uses, so a type that reaches here
+# A call of `c_handle_new`, `c_handle_get` or `c_handle_free` (docs/c-handles-v0.md §7). Each passes the
+# address of the global of the call's type key (`IRChandleKey`) as a hidden argument to
+# `sprout_chandle_*`. The key comes from the pointer's type, the call's result for `new` and its argument
+# for the others, with the encoder the checker's groundness rule uses, so a type that reaches here
 # unground is an `Err`, for a path that skipped `checker.enforce_c_handles`. A target with 32-bit
 # pointers cannot hold the handle word in a `void*` (docs/c-handles-v0.md §3 premise 9).
 fn translate_handle_call(fname: String, call_pos: source.SourcePos, args: List typed_ast.TypedExpr,
-                         params: List String, env: TxEnv, idx: Int,
+                         call_ty: types.Type, params: List String, env: TxEnv, idx: Int,
                          cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                          captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
-  if fname == source.foreign_handle_live_name
-  then
-    do
-      try handle_pointer_width_error(fname, env.prog.target)
+  let Just payload = chandle_key.payload_type(fname, args, call_ty)
+        else Err(`ast_to_ir: internal error: ${fname} (line ${int_to_string(call_pos.line)}) takes one handle or value, not (${string.join(", ", list_map(\a -> chandle_key.show(typed_ast.typed_expr_type(a)), args))})`)
+      Just key = chandle_key.key_of(payload)
+        else Err(`ast_to_ir: internal error: ${fname} on the type \`${chandle_key.show(payload)}\`, which is not ground; checker.enforce_c_handles rejects it`)
+  in do
+       try handle_pointer_width_error(fname, env.prog.target)
+       (blocks, lbl, ops, arg_names, idx1) <-
+         translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
+       let [subject] = arg_names else Err(`ast_to_ir: internal error: ${fname} has the wrong number of arguments`)
+       let key_ssa = fresh_name(idx1)
+       let ops1 = list_builder_add(sprout_ir.IRChandleKey(key_ssa, key), ops)
+       handle_call_tail(fname, payload, subject, key_ssa, blocks, lbl, ops1, idx1 + 1, env)
+
+# `c_handle_live()`: a call of no key and no argument, refused on a 32-bit target as the others are.
+fn translate_handle_live_call(env: TxEnv, idx: Int, cur_label: String, cur_ops: ListBuilder sprout_ir.IROp) ->
+    Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
+  match handle_pointer_width_error(source.foreign_handle_live_name, env.prog.target) with
+  | Err msg -> Err(msg)
+  | Ok _ ->
       Ok((Nil, cur_label, list_builder_add(sprout_ir.IRChandleLive(fresh_name(idx)), cur_ops),
           fresh_name(idx), idx + 1))
-  else
-    let Just payload = chandle_key.payload_type(fname, args)
-          else Err(`ast_to_ir: internal error: ${fname} (line ${int_to_string(call_pos.line)}) takes one handle or value, not (${string.join(", ", list_map(\a -> chandle_key.show(typed_ast.typed_expr_type(a)), args))})`)
-        Just key = chandle_key.key_of(payload)
-          else Err(`ast_to_ir: internal error: ${fname} on the type \`${chandle_key.show(payload)}\`, which is not ground; checker.enforce_c_handles rejects it`)
-    in do
-         try handle_pointer_width_error(fname, env.prog.target)
-         (blocks, lbl, ops, arg_names, idx1) <-
-           translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
-         let [subject] = arg_names else Err(`ast_to_ir: internal error: ${fname} has the wrong number of arguments`)
-         let key_ssa = fresh_name(idx1)
-         let ops1 = list_builder_add(sprout_ir.IRChandleKey(key_ssa, key), ops)
-         handle_call_tail(fname, payload, subject, key_ssa, blocks, lbl, ops1, idx1 + 1, env)
 
+# Every `target.Arch` the compiler knows is 64-bit, so only a triple it cannot read can have 32-bit pointers.
 fn handle_pointer_width_error(fname: String, tgt: target.TargetArg) -> Result String Unit =
   match tgt with
   | target.UnknownTarget raw ->
       if target.has_narrow_pointers(raw)
       then Err(`${fname} needs 64-bit pointers: target \`${raw}\` has narrower ones, and a handle does not fit a \`void*\` there`)
       else Ok(())
-  | _ -> Ok(())
+  | target.NoTarget -> Ok(())
+  | target.KnownTarget _ -> Ok(())
 
 # `new` is one call. `get` and `free` call, then build the `Result` from the status the runtime
 # returns (0 found, 1 stale, 2 wrong type), so the runtime allocates nothing (docs/c-handles-v0.md §7).
@@ -8098,7 +8106,8 @@ fn handle_call_tail(fname: String, payload: types.Type, subject: String, key_ssa
       in handle_result(tag, val, blocks, lbl, ops1, idx + 2, env.prog.ctors)
 
 # `Ok(payload)` on status 0, `Err(Stale)` on 1, `Err(WrongType)` on any other, joined by a phi. Built at
-# the block layer, as `emit_inline_byte_read` is. Uses slots idx..idx+10 and the labels `chr_*_<idx>`.
+# the block layer, as `emit_inline_byte_read` is. Uses slots idx..idx+7 (the next free one is idx + 8) and
+# the labels `chr_*_<idx>`.
 fn handle_result(status: String, payload: String, blocks: List sprout_ir.IRBlock, lbl: String,
                  ops: ListBuilder sprout_ir.IROp, idx: Int, ctors: Dict String sprout_ir.CtorInfo) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =

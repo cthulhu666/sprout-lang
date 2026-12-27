@@ -1,0 +1,33 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CHandle, c_handle_new, c_handle_get, c_handle_free, c_handle_live)
+
+# `c_handle_new` keys the handle by the type the call RESULT names, not by its argument's. A pure
+# function stored where the pointer says `!{IO}` is read back by a reader annotated with the same
+# pointer type: both sides must use the `!{IO}` key, or the read is a WrongType.
+
+fn inc(x: Int) -> Int = x + 1
+
+fn make_named() -> Ptr Const (CHandle (Int -> Int !{IO})) !{IO} = c_handle_new(inc)
+
+fn make_lambda() -> Ptr Const (CHandle (Int -> Int !{IO})) !{IO} = c_handle_new(\x -> x + 2)
+
+fn read(p: Ptr Const (CHandle (Int -> Int !{IO}))) -> Unit !{IO} =
+  match c_handle_get(p) with
+  | Ok f -> print(`ok ${f(10)}`)
+  | Err _ -> print("err")
+
+fn drop(p: Ptr Const (CHandle (Int -> Int !{IO}))) -> Unit !{IO} =
+  match c_handle_free(p) with
+  | Ok _ -> ()
+  | Err _ -> print("free err")
+
+fn main() -> Unit !{IO} =
+  do
+    let a = make_named()
+    let b = make_lambda()
+    read(a)
+    read(b)
+    drop(a)
+    drop(b)
+    print(`live ${c_handle_live()}`)
