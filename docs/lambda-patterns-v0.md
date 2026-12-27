@@ -306,9 +306,7 @@ built diagnostic, each reproduced:
   printer.
 - Gates: no `$` in any expected diagnostic; a paired fixture whose IR matches the workaround
   modulo binder names.
-- Open sub-decision: whether a bare capitalized identifier in a lambda slot becomes a
-  constructor pattern, as in every other pattern position (one test changes,
-  `test_ctor_shadowed_by_param.spr`), or stays a binder.
+- Open sub-decision, §14: what a bare capitalized identifier in a slot means.
 - Canonical spelling is the formatter's: `\ ((a, b)) -> …`.
 
 **Rejected.**
@@ -331,3 +329,49 @@ built diagnostic, each reproduced:
 - A third synthesized prefix; two earlier ones leaked, hence the gates.
 - Arity-carrying function types (BACKLOG "Package C-a") remain the full fix for the abort;
   stage 0 covers the k = 1 half.
+
+## 14. Capitalized names in parameter positions
+
+**Context.** Patterns in `match`, `let`, `where` and `<-` are lexical: a capitalized head is a
+constructor. Parameter lists bind any identifier (spec §5.3), and handle-branch parameters
+reject capitals. Under A'' a lambda slot is a pattern, so `\(Nothing) -> 0` must mean one
+thing. Census, all eight repos: capitalized parameters appear only in six test sites, and
+dotted ones nowhere.
+
+**Decision (2026-12-27): lowercase parameter names, staged.**
+  - PR 1.5 rejects only. `expected_lower_name` runs `expected_ident` (keeping the keyword
+    message), then rejects a capitalized last component, then a dot. It is used by
+    `parse_param`, the lambda shorthand and handle-branch parameters: `fn`, `extern fn`,
+    class and effect signatures, instance methods, lambdas, handlers. The message names both
+    fixes: a lowercase name, or `name: Type`. A dotted lowercase binder is rejected in
+    `parse_ident_pattern` too, for every pattern position.
+  - PR 2: a slot is `parse_pattern`, so a capitalized head is a constructor pattern;
+    `\Ok -> e` is a parse error naming `\(Ok)`. A constructor pattern requires the `@ctor:`
+    marker ("`N` is not a constructor"). The slot hint covers an unknown name, a
+    non-constructor value and a constructor written without its fields.
+
+**Rejected.**
+- *Lambda slots only*: `\Ok` (binder) and `\(Ok)` (pattern) differ; a capitalized `fn`
+  parameter captures a constructor pattern's head in its scope (`qualify_pattern`); the
+  body-less signature forms need a name rule anyway.
+- *Strict slots*: a slot would be a pattern with one exception, in spec, parser and model.
+- *Binder plus warning*: `\(Nothing) -> 0` compiles; `(p)` would differ from `p` in this one
+  position; there is no warning channel.
+- *Error on collision, resolution*: meaning depends on imports, and three check paths never
+  resolve (`docs/prelude-name-identity-v0.md`). Resolution can re-read a binder silently;
+  Rust patched the same rule with the deny lint `bindings_with_variant_name` and E0530.
+- *No change*: a nullary constructor cannot be written at slot top, and `\(Nothing)` binds.
+
+**Consequences.**
+- Rejects programs: six test sites become rejection fixtures; downstream re-checked on each
+  repo's `origin/master` before each PR merges.
+- No accepted program is re-read: 1.5 only rejects, and by 2 every accepted slot is a
+  lowercase name or `_`.
+- `N`, `A` as parameter names go; local `let N = 5` is already rejected.
+- Spec: §5.3's shadowing paragraph, the handle sentence, and the two local-binder sentences
+  in §3.1 change; the Lean snapshot follows. `tree-sitter-sprout` drifts until updated.
+- The `@ctor:` drop in `bind_local_scheme` stays, defensive. Its removal rests on two premises,
+  each needing a test: no capitalized parameter, and no lowercase constructor declaration
+  (`parse_type_constructor_def` has no case check).
+- Top-level `fn` and `let` names, and capitalized `extern fn` names, stay; the `@ctor:` check
+  in PR 2 stops them acting as constructor patterns.
