@@ -67,9 +67,9 @@ int main(void) {
   expect_cloexec(s, "cloexec_socket");
 
   int p[2] = {-1, -1};
-  if (cloexec_pipe(p) != 0) { perror("cloexec_pipe"); return 2; }
-  expect_cloexec(p[0], "cloexec_pipe read end");
-  expect_cloexec(p[1], "cloexec_pipe write end");
+  if (sprout_cloexec_pipe(p) != 0) { perror("sprout_cloexec_pipe"); return 2; }
+  expect_cloexec(p[0], "sprout_cloexec_pipe read end");
+  expect_cloexec(p[1], "sprout_cloexec_pipe write end");
 
   int o = cloexec_open("/dev/null", O_RDONLY, 0);
   expect_cloexec(o, "cloexec_open");

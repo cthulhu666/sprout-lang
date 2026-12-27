@@ -110,7 +110,7 @@ static int cloexec_accept(int fd) {
 /* On failure both ends are -1, so a caller that closes what it holds closes nothing twice. Not
  * static: the listener queues in sprout_scheduler.c make their pipe with it (declared in
  * sprout_scheduler.h). */
-int cloexec_pipe(int fds[2]) {
+int sprout_cloexec_pipe(int fds[2]) {
 #if defined(__linux__)
   if (pipe2(fds, O_CLOEXEC) == 0) return 0;
 #else
@@ -5689,8 +5689,9 @@ long long proc_run_raw(long long argv_val, long long has_stdin, long long stdin_
   }
 
   ProcPipes pp = { {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1} };
-  if (cloexec_pipe(pp.out) < 0 || cloexec_pipe(pp.err) < 0 || (has_stdin && cloexec_pipe(pp.in) < 0) ||
-      cloexec_pipe(pp.exec) < 0 || cloexec_pipe(pp.done) < 0 || cloexec_pipe(pp.stop) < 0) {
+  if (sprout_cloexec_pipe(pp.out) < 0 || sprout_cloexec_pipe(pp.err) < 0 ||
+      (has_stdin && sprout_cloexec_pipe(pp.in) < 0) || sprout_cloexec_pipe(pp.exec) < 0 ||
+      sprout_cloexec_pipe(pp.done) < 0 || sprout_cloexec_pipe(pp.stop) < 0) {
     int saved = errno;
     free(argv); free(path);
     return proc_abort_errno(&pp, stdin_copy, 0, 0, "could not create pipes", saved);
@@ -6796,7 +6797,7 @@ static int sprout_ensure_analysis_service(char** error_out) {
   if (cmd == NULL || *cmd == '\0') cmd = "python3 -m sprout.analysis_service_entrypoint";
   int request_pipe[2] = {-1, -1};
   int response_pipe[2] = {-1, -1};
-  if (cloexec_pipe(request_pipe) != 0 || cloexec_pipe(response_pipe) != 0) {
+  if (sprout_cloexec_pipe(request_pipe) != 0 || sprout_cloexec_pipe(response_pipe) != 0) {
     if (request_pipe[0] >= 0) close(request_pipe[0]);
     if (request_pipe[1] >= 0) close(request_pipe[1]);
     if (response_pipe[0] >= 0) close(response_pipe[0]);
@@ -9901,7 +9902,7 @@ static int async_resolve(const char* host, const char* port,
        * carries exactly one completion byte. Kept here so someone editing the DNS path does
        * not have to be reading the Windows design doc to learn this. */
       int pipefds[2] = { -1, -1 };
-      if (cloexec_pipe(pipefds) == 0) {
+      if (sprout_cloexec_pipe(pipefds) == 0) {
         atomic_store(&req->refcount, 2);
         req->write_fd = pipefds[1];
         atomic_fetch_add(&g_dns_threads_inflight, 1);

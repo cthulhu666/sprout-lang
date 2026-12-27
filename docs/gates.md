@@ -976,7 +976,7 @@ host; an untagged entry is stale on the other. `just linux-run runtime-word-cast
 A program started by `proc_run`, or the analysis service, must not inherit the runtime's sockets,
 pipes or files. Every descriptor the runtime creates is close-on-exec from creation, through the
 `cloexec_*` wrappers in `runtime/sprout_runtime.c` (`cloexec_socket`, `cloexec_accept`,
-`cloexec_pipe`, `cloexec_open`, `cloexec_fopen`), and `sprout_poll_init` uses `EPOLL_CLOEXEC`.
+`sprout_cloexec_pipe`, `cloexec_open`, `cloexec_fopen`), and `sprout_poll_init` uses `EPOLL_CLOEXEC`.
 `fopen`'s `"e"` mode is not used: macOS accepts it and ignores it. Directories go through
 `cloexec_open` plus `fdopendir`.
 

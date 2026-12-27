@@ -48,7 +48,7 @@ static int pipe_has_byte(int rd) {
  * lock makes the reading consistent: the mutex is taken. */
 static void invariant(ListenerState* s, const char* what) {
   pthread_mutex_lock(&s->mu);
-  int want = s->open && (s->count > 0 || s->stopped);
+  int want = s->open && (s->queued > 0 || s->stopped);
   int has = s->rd >= 0 && pipe_has_byte(s->rd);
   int ok = (has == want) && (s->byte_in_pipe == want);
   pthread_mutex_unlock(&s->mu);
@@ -547,7 +547,20 @@ static long long park_body(long long env, long long unit) {
   check(sprout_listener_park(s, 5000) == 1, "the byte stays: a stopped listener never blocks a waiter");
   return 0;
 }
+
+/* ms <= 0 returns 0 at once, without parking or arming a timer: the poller's timer needs ms > 0
+ * (a zero timerfd disarms, so the park would hang on epoll). A fresh open, so no byte is queued. */
+static long long park_nonpositive_body(long long env, long long unit) {
+  (void)env; (void)unit;
+  ListenerState* s = ST(&g_park_slot);
+  long long t0 = now_ms();
+  check(sprout_listener_park(s, 0) == 0, "park with ms == 0 returns 0");
+  check(sprout_listener_park(s, -1) == 0, "park with ms < 0 returns 0");
+  check(now_ms() - t0 < 1000, "a non-positive park returns at once");
+  return 0;
+}
 static long long g_park_env[1] = { (long long)(uintptr_t)park_body };
+static long long g_park_nonpos_env[1] = { (long long)(uintptr_t)park_nonpositive_body };
 
 static void park_task(void) {
   g_park_gen = open_ok(&g_park_slot, 2, 8);
@@ -557,6 +570,44 @@ static void park_task(void) {
   __scope_join(scope);
   long long out[3];
   sprout_listener_close(ST(&g_park_slot), (unsigned long long)g_park_gen, out);
+
+  g_park_slot = NULL;
+  g_park_gen = open_ok(&g_park_slot, 2, 8);
+  scope = __scope_open();
+  __scope_spawn(scope, (long long)(uintptr_t)g_park_nonpos_env);
+  __scope_join(scope);
+  sprout_listener_close(ST(&g_park_slot), (unsigned long long)g_park_gen, out);
+}
+
+/* A pipe write or read that fails unexpectedly leaves `byte_in_pipe` matching the pipe, and the
+ * queue itself is untouched. */
+static void pipe_failures(void) {
+  void* slot = NULL;
+  long long g = open_ok(&slot, 1, 4);
+  ListenerState* s = ST(&slot);
+  long long w[1] = { 5 };
+
+  /* Write failure: the write end is a bad descriptor. The call is still queued, no byte is claimed. */
+  int wr = s->wr;
+  s->wr = -1;
+  sprout_listener_post(&slot, w);
+  check(s->queued == 1 && s->byte_in_pipe == 0, "a failed pipe write queues the call and claims no byte");
+  s->wr = wr;
+  check(sprout_listener_take(s, w) == 1 && w[0] == 5, "the call is still taken");
+  invariant(s, "after a failed write and a take");
+
+  /* Read failure: the byte flag is set but the pipe is empty, so the read gets EAGAIN. */
+  w[0] = 6;
+  sprout_listener_post(&slot, w);
+  char b;
+  check(read(s->rd, &b, 1) == 1, "drain the byte by hand");
+  check(s->byte_in_pipe == 1, "the flag is stale on purpose");
+  check(sprout_listener_take(s, w) == 1 && w[0] == 6, "take still returns the call");
+  check(s->byte_in_pipe == 0, "a read that finds no byte clears the flag");
+  invariant(s, "after a failed read");
+
+  long long out[3];
+  sprout_listener_close(s, (unsigned long long)g, out);
 }
 
 int main(int argc, char** argv) {
@@ -576,6 +627,7 @@ int main(int argc, char** argv) {
     close_while_posting();
     reopen_under_load();
     two_functions_and_unopened();
+    pipe_failures();
   }
   if (g_failed) return 1;
   printf("listeners-%s\n", mode);
