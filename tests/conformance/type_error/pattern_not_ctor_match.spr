@@ -1,0 +1,8 @@
+module main
+
+# The same name as a `match` pattern is not a constructor either.
+
+fn Make(x: Int) -> Int = x
+
+fn main() -> Unit !{IO} = print(match 3 with | Make -> 1 | _ -> 0)
+#~^ ERROR

@@ -1,0 +1,9 @@
+module main
+
+# The same slip at a user function whose parameter is a two-arrow function type.
+
+fn run(f: Int -> Int -> Int) -> Int = f(1, 2)
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(\ ((a, b)) -> a + b)))
+#~^ ERROR

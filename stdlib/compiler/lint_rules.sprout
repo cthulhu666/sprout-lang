@@ -706,10 +706,12 @@ fn multi_line_lambda_findings(args: List ast.Expr) -> List LintFinding =
 
 fn multi_line_lambda_finding(arg: ast.Expr) -> List LintFinding =
   match arg with
-  | ast.LambdaExpr _ body pos ->
-      if is_block_body(body) && max_line(body) > pos.line
-      then Cons(mk_finding(pos, "multi-line-lambda-arg", multi_line_lambda_message), Nil)
-      else Nil
+  | ast.LambdaExpr params body pos ->
+      # The body as written: a pattern slot's `let` is the parser's, not a block the author wrote.
+      let (_, written) = ast.lambda_slots(params, body)
+      in if is_block_body(written) && max_line(written) > pos.line
+         then Cons(mk_finding(pos, "multi-line-lambda-arg", multi_line_lambda_message), Nil)
+         else Nil
   | _ -> Nil
 
 # ---------------------------------------------------------------------------

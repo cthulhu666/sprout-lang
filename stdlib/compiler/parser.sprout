@@ -280,8 +280,8 @@ fn is_constructor_name(name: String) -> Bool =
 
 # What a bad parameter name's message offers. `TypeHint` adds `x: T`, for a name that stands
 # alone in a slot that takes an annotation, where it may be a type written without a name:
-# `Int` in `extern fn f(Int)` is the usual slip.
-type NameHint = TypeHint | RenameHint
+# `Int` in `extern fn f(Int)` is the usual slip. `LambdaHint` points a bare `\Ok ->` at `\(Ok)`.
+type NameHint = TypeHint | RenameHint | LambdaHint
 
 # A parameter name: a lowercase (or `_`-led), unqualified identifier. A capitalised name reads
 # as a constructor in a pattern, so it is not a parameter.
@@ -291,6 +291,7 @@ fn lower_name_error(name: String, hint: NameHint) -> Maybe String =
     in match hint with
        | TypeHint -> Just(`${base}. Rename it, or, if \`${name}\` is a type, put a name before it: \`x: ${name}\``)
        | RenameHint -> Just(`${base}; rename it`)
+       | LambdaHint -> Just(`${base}. Rename it, or, for a constructor pattern, write \`\\(${name})\``)
   else if string.contains(".", name) then
     Just(`\`${name}\` is not a parameter name: a parameter name is unqualified`)
   else Nothing
@@ -1519,22 +1520,93 @@ fn collect_template_parts(tokens: Vec token.Token, i: Int, acc: List ast.Templat
 fn parse_lambda(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, Int) =
   do
     (_, i2) <- expected_symbol("\\", tokens, i)
-    (params, i3) <- parse_lambda_params(tokens, i2)
+    (slots, i3) <- parse_lambda_params(tokens, i2)
     (_, i4) <- expected_symbol("->", tokens, i3)
     (body, i5) <- parse_expression(tokens, i4)
-    Ok((ast.LambdaExpr(params, body, cur_pos(tokens, i)), i5))
+    Ok((ast.LambdaExpr(list_map(slot_param, slots), wrap_pattern_slots(slots, body), cur_pos(tokens, i)), i5))
 
-fn parse_lambda_params(tokens: Vec token.Token, i: Int) -> Result ParseError (List ast.Param, Int) =
+fn slot_param(s: ast.LambdaSlot) -> ast.Param =
+  match s with
+  | ast.NameSlot p -> p
+  | ast.PatternSlot _ p -> p
+
+# `let pat = $lp_i in body` for each pattern slot, slot 0 outermost.
+fn wrap_pattern_slots(slots: List ast.LambdaSlot, body: ast.Expr) -> ast.Expr =
+  match slots with
+  | [] -> body
+  | [ast.NameSlot _ | rest] -> wrap_pattern_slots(rest, body)
+  | [ast.PatternSlot pat p | rest] ->
+      let pos = ast.pattern_pos(pat)
+      in ast.LetBindExpr(pat, ast.VarExpr(ast.param_name(p), pos), Nothing, wrap_pattern_slots(rest, body), pos)
+
+fn parse_lambda_params(tokens: Vec token.Token, i: Int) -> Result ParseError (List ast.LambdaSlot, Int) =
   match match_symbol(tokens, i, "(") with
   | Just (_, i2) ->
       do
-        (params, i3) <- collect_params(tokens, i2, Nil)
+        (slots, i3) <- collect_lambda_slots(tokens, i2, 0, Nil)
         (_, i4) <- expected_symbol(")", tokens, i3)
-        Ok((list_reverse(params), i4))
+        Ok((list_reverse(slots), i4))
   | Nothing ->
       do
-        (t, i2) <- expected_lower_name("lambda parameter", tokens, i)
-        Ok((Cons(ast.Param(token.token_text(t), Nothing, ast.ModeDefault), Nil), i2))
+        (t, i2) <- expected_lambda_name(tokens, i)
+        Ok((Cons(ast.NameSlot(ast.Param(token.token_text(t), Nothing, ast.ModeDefault)), Nil), i2))
+
+# The shorthand `\x ->` takes a name, never a pattern; a capitalised one points at `\(Ok)`.
+fn expected_lambda_name(tokens: Vec token.Token, i: Int) -> Result ParseError (token.Token, Int) =
+  do
+    (t, i2) <- expected_ident("lambda parameter", tokens, i)
+    match lower_name_error(token.token_text(t), LambdaHint) with
+    | Just msg -> Err(make_error(msg, tokens, i))
+    | Nothing -> Ok((t, i2))
+
+fn collect_lambda_slots(tokens: Vec token.Token, i: Int, idx: Int, acc: List ast.LambdaSlot) ->
+    Result ParseError (List ast.LambdaSlot, Int) =
+  if tok_is_symbol(tok_at(tokens, i), ")") then Ok((acc, i))
+  else
+    do
+      (slot, i2) <- parse_lambda_slot(tokens, i, idx)
+      match match_symbol(tokens, i2, ",") with
+      | Nothing -> Ok((Cons(slot, acc), i2))
+      | Just (_, i3) -> collect_lambda_slots(tokens, i3, idx + 1, Cons(slot, acc))
+
+# One slot: `pattern [: [mode] Type]`. A name or `_` is an ordinary parameter; any other
+# pattern becomes the parameter `$lp_<idx>`, which `wrap_pattern_slots` binds to it.
+fn parse_lambda_slot(tokens: Vec token.Token, i: Int, idx: Int) -> Result ParseError (ast.LambdaSlot, Int) =
+  let t = tok_at(tokens, i)
+  in if is_reserved_word(t) then
+       Err(ParseError(expected_ident_msg("parameter name", t, cur_pos(tokens, i)), cur_pos(tokens, i)))
+     else if tok_is_ident(t) && !(is_constructor_name(token.token_text(t))) && string.contains(".", token.token_text(t)) then
+       Err(make_error(`\`${token.token_text(t)}\` is not a parameter name: a parameter name is unqualified`, tokens, i))
+     else
+       do
+         (pat, i2) <- parse_pattern(tokens, i)
+         parse_lambda_slot_cont(tokens, i2, idx, pat)
+
+# A keyword that is no pattern: `true` and `false` are literal patterns.
+fn is_reserved_word(t: token.Token) -> Bool =
+  match token.token_kind(t) with
+  | token.TokenKeywordKind -> !(token.token_text(t) == "true" || token.token_text(t) == "false")
+  | _ -> false
+
+fn parse_lambda_slot_cont(tokens: Vec token.Token, i: Int, idx: Int, pat: ast.Pattern) ->
+    Result ParseError (ast.LambdaSlot, Int) =
+  match pat with
+  | ast.VarPattern name _ -> parse_name_slot(tokens, i, name)
+  | ast.WildcardPattern _ -> parse_name_slot(tokens, i, "_")
+  | _ ->
+      do
+        (p, i2) <- parse_param_cont(tokens, i, ast.lambda_param_prefix ++ int_to_string(idx))
+        let mode = ast.param_mode_of(p)
+        if ast.mode_is_local(mode) then
+          Err(make_error("`local` cannot be written on a lambda parameter: " ++ ast.lambda_local_reason, tokens, i))
+        else if ast.mode_is_once(mode) then
+          Err(make_error("`once` applies to a parameter name, not to a pattern", tokens, i))
+        else Ok((ast.PatternSlot(pat, p), i2))
+
+fn parse_name_slot(tokens: Vec token.Token, i: Int, name: String) -> Result ParseError (ast.LambdaSlot, Int) =
+  do
+    (p, i2) <- parse_param_cont(tokens, i, name)
+    Ok((ast.NameSlot(p), i2))
 
 fn parse_list_literal(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, Int) =
   do

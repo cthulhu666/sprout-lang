@@ -1,0 +1,8 @@
+module main
+
+# A name repeated inside one pattern slot is a pattern error, as in `let (a, a) = …`: it is not
+# a parameter declared twice.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ ((a, a)) -> a, [(1, 2)]))))
+#~^ ERROR

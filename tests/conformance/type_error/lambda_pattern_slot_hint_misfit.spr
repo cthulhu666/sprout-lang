@@ -1,0 +1,10 @@
+module main
+
+# The slot is a flat pair, so the printed rewrite `\((x, (a, b)))` does not fit it either:
+# `lambda_pattern_slot_hint_misfit_applied` pins the message that rewrite gets.
+
+fn apply(f: (Int, Int) -> Int) -> Int = f((1, 2))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ (x, (a, b)) -> x + a + b)))
+#~^ ERROR

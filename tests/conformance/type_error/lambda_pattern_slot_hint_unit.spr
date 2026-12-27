@@ -1,0 +1,9 @@
+module main
+
+# A `()` slot prints as written.
+
+fn apply(f: (Int, Unit) -> Int) -> Int = f((1, ()))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ (x, ()) -> x)))
+#~^ ERROR

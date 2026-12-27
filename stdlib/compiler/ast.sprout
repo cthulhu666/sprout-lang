@@ -149,6 +149,26 @@ export fn pattern_irrefutable(p: Pattern) -> Bool =
   | StringPattern _ _ -> false
   | CharPattern _ _ -> false
 
+# A pattern as written, for the patterns that are names, `_`, `()` and tuples of those.
+# Constructors print nothing: their names arrive bundler-qualified. Exhaustive on every variant.
+export fn pattern_text(p: Pattern) -> Maybe String =
+  match p with
+  | VarPattern name _ -> Just(name)
+  | WildcardPattern _ -> Just("_")
+  | UnitPattern _ -> Just("()")
+  | TuplePattern items _ ->
+      let Just texts = pattern_texts(items) else Nothing
+      in Just(`(${string.join(", ", texts)})`)
+  | ConstructorPattern _ _ _ -> Nothing
+  | IntPattern _ _ -> Nothing
+  | BoolPattern _ _ -> Nothing
+  | StringPattern _ _ -> Nothing
+  | CharPattern _ _ -> Nothing
+
+# Each pattern's text, or `Nothing` when one has none.
+export fn pattern_texts(items: List Pattern) -> Maybe (List String) =
+  traverse(pattern_text, items)
+
 # Folds `f` over every ConstructorPattern reachable through constructor fields and tuple
 # elements, innermost first; `f` gets the constructor's rebuilt fields and returns its
 # replacement. Infer and lowering share it. Order is irrelevant to both: infer's keys are
@@ -1253,6 +1273,71 @@ export let placeholder_param_prefix = "$ph_"
 # diagnostic prints it; every lambda message that must tell the cases apart asks here.
 export fn is_placeholder_param(name: String) -> Bool =
   string.starts_with(placeholder_param_prefix, name)
+
+# Prefix of the parameter a lambda's pattern slot becomes (`\((a, b)) -> e` is `\$lp_0 ->
+# let (a, b) = $lp_0 in e`). Shared for the same reason as the two above: the author wrote a
+# pattern, so no diagnostic prints this name. `$` is no identifier character.
+export let lambda_param_prefix = "$lp_"
+
+export fn is_lambda_pattern_param(name: String) -> Bool =
+  string.starts_with(lambda_param_prefix, name)
+
+# Why no lambda parameter takes `local`, a name or a pattern: shared by parser and infer.
+export let lambda_local_reason =
+  "the promise is checked only on a declared function's parameters, so on a lambda nobody would hold the body to it"
+
+# A lambda slot as written: a name, or a pattern with the synthesized parameter that carries
+# its annotation and mode.
+export type LambdaSlot (..) =
+  | NameSlot Param
+  | PatternSlot Pattern Param
+
+# A lambda's written slots and body, decoded from the parser's tree. Each `$lp_i` parameter
+# pairs with the leading `let` of the body, in slot order; a tree already elaborated by
+# `elaborate_bindings` holds that `let` as a one-arm `match`.
+export fn lambda_slots(params: List Param, body: Expr) -> (List LambdaSlot, Expr) =
+  match params with
+  | [] -> ([], body)
+  | [p | rest] ->
+      match (is_lambda_pattern_param(param_name(p)), slot_let(param_name(p), body)) with
+      | (true, Just(pat, inner)) ->
+          let (slots, written) = lambda_slots(rest, inner)
+          in (Cons (PatternSlot(pat, p), slots), written)
+      | _ -> lambda_name_slot(p, rest, body)
+
+# The pattern and the rest of the body, when `body` binds `name` to a pattern.
+fn slot_let(name: String, body: Expr) -> Maybe (Pattern, Expr) =
+  match body with
+  | LetBindExpr pat (VarExpr v _) Nothing inner _ -> if v == name then Just((pat, inner)) else Nothing
+  | MatchExpr (VarExpr v _) [MatchBranch pat inner] _ -> if v == name then Just((pat, inner)) else Nothing
+  | _ -> Nothing
+
+fn lambda_name_slot(p: Param, rest: List Param, body: Expr) -> (List LambdaSlot, Expr) =
+  let (slots, written) = lambda_slots(rest, body)
+  in (Cons (NameSlot(p), slots), written)
+
+# Each written slot as the author wrote it, for the diagnostics that rewrite a lambda. `Nothing`
+# when a slot has no text: a pattern `pattern_text` cannot print, or a `$lp_` or `$ph_` parameter
+# that is no written name.
+export fn slot_texts(params: List Param, body: Expr) -> Maybe (List String) =
+  let (slots, _) = lambda_slots(params, body)
+  in traverse(slot_text, slots)
+
+fn slot_text(s: LambdaSlot) -> Maybe String =
+  match s with
+  | NameSlot p ->
+      let name = param_name(p)
+      in if is_lambda_pattern_param(name) || is_placeholder_param(name) then Nothing else Just(name)
+  | PatternSlot pat _ -> pattern_text(pat)
+
+# Every name the slots bind, in slot order.
+export fn lambda_slot_binders(slots: List LambdaSlot) -> List String =
+  list_flat_map(lambda_slot_names, slots)
+
+fn lambda_slot_names(s: LambdaSlot) -> List String =
+  match s with
+  | NameSlot p -> [param_name(p)]
+  | PatternSlot pat _ -> pattern_names(pat)
 
 # Source-level names of the TemplatePart constructors, used by checker.sprout
 # when lowering a StringTemplateExpr into the StringTemplate ADT.

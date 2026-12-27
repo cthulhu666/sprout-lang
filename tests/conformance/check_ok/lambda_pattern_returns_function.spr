@@ -1,0 +1,11 @@
+module main
+
+# One tuple-pattern slot at a slot of two arrows is no slip when the slot's first parameter is
+# a tuple or still unknown: the lambda returns the second function.
+
+fn run(f: (Int, Int) -> Int -> Int) -> Int = f((1, 2), 3)
+
+fn apply(f: a -> b -> c, x: a, y: b) -> c = f(x, y)
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(\ ((a, b)) -> \c -> a + b + c) + apply(\ ((p, q)) -> \z -> p + q + z, (1, 2), 3)))

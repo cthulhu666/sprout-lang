@@ -1,0 +1,1 @@
+`local` cannot be written on a lambda parameter: the promise is checked only on a declared function's parameters, so on a lambda nobody would hold the body to it

@@ -1,0 +1,13 @@
+module main
+
+# A pattern slot over a tuple that holds a linear value.
+
+type linear File = File Int
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+
+fn via() -> Int =
+  let (f, n) = (File(7), 1)
+  in release(f) + n
+
+fn main() -> Unit !{IO} = print(to_string(via()))

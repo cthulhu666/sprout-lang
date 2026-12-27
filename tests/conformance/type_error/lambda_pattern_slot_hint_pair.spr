@@ -1,0 +1,9 @@
+module main
+
+# One slot of the rejected lambda is a pattern; the tuple-pattern hint prints it as written.
+
+fn apply(f: (Int, (Int, Int)) -> Int) -> Int = f((1, (2, 3)))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ (x, (a, b)) -> x + a + b)))
+#~^ ERROR

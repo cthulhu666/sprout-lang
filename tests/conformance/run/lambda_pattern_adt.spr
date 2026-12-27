@@ -1,0 +1,22 @@
+module main
+
+# One-constructor ADT, `wrap` and existential patterns in a lambda slot.
+
+type Pt = Pt Int Int
+
+wrap Id = Int
+
+class Step t
+  fn bump(x: t) -> t
+
+instance Step Int
+  fn bump(x: Int) -> Int = x + 1
+
+type Pack = | exists a. Pack a where Step a, ToString a
+
+fn main() -> Unit !{IO} =
+  do
+    list_each(print, list_map(\ (Pt x y) -> x + y, [Pt(1, 2), Pt(3, 4)]))
+    list_each(print, list_map(\ (Id n) -> n * 2, [Id(5), Id(6)]))
+    list_each(print, list_map(\ (Pack x) -> to_string(bump(x)), [Pack(1), Pack(41)]))
+    print(list_fold(\ (acc, Pt x _) -> acc + x, 0, [Pt(1, 2), Pt(3, 4)]))

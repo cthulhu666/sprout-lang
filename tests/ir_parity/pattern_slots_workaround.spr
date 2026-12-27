@@ -1,0 +1,10 @@
+module main
+
+# The hand-written twin of pattern_slots.spr: the same program with each pattern slot as a name and
+# a `let`. The two must compile to the same IR, modulo binder names; keep the lambdas on the same lines.
+
+fn sums(xs: List (Int, Int)) -> List Int = list_map(\lp -> let (a, b) = lp in a + b, xs)
+
+fn total(xs: List (Int, Int)) -> Int = list_fold(\ (acc, lp) -> let (k, v) = lp in acc + k * v, 0, xs)
+
+fn main() -> Unit !{IO} = print(int_to_string(list_length(sums([(1, 2)])) + total([(3, 1)])))

@@ -1,0 +1,4 @@
+module main
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_fold(\ (acc, x) -> acc + x, 0, [1, 2])))

@@ -559,6 +559,13 @@ let multiline_if_lambda =
   "                 else Nothing,\n" ++
   "           xs)\n"
 
+# A pattern slot desugars to `let .. in $lp_i`, so the body is a block node. The body sits on one
+# line under the arrow, so the rule stays silent.
+let multiline_pattern_slot_lambda =
+  "fn sums(xs: List (Int, Int)) -> List Int =\n" ++
+  "  list_map(\\((a, b)) ->\n" ++
+  "    a + b, xs)\n"
+
 # Control flow that fits on its line reads fine and stays silent — the rule is
 # about the reassembly cost, not about `if` in an argument.
 let single_line_if_lambda =
@@ -1125,6 +1132,10 @@ fn main() -> Unit !{IO} =
 
     assert_eq(state, "single-line if lambda: no finding",
       count_by_rule(lint_rules.lint_ast(single_line_if_lambda), "multi-line-lambda-arg"), 0)
+    assert_eq(state, "pattern slot lambda with a one-line body under the arrow: no finding",
+      count_by_rule(lint_rules.lint_ast(multiline_pattern_slot_lambda), "multi-line-lambda-arg"), 0)
+    assert_eq(state, "pattern slot lambda with a one-line body under the arrow: no findings at all",
+      list_length(lint_rules.lint_ast(multiline_pattern_slot_lambda)), 0)
     assert_eq(state, "multi-line record literal lambda (width, not control flow): no finding",
       count_by_rule(lint_rules.lint_ast(multiline_record_lambda), "multi-line-lambda-arg"), 0)
     assert_eq(state, "multi-line lambda bound in a where block (not an argument): no finding",

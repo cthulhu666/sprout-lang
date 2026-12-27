@@ -3,7 +3,7 @@ module main
 fn apply_all(f: a -> b, xs: List a) -> List b = list_map(f, xs)
 
 fn count_thirds(ts: List (Int, Int, Int)) -> Int =
-  list_length(apply_all(\p -> let (_, _, z) = p in z, ts))
+  list_length(apply_all(\ ((_, _, z)) -> z, ts))
 
 fn main() -> Unit !{IO} =
   print(to_string(count_thirds([(1, 2, 3)])))

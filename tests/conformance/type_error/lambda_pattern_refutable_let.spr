@@ -1,0 +1,10 @@
+module main
+
+# The same, in a lambda bound by `let`.
+
+fn firsts(xs: List (Maybe Int)) -> List Int =
+  let f = \ (Just(x)) -> x
+#~^ ERROR
+  in list_map(f, xs)
+
+fn main() -> Unit !{IO} = print("ok")

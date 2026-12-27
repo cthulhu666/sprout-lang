@@ -1,0 +1,10 @@
+module main
+
+# A constructor stores its function argument, so it is said to expect one of two arguments.
+
+type W = | W (Int -> Int -> Int)
+
+fn main() -> Unit !{IO} =
+  match W(\ ((a, b)) -> a + b) with
+  #~^ ERROR
+  | W f -> print(to_string(f(1, 2)))

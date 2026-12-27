@@ -1,0 +1,9 @@
+module main
+
+# The same slip at a declared type of two arrows.
+
+let adder: Int -> Int -> Int = \ ((a, b)) -> a + b
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(adder(1, 2)))

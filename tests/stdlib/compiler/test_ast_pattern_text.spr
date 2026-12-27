@@ -1,0 +1,150 @@
+import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
+import stdlib.compiler.lexer as lexer
+import stdlib.compiler.parser as parser
+import stdlib.compiler.ast as ast
+import stdlib.compiler.source as source
+import stdlib.string as string
+
+fn pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
+
+fn parse_pat(src: String) -> Maybe ast.Pattern =
+  let Ok toks = lexer.tokenize(src) else Nothing
+      Ok(pat, _) = parser.parse_pattern(toks, 0) else Nothing
+  in Just(pat)
+
+# `pattern_text` of a pattern parsed from `src`.
+fn text_of(src: String) -> Maybe String =
+  let Just pat = parse_pat(src) else Nothing
+  in ast.pattern_text(pat)
+
+fn irrefutable_of(src: String) -> Bool =
+  match parse_pat(src) with
+  | Just pat -> ast.pattern_irrefutable(pat)
+  | Nothing -> false
+
+# `pattern_text` yields text exactly when the pattern is irrefutable.
+fn text_iff_irrefutable(src: String) -> Bool =
+  match text_of(src) with
+  | Just _ -> irrefutable_of(src)
+  | Nothing -> !irrefutable_of(src)
+
+fn first_lambda(src: String) -> Maybe (List ast.Param, ast.Expr) =
+  let Ok toks = lexer.tokenize(src) else Nothing
+      Ok prog = parser.parse_program(toks) else Nothing
+      ast.Program([ast.FnDecl _ _ _ _ _ _ body _ | _]) _ = prog else Nothing
+      ast.LambdaExpr params lbody _ = body else Nothing
+  in Just((params, lbody))
+
+fn lambda_src(slots: String) -> String = `fn f() -> Int = \\${slots} -> 0`
+
+fn texts_of(src: String) -> Maybe (List String) =
+  let Just(params, body) = first_lambda(src) else Nothing
+  in ast.slot_texts(params, body)
+
+# Binders of a lambda chain `\a -> \b -> …`, in slot order.
+fn chain_binders(e: ast.Expr) -> List String =
+  match e with
+  | ast.LambdaExpr params body _ ->
+      let (slots, written) = ast.lambda_slots(params, body)
+      in list_append(ast.lambda_slot_binders(slots), chain_binders(written))
+  | _ -> []
+
+# `_` binds nothing, so a name slot `_` and the `_` inside a pattern both drop out.
+fn binders_of(src: String) -> List String =
+  let Ok toks = lexer.tokenize(src) else ["lex-error"]
+      Ok prog = parser.parse_program(toks) else ["parse-error"]
+      ast.Program([ast.FnDecl _ _ _ _ _ _ body _ | _]) _ = prog else ["no-fn"]
+  in list_filter(\n -> n != "_", chain_binders(body))
+
+# The tuple rewrite and the curried rewrite the arity messages print, without the `-> …` tail.
+fn tuple_rewrite(texts: List String) -> String = `((${string.join(", ", texts)}))`
+
+fn curried_rewrite(slots: List ast.LambdaSlot, texts: List String) -> String =
+  string.join(" -> \\", list_map(curried_piece, zip(slots, texts)))
+
+fn curried_piece(pair: (ast.LambdaSlot, String)) -> String =
+  match pair with
+  | (ast.NameSlot _, text) -> text
+  | (ast.PatternSlot _ _, text) -> `(${text})`
+
+fn slots_of(src: String) -> List ast.LambdaSlot =
+  match first_lambda(src) with
+  | Just (params, body) -> let (slots, _) = ast.lambda_slots(params, body) in slots
+  | Nothing -> []
+
+# Both printed rewrites bind the names the original did, in the same order.
+fn rewrites_round_trip(slots_src: String) -> Bool =
+  let original = lambda_src(slots_src)
+      Just texts = texts_of(original) else false
+      want = binders_of(original)
+  in binders_of(lambda_src(tuple_rewrite(texts))) == want
+     && binders_of(`fn f() -> Int = \\${curried_rewrite(slots_of(original), texts)} -> 0`) == want
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+
+    assert_eq(state, "name", text_of("x"), Just("x"))
+    assert_eq(state, "wildcard", text_of("_"), Just("_"))
+    assert_eq(state, "unit", text_of("()"), Just("()"))
+    assert_eq(state, "pair", text_of("(a, b)"), Just("(a, b)"))
+    assert_eq(state, "nested pair", text_of("((a, b), c)"), Just("((a, b), c)"))
+    assert_eq(state, "name and unit", text_of("(x, ())"), Just("(x, ())"))
+    assert_eq(state, "triple with wildcard", text_of("(a, _, c)"), Just("(a, _, c)"))
+
+    assert_eq(state, "nullary constructor", text_of("Nothing"), Nothing)
+    assert_eq(state, "constructor with a field", text_of("(Just x)"), Nothing)
+    assert_eq(state, "tuple holding a constructor", text_of("(a, (Just x))"), Nothing)
+    assert_eq(state, "int literal", text_of("3"), Nothing)
+    assert_eq(state, "bool literal", text_of("true"), Nothing)
+    assert_eq(state, "string literal", text_of("\"s\""), Nothing)
+    assert_eq(state, "list pattern", text_of("[a, b]"), Nothing)
+    assert_eq(state, "cons pattern", text_of("[a | rest]"), Nothing)
+    assert_eq(state, "built constructor", ast.pattern_text(ast.ConstructorPattern("Box", [], pos())), Nothing)
+
+    check_text_iff_irrefutable(state)
+
+    assert_eq(state, "name slot and pattern slot",
+      texts_of(lambda_src("(x, (a, b))")), Just(["x", "(a, b)"]))
+    assert_eq(state, "wildcard name slot", texts_of(lambda_src("(_, (a, b))")), Just(["_", "(a, b)"]))
+    assert_eq(state, "two pattern slots", texts_of(lambda_src("((a, b), (c, d))")),
+      Just(["(a, b)", "(c, d)"]))
+    assert_eq(state, "unit pattern slot", texts_of(lambda_src("(x, ())")), Just(["x", "()"]))
+    assert_eq(state, "constructor slot", texts_of(lambda_src("(x, (Just y))")), Nothing)
+    assert_eq(state, "tuple holding a constructor", texts_of(lambda_src("(x, (a, (Just y)))")), Nothing)
+    assert_eq(state, "a lone pattern slot", texts_of(lambda_src("((a, b))")), Just(["(a, b)"]))
+
+    # A `$lp_` parameter with no `let` to pair with is no written slot; nor is a `_`-hole parameter.
+    assert_eq(state, "$lp_ without its let",
+      ast.slot_texts([ast.Param("$lp_0", Nothing, ast.ModeDefault)], ast.UnitExpr(pos())), Nothing)
+    assert_eq(state, "$ph_ parameter",
+      ast.slot_texts([ast.Param("$ph_0", Nothing, ast.ModeDefault)], ast.UnitExpr(pos())), Nothing)
+    assert_eq(state, "a name slot beside a $ph_ parameter",
+      ast.slot_texts([ast.Param("x", Nothing, ast.ModeDefault), ast.Param("$ph_1", Nothing, ast.ModeDefault)],
+        ast.UnitExpr(pos())), Nothing)
+    assert_eq(state, "plain names",
+      ast.slot_texts([ast.Param("a", Nothing, ast.ModeDefault), ast.Param("b", Nothing, ast.ModeDefault)],
+        ast.UnitExpr(pos())), Just(["a", "b"]))
+
+    assert_true(state, "rewrites of a name and a pattern slot bind the original's names",
+      rewrites_round_trip("(x, (a, b))"))
+    assert_true(state, "rewrites of two pattern slots", rewrites_round_trip("((a, b), (c, d))"))
+    assert_true(state, "rewrites of a nested pattern slot", rewrites_round_trip("(x, ((a, b), c), y)"))
+    assert_true(state, "rewrites of a unit pattern slot", rewrites_round_trip("(x, ())"))
+    assert_true(state, "rewrites of a wildcard beside a pattern", rewrites_round_trip("(_, (a, _))"))
+    assert_true(state, "rewrites of a lone pattern slot", rewrites_round_trip("((a, b))"))
+
+    summary(state)
+
+fn check_text_iff_irrefutable(state: TestState) -> Unit !{IO} =
+  do
+    assert_true(state, "text exactly when irrefutable: name", text_iff_irrefutable("x"))
+    assert_true(state, "text exactly when irrefutable: wildcard", text_iff_irrefutable("_"))
+    assert_true(state, "text exactly when irrefutable: unit", text_iff_irrefutable("()"))
+    assert_true(state, "text exactly when irrefutable: tuple", text_iff_irrefutable("(a, (b, _))"))
+    assert_true(state, "text exactly when irrefutable: constructor", text_iff_irrefutable("(Just x)"))
+    assert_true(state, "text exactly when irrefutable: nullary", text_iff_irrefutable("Nothing"))
+    assert_true(state, "text exactly when irrefutable: literal", text_iff_irrefutable("3"))
+    assert_true(state, "text exactly when irrefutable: nested constructor",
+      text_iff_irrefutable("(a, (b, (Just c)))"))
+    assert_true(state, "text exactly when irrefutable: list", text_iff_irrefutable("[a, b]"))

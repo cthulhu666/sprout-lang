@@ -1,0 +1,5 @@
+module main
+
+fn apply(f: Int -> (Int, Int) -> Int) -> Int = f(1, (2, 3))
+
+fn main() -> Unit !{IO} = print(apply(\ (a, (_, b)) -> a + b))

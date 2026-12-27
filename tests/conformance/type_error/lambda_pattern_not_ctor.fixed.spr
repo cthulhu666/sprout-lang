@@ -1,0 +1,7 @@
+module main
+
+fn Make(x: Int) -> Int = x
+
+fn g(xs: List Int) -> List Int = list_map(\ (m) -> 0, xs)
+
+fn main() -> Unit !{IO} = print("ok")

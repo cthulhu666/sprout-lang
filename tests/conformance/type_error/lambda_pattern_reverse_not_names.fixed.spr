@@ -1,0 +1,8 @@
+module main
+
+type Box = | Box Int
+
+fn run(f: Box -> Int -> Int) -> Int = f(Box(1), 2)
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(\ ((Box a), b) -> a + b)))

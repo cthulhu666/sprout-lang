@@ -3,6 +3,7 @@ import stdlib.compiler.lexer as lexer
 import stdlib.compiler.parser as parser
 import stdlib.compiler.ast as ast
 import stdlib.compiler.source as source
+import stdlib.compiler.lint_pattern as lint_pattern
 import stdlib.string as string
 
 # One named reason per destructure step, so the `let … in` block's per-binding
@@ -112,6 +113,41 @@ fn expr_shape(e: ast.Expr) -> String =
   | ast.IntExpr _ _ -> "int"
   | ast.VarExpr _ _ -> "var"
   | _ -> "other"
+
+# A lambda's slots, one word each: the parameter name, `:t` when it carries an annotation.
+fn lambda_slots(src: String) -> List String =
+  let Just(ast.LambdaExpr ps _ _) = first_fn_body(src) else ["not-lambda"]
+  in list_map(slot_shape, ps)
+
+fn slot_shape(p: ast.Param) -> String =
+  match p with
+  | ast.Param n (Just _) _ -> n ++ ":t"
+  | ast.Param n Nothing _ -> n
+
+# The lambda's body down its `let` chain, one word per `let`: its pattern, and the variable it reads.
+fn lambda_lets(src: String) -> List String =
+  let Just(ast.LambdaExpr _ body _) = first_fn_body(src) else ["not-lambda"]
+  in lambda_lets_go(body)
+
+fn lambda_lets_go(e: ast.Expr) -> List String =
+  match e with
+  | ast.LetBindExpr pat (ast.VarExpr v _) _ body _ ->
+      Cons(pattern_shape(pat) ++ "=" ++ v, lambda_lets_go(body))
+  | _ -> []
+
+fn pattern_shape(p: ast.Pattern) -> String =
+  match p with
+  | ast.VarPattern n _ -> n
+  | ast.WildcardPattern _ -> "_"
+  | ast.TuplePattern ps _ -> "(" ++ string.join(",", list_map(pattern_shape, ps)) ++ ")"
+  | ast.ConstructorPattern n ps _ -> n ++ "[" ++ string.join(",", list_map(pattern_shape, ps)) ++ "]"
+  | _ -> "?"
+
+# Two function bodies are alpha-equivalent: the sugar and its hand-written workaround.
+fn bodies_alpha_equal(a: String, b: String) -> Bool =
+  match (first_fn_body(a), first_fn_body(b)) with
+  | (Just ea, Just eb) -> lint_pattern.expr_alpha_equal(ea, eb)
+  | _ -> false
 
 fn parse_ok(src: String) -> Bool =
   match lexer.tokenize(src) with
@@ -787,5 +823,28 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "pattern: single upper letter", arm_kind("X"), "ctor")
     assert_eq(state, "pattern: underscore start is a var", arm_kind("_x"), "var")
     assert_eq(state, "pattern: ctor with arg", arm_kind("ast.Foo y"), "ctor")
+
+    # A lambda slot is a pattern: any slot that is not a name or `_` becomes `$lp_i` plus a `let`.
+    assert_eq(state, "lambda slot: tuple pattern is $lp_0",
+      lambda_slots("fn f() -> Int = \\((a, b)) -> a + b"), ["$lp_0"])
+    assert_eq(state, "lambda slot: tuple pattern is one let over $lp_0",
+      lambda_lets("fn f() -> Int = \\((a, b)) -> a + b"), ["(a,b)=$lp_0"])
+    assert_eq(state, "lambda slot: a name stays, the pattern gets its own index",
+      lambda_slots("fn f() -> Int = \\(x, (a, b)) -> a"), ["x", "$lp_1"])
+    assert_eq(state, "lambda slot: one let per pattern slot, in slot order",
+      lambda_lets("fn f() -> Int = \\((a, b), x, (c, d)) -> a"), ["(a,b)=$lp_0", "(c,d)=$lp_2"])
+    assert_eq(state, "lambda slot: `_` beside a pattern stays a name",
+      lambda_slots("fn f() -> Int = \\(_, (a, b)) -> a"), ["_", "$lp_1"])
+    assert_eq(state, "lambda slot: the annotation moves to $lp_0",
+      lambda_slots("fn f() -> Int = \\((a, b): (Int, Int)) -> a"), ["$lp_0:t"])
+    assert_eq(state, "lambda slot: a capitalised head is a constructor pattern",
+      lambda_slots("fn f() -> Int = \\(Ok) -> 1"), ["$lp_0"])
+    assert_eq(state, "lambda slot: a constructor pattern is a let",
+      lambda_lets("fn f() -> Int = \\(Ok) -> 1"), ["Ok[]=$lp_0"])
+    assert_true(state, "fn parameters are still names only",
+      parse_fails("fn f((a, b)) -> Int = a"))
+    assert_true(state, "a pattern slot desugars to the hand-written workaround",
+      bodies_alpha_equal("fn f() -> Int = \\((a, b)) -> a + b",
+        "fn f() -> Int = \\lp -> let (a, b) = lp in a + b"))
 
     summary(state)

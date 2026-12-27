@@ -1,0 +1,8 @@
+module main
+
+# A refutable pattern in a lambda slot is rejected at the pattern.
+
+fn firsts(xs: List (Maybe Int)) -> List Int = list_map(\ (Just(x)) -> x, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

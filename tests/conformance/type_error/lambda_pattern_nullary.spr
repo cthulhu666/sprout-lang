@@ -1,0 +1,8 @@
+module main
+
+# A nullary constructor pattern can fail too; the witness is the constructor it misses.
+
+fn zeros(xs: List (Maybe Int)) -> List Int = list_map(\ (Nothing) -> 0, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

@@ -1,0 +1,9 @@
+module main
+
+import stdlib.string as string
+
+type Box a = | Box ((String, String) -> a)
+
+fn main() -> Unit !{IO} =
+  match Box(\ ((a, b)) -> string.contains(a, b)) with
+  | Box f -> print(to_string(f(("a", "abc"))))

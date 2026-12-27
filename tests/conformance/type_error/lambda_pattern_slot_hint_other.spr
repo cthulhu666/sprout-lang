@@ -1,0 +1,8 @@
+module main
+
+# The slot's parameter is not a tuple, and one slot of the lambda is a pattern: the curried
+# rewrite prints it as written.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ (x, (a, b)) -> x + a + b, [1, 2, 3]))))
+#~^ ERROR

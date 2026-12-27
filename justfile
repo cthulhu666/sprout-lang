@@ -460,7 +460,7 @@ build-debug-smoke: bootstrap-from-seed
 
 # Run all stdlib + compiler-stage tests (stage-1).
 [group('test')]
-test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-target-flags dict-invariant-gate test-front-end-agreement test-renaming-termination
+test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-target-flags dict-invariant-gate test-front-end-agreement test-renaming-termination test-ir-parity
 
 # MANUAL, not a gate: runs the whole suite under an instrumented compiler plus every test binary (long).
 # Compiler, stdlib and C runtime coverage from `just test`'s inputs, in build/coverage/results.
@@ -479,6 +479,12 @@ coverage: bootstrap-from-seed
 [group('test')]
 test-front-end-agreement: bootstrap-from-seed
   bash scripts/front_end_agreement.sh
+
+# A lambda pattern slot must compile to the IR of its hand-written workaround
+# (docs/lambda-patterns-v0.md §13; scripts/ir_parity.sh).
+[group('test')]
+test-ir-parity: bootstrap-from-seed
+  bash scripts/ir_parity.sh "{{build_dir}}/compile_driver_bin_stage1" "{{stdlib_root}}"
 
 # Instantiating a scheme must TERMINATE. `apply_full_subst` chases, so a renaming
 # whose fresh names land back in its own domain cycles forever — the LSP hang of
@@ -1466,6 +1472,10 @@ _test-reject stage dir noun xfail="" phase="check":
         else
           echo "  OK (rejected)" >> "$TMPD/$idx.out"; echo ok > "$TMPD/$idx.st"
           echo "$out" > "$TMPD/$idx.log"
+          # `$lp_` names the parameter a lambda's pattern slot becomes; no diagnostic may print it.
+          if has "$out" -F -- '$lp_'; then
+            echo "  FAILED: $name's diagnostic prints the synthesized lambda parameter name \$lp_" >> "$TMPD/$idx.out"; echo fail > "$TMPD/$idx.st"
+          fi
           if ! where="$(bash scripts/error_line_marker.sh "$spr" "$TMPD/$idx.log")"; then
             echo "  FAILED: $where" >> "$TMPD/$idx.out"; echo fail > "$TMPD/$idx.st"
           fi

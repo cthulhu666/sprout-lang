@@ -1,0 +1,1 @@
+consuming this lambda's pattern parameter is not yet supported (higher-order linearity is deferred: the closure may run 0..n times, so the value cannot be proved consumed exactly once); take it `borrowing` if this lambda only reads the value

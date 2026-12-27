@@ -1,0 +1,4 @@
+module main
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ ((a, _)) -> a, [(1, 2)]))))

@@ -443,6 +443,8 @@ fn lambda_consumed_borrow_msg(name: String) -> String =
 fn lambda_borrow_subject(name: String) -> String =
   if ast.is_placeholder_param(name)
   then "the `_` placeholder in this partial application is borrowed and"
+  else if ast.is_lambda_pattern_param(name)
+  then "this lambda's pattern parameter is borrowed and"
   else "'" ++ name ++ "' is a borrowing parameter of this lambda and"
 
 fn method_once_mismatch_msg(name: String) -> String =
@@ -550,7 +552,13 @@ fn linear_lambda_param_msg(name: String) -> String =
 fn lambda_param_subject(name: String) -> String =
   if ast.is_placeholder_param(name)
   then "the `_` placeholder in this partial application"
+  else if ast.is_lambda_pattern_param(name)
+  then "this lambda's pattern parameter"
   else "linear lambda parameter '" ++ name ++ "'"
+
+# A lambda's pattern slot has no name the author wrote, so a message that would print it says this.
+fn lambda_param_ref(name: String) -> String =
+  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else "lambda parameter '" ++ name ++ "'"
 
 # A hole has nowhere to put a mode — `f(borrowing _, 5)` is a parse error — so
 # the door the message opens is shut for that spelling. Name the rewrite that
@@ -573,7 +581,7 @@ fn contained_lambda_param_msg(name: String, t: types.Type, inner: Maybe types.Ty
   match inner with
   | Nothing -> linear_lambda_param_msg(name)
   | Just lin ->
-      "lambda parameter '" ++ name ++ "' has type `" ++ type_text(t, env.env)
+      lambda_param_ref(name) ++ " has type `" ++ type_text(t, env.env)
         ++ "`, which contains the linear type `" ++ type_text(lin, env.env)
         ++ "`; this is not yet supported (higher-order linearity is deferred: the closure may run 0..n times, so the value cannot be proved consumed exactly once). `borrowing` is not a way out here — it is only allowed on a parameter whose own type is linear — so take the container apart before the lambda, or walk it in a named recursive function"
 

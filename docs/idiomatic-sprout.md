@@ -1143,23 +1143,28 @@ let below = -temperature  # - negates a number
 # `not is_valid(x)` does NOT parse — use `!is_valid(x)`
 ```
 
-### Destructure a tuple inside the lambda, not in its parameters
+### Destructure a tuple with a pattern slot: `\((a, b)) -> e`
 
-A lambda parameter is a name, never a pattern (spec §5.3). `\ (a, b) -> e` takes two
-arguments; it does not take one pair. Passed to a named function that calls it with one
-tuple, it is rejected at the lambda:
+`\ (a, b) -> e` takes two arguments; it does not take one pair (spec §5.3). Passed to a named
+function that calls it with one tuple, it is rejected at the lambda. A slot may be a pattern, so
+double the parentheses to take one pair:
 
 ```sprout
 let pairs = [("a", 1), ("b", 2)]
     counts = list_map(\ (_, n) -> n, pairs)
     # this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple.
-    # To unpack the tuple, take one name: \p -> let (_, n) = p in …
+    # To unpack the tuple, write a tuple pattern: \((_, n)) -> …
 
-let counts = list_map(\p -> let (_, n) = p in n, pairs)  # ok — bind p, then destructure
+let counts = list_map(\ ((_, n)) -> n, pairs)  # ok: one slot, a tuple pattern
 ```
 
+A pattern slot is `let pattern = p in body`, so it must always match: a tuple, a `wrap` or a
+constructor of a one-constructor type. `\ (Just(x)) -> x` is rejected; take a name and `match`
+in the body. `once` and `local` go on a name, not on a pattern. A capitalised name is a
+constructor pattern, so write `\(Ok)`, not `\Ok`.
+
 When the slot's parameter is not yet known (`\ps -> list_map(\ (a, b) -> a + b, ps)`), the
-message says `calls it with one argument` and offers the unpacking first, then `\a -> \b -> …` if
+message says `calls it with one argument` and offers the tuple pattern first, then `\a -> \b -> …` if
 the lambda should return a function, then binding it with `let` if the callee only stores it. A
 named function of two or more parameters in such a slot, `list_map(add, xs)`, is rejected the same
 way: `'add' takes 2 arguments, but 'list_map' calls it with one`, and the fix is a partial
@@ -1170,10 +1175,10 @@ There the lambda still type-checks, with a function as its result. The error app
 first use that fixes that result's type (an annotation, a return type, arithmetic), or the
 program aborts when the lambda runs: `this function value expects 2 arguments, got 1 — if
 it returns a function, apply the rest in a separate call, as f(…)(…)`. That hint is for a
-different mistake; the fix here is the same `let`.
+different mistake; the fix here is the same pattern slot.
 
-`list_fold`'s step really takes two arguments, so `\(acc, p) -> …` is right there; a pair
-element still needs the `let`: `\(acc, p) -> let (_, n) = p in acc + n`.
+`list_fold`'s step really takes two arguments, so `\(acc, x) -> …` is right there; destructure
+a pair element with a pattern in its slot: `\(acc, (_, n)) -> acc + n`.
 
 ### Give an instance head distinct type variables
 
