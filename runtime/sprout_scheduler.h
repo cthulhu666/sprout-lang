@@ -116,6 +116,39 @@ SproutUnboxed2 sprout_chandle_get(long long handle, const void* key);
 long long      sprout_chandle_free(long long handle, const void* key);
 long long      sprout_chandle_live(void);
 
+/* C listeners (docs/c-listeners-v0.md §6, §7): a queue a foreign thread posts to and the runtime
+ * thread drains. `slot` is the per-function global the compiler emits (`__sprout_listener.<f>`,
+ * initially NULL); the state block it points to is allocated by the first open and never freed.
+ *  - open (runtime thread): returns the new generation (>= 1) on success, else a negative error:
+ *    SPROUT_LISTENER_BUSY (already open), SPROUT_LISTENER_CAPACITY (capacity < 1, > 2^32 slots, a
+ *    negative `nwords`, or a ring size that overflows size_t) or SPROUT_LISTENER_RESOURCES (an
+ *    allocation or the pipe failed). On success `*slot` holds the state block (read it back).
+ *  - post (ANY thread): copies `nwords` words from `words` into the queue. Never allocates, never
+ *    touches the GC, never fails.
+ *  - queued / take / park / stop / count / close: `st` is `*slot`. take returns 1 and fills
+ *    `out_words` when a call was queued, else 0. park returns 1 when the pipe is readable, 0 when the
+ *    deadline won. stop returns 1 if it stopped the listener, 0 for a stale generation or one that is
+ *    closed or already stopped. count's `which`: 0 refused, 1 late, 2 process-wide unheard (st may be
+ *    NULL), 3 stopped (0 or 1); any other value is -1. close fills out3 = {dropped, refused, late}
+ *    and returns 1, or zeroes it and returns 0 for a stale generation.
+ * `just check-approved-builtins` and `just extern-abi-check` cover these once the compiler declares
+ * them (stage 2). */
+#define SPROUT_LISTENER_BUSY      (-1)
+#define SPROUT_LISTENER_CAPACITY  (-2)
+#define SPROUT_LISTENER_RESOURCES (-3)
+long long sprout_listener_open(void** slot, long long nwords, long long capacity);
+void      sprout_listener_post(void** slot, const long long* words);
+long long sprout_listener_queued(void* st);
+long long sprout_listener_take(void* st, long long* out_words);
+long long sprout_listener_park(void* st, long long ms);
+long long sprout_listener_stop(void* st, unsigned long long generation);
+long long sprout_listener_count(void* st, long long which);
+long long sprout_listener_close(void* st, unsigned long long generation, long long* out3);
+
+/* Defined in sprout_runtime.c (the cloexec wrappers): a pipe whose ends are close-on-exec. On
+ * failure both ends are -1. */
+int cloexec_pipe(int fds[2]);
+
 /* The generational write barrier (sprout_runtime.c): record `payload`, an object about to be
  * stored into, if it is old. */
 void sprout_gc_write_barrier(void* payload);

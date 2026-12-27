@@ -356,6 +356,9 @@ jobs:
       - name: C runtime tests, sanitized (with the positive control)
         run: just c-runtime-test-asan
 
+      - name: C listener queue test under ThreadSanitizer
+        run: just c-runtime-test-tsan
+
       - name: Run stdlib core tests (sanitized runtime, shard 1/2)
         run: SPROUT_TEST_SHARD=1/2 just test-stdlib-asan-core
 

@@ -10,6 +10,8 @@ clang_extra := if os() == "macos" { "-framework Security -framework CoreFoundati
 # No leak report: the GC arena is never freed. halt_on_error: UBSan fails the test.
 asan_flags  := "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer"
 asan_opts   := "detect_leaks=0:halt_on_error=1"
+# ThreadSanitizer for the one C runtime case that posts from several threads (listeners.c).
+tsan_flags  := "-O1 -g -fsanitize=thread -fno-omit-frame-pointer"
 ubsan_opts  := "halt_on_error=1:print_stacktrace=1"
 build_dir   := justfile_directory() / "build"
 # Single source of truth for the runtime C sources. A glob so splitting
@@ -901,6 +903,13 @@ asan-self-compile: bootstrap-from-seed build-stage2-asan
 [group('test')]
 c-runtime-test-asan:
   SPROUT_C_RUNTIME_SANITIZE=1 SPROUT_C_RUNTIME_SAN_FLAGS="{{asan_flags}}" ASAN_OPTIONS="{{asan_opts}}" UBSAN_OPTIONS="{{ubsan_opts}}" bash tests/c_runtime/run.sh
+
+# The C listener queue test (docs/c-listeners-v0.md) under ThreadSanitizer: eight threads post while
+# the runtime thread takes, stops and closes. Its `park` mode runs a task and is skipped (TSan does not
+# follow a stack switch). run.sh's SPROUT_C_RUNTIME_ONLY=listeners selects the case.
+[group('test')]
+c-runtime-test-tsan:
+  SPROUT_C_RUNTIME_SANITIZE=1 SPROUT_C_RUNTIME_ONLY=listeners SPROUT_C_RUNTIME_SAN_FLAGS="{{tsan_flags}}" TSAN_OPTIONS="halt_on_error=1:second_deadlock_stack=1" bash tests/c_runtime/run.sh
 
 # The whole ASan gate.
 [group('test')]
@@ -5935,7 +5944,7 @@ gate-quick: fmt-check test compile-examples-stage1 smoke-shapes bundle-smoke
 # See docs/gates.md §Definition of Done.
 # The Definition of Done's gates (AGENTS.md), each once, one at a time.
 [group('gate')]
-dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec-inline-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e c-callback-traps extern-abi-struct-check gc-gen-check
+dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec-inline-cost-gate run-example-canary ir-golden-diff o2-codegen-smoke extern-abi-e2e c-callback-traps extern-abi-struct-check gc-gen-check c-runtime-test-tsan
 
 # Full CI-parity battery.  Dependencies are ordered cheap->expensive so a failure
 # surfaces fast; `just` runs them sequentially and deduplicates the shared
@@ -5943,7 +5952,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate c-runtime-test-tsan test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

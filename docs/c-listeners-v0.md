@@ -369,8 +369,21 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
   `sprout_listener_post(slot, words)` (any thread), `sprout_listener_queued(state)`,
   `sprout_listener_take(state, words)` (runtime thread, non-parking), `sprout_listener_park(state,
   ms)`, `sprout_listener_stop(state, generation)`, `sprout_listener_count(state, which)` (refused,
-  late, or with a null state the process-wide unheard count), `sprout_listener_close(state,
-  generation)`. The state block: mutex, ring, head and count, the pipe (`cloexec_pipe`, both ends
+  late, stopped, or with a null state the process-wide unheard count), `sprout_listener_close(state,
+  generation, out3)`. Return encodings, which stage 2 lowers against (declared in
+  `runtime/sprout_scheduler.h`):
+  - `open` returns the new generation (>= 1), or a negative code: `-1` `ListenerBusy`, `-2`
+    `ListenerCapacity` (`capacity` < 1 or > 2^32, a negative `nwords`, or a ring size that overflows
+    `size_t`), `-3` `ListenerResources` (the ring, the state block or the pipe). It publishes the
+    state block in `*slot`, so the compiled code reads the state from the slot it already owns.
+  - `take` returns 1 and fills `words`, or 0. `park` returns the timed park's 1 (the pipe was
+    readable) or 0 (the deadline won, or it could not be armed). `stop` returns 1 if it stopped the
+    listener, 0 for a stale token, a closed listener or one already stopped.
+  - `count`'s `which`: 0 refused, 1 late, 2 process-wide unheard (state may be null), 3 stopped
+    (`wait` needs it: "is it stopped"); another value is -1.
+  - `close` fills `out3` with `{dropped, refused, late}` and returns 1, or zeroes it and returns 0
+    for a stale generation. `generation` is a 64-bit word in each, as `Int` is.
+  The state block: mutex, ring, head and count, the pipe (`cloexec_pipe`, both ends
   non-blocking), generation, `open`, `stopped`, `refused`, `late`. `open` checks the ring size for
   overflow and allocates `max(nwords, 1)` words per slot, so a listener with no parameters works. Compiled code declares
   neither `malloc` nor `free` (a user's own `extern fn malloc` would conflict).
@@ -413,7 +426,12 @@ into `task_spawn(s, \_ -> drain_until_stopped(l))`, whose loop closes `l` when `
 
 ## 9. Stages
 
-1. Runtime: state block, ring, post, take, park, stop, close; the C runtime test (one PR).
+1. ~~Runtime: state block, ring, post, take, park, stop, close; the C runtime test (one PR).~~
+   Landed: runtime: in the change that added `sprout_listener_open`. Deviations: `cloexec_pipe` lost
+   its `static` so `sprout_scheduler.c` can make the pipe with it (the `cloexec-gate` allows no raw
+   `pipe`); `count` gained `which` 3 (stopped); `sprout_listener_park` returns 0 without parking on a
+   closed listener. `just c-runtime-test-tsan` runs the post-from-threads test under ThreadSanitizer
+   (`tests/c_runtime/listeners.c`, `queue` mode; the `park` mode runs in the plain and ASan runs).
 2. Compiler and stdlib: the intrinsic, thunk, dispatch, poll, wait, stop, e2e, type errors, docs.
 
 ## 10. Compatibility and docs
