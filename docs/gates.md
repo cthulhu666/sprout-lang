@@ -2006,8 +2006,9 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   judgment's in `TableBridge.lean`, its invariants in `TableWF.lean`, and the constructor,
   pattern and `match` soundness lemmas in `MatchSound.lean`, variance soundness in
   `VarianceSound.lean`, `Flows` transitivity and `Peel` through a flow in `FlowsTrans.lean`,
-  skolem substitution in `SkolemSubst.lean`, and the run-time typing `HasTypeR` with weakening,
-  renaming and regularity in `RtTyping.lean`), then fails on a `sorry` in
+  skolem substitution in `SkolemSubst.lean`, the run-time typing `HasTypeR` with weakening,
+  renaming and regularity in `RtTyping.lean`, and value and skolem substitution in
+  `RtSubst.lean`), then fails on a `sorry` in
   `formal/SproutCore`, then runs the axiom check, and first fails on a stale spec snapshot
   (below). The axiom check, `formal/AxiomCheck.lean` (`lake exe axiom-check --src formal`), imports
   `SproutCore` (constants only, `loadExts := false`: no imported `initialize` runs, which needs

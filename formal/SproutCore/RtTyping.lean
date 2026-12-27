@@ -25,8 +25,8 @@ context type.
 Then:
 
 * `Binding.Le` and `LookupLe` compare contexts: `LookupLe Γ Γ' x y` says `Γ'` binds `y` at least
-  as generally as `Γ` binds `x`. `LookupLe.append_noAt` (2d-4c) and `FnWit.entryIn_le_entryOut`
-  (2d-5) are stated for the steps that use them.
+  as generally as `Γ` binds `x`. `FnWit.entryIn_le_entryOut` (2d-5) is stated for the step that
+  uses it.
 * `RenLk P` is the invariant of a substitution that renames variables to names `P` rejects, under
   a term whose binders `P` accepts (`Expr.BindOk`); `HasTypeR.rename` is the typing under it.
   `HasTypeR.weaken` is the empty substitution (nothing to capture, so no condition on binders).
@@ -220,26 +220,6 @@ theorem LookupLe.cons_ne {Γ Γ' : Ctx} {x y z : String} (b : Binding) (h : Look
   rw [List.lookup_cons, show (x == y) = false by simpa using hx] at hb
   obtain ⟨b'', hb'', hle⟩ := h b' hb
   exact ⟨b'', by rw [List.lookup_cons, show (z == y) = false by simpa using hz]; exact hb'', hle⟩
-
-/-- Binders named without `@` in front of a context keyed only by `@` names hide none of them: the
-shape of a run-time context (top-level names `@g`, then locals). Step 2d-4c uses it to move a
-closed value typed in the `@`-keyed global context under the locals. -/
-theorem LookupLe.append_noAt {Γ Δ : Ctx} (hΓ : ∀ p ∈ Γ, noAtName p.1 = false)
-    (hΔ : ∀ p ∈ Δ, noAtName p.1 = true) : ∀ x, LookupLe Γ (Δ ++ Γ) x x := by
-  intro x b hb
-  obtain ⟨l₁, l₂, hΓe, _⟩ := List.lookup_eq_some_iff.mp hb
-  have hx : noAtName x = false := hΓ (x, b) (by rw [hΓe]; simp)
-  refine ⟨b, ?_, Binding.Le.refl _⟩
-  have hn : Δ.lookup x = none := by
-    rw [List.lookup_eq_none_iff]
-    intro q hq
-    have h1 := hΔ q hq
-    simp only [bne_iff_ne, ne_eq]
-    intro e
-    rw [← e, hx] at h1
-    cases h1
-  rw [List.lookup_append, hn]
-  exact hb
 
 /-- A group member is used at least as generally after its group as inside it. Step 2d-5 uses it:
 a group member's monomorphic entry is covered by its generalised scheme. -/

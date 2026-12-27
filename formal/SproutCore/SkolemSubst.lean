@@ -5,7 +5,8 @@ import SproutCore.FnSound
 # Substituting for skolems (docs/lean-model-v0.md §9, 2d-4a)
 
 A polymorphic `fn` is typed at skolems (spec §7 rule 16), and a call site uses it at solved types:
-the run-time typing (2d-4c) substitutes the one for the other through every judgment in the body.
+the run-time typing (2d-4c, `RtSubst.lean`) substitutes the one for the other through every
+judgment in the body.
 `Ty.skSubst θ` replaces `skolem k` by `θ k` and re-forms every arrow through `mkArr`, as `Ty.inst`
 does, so substituting an arrow for a skolem in a result position merges canonically. Here, at the
 level of types:
