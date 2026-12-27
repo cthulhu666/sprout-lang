@@ -175,6 +175,15 @@ theorem argVars_map (f : Ty → Ty) (n : String) : ∀ (i : Nat) (xs ys : List T
   | _, [], _ => by simp [argVars]
   | _, _ :: _, [] => by simp [argVars]
 
+/-- A declared type's argument pairs after mapping both argument lists are the images of the
+original pairs. -/
+theorem argPairs_map (n : String) (f : Ty → Ty) (as bs : List Ty) :
+    argPairs V n (as.map f) (bs.map f) = (argPairs V n as bs).map (fun p => (f p.1, f p.2)) := by
+  have hp : ∀ (v : Variance) (a b : Ty),
+      v.pairs (f a) (f b) = (v.pairs a b).map (fun p => (f p.1, f p.2)) := by
+    intro v a b; cases v <;> rfl
+  simp only [argPairs, argVars_map f n, List.flatMap_map, hp, List.map_flatMap]
+
 /-- Pointwise `Flows` between zipped lists, the second flowing into the first, gives `FlowsAll` of
 the images the other way round. -/
 theorem flowsAll_of_zip_swap {f : Ty → Ty} :

@@ -22,6 +22,18 @@ theorem Flows.bool_inv {s : Ty} (h : Flows V .bool s) : s = .bool := by
   | bool => rfl
   | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
 
+/-- Only `String` flows out of `String`. -/
+theorem Flows.str_inv {s : Ty} (h : Flows V .str s) : s = .str := by
+  cases h with
+  | str => rfl
+  | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
+
+/-- Only `Unit` flows out of `Unit`. -/
+theorem Flows.unit_inv {s : Ty} (h : Flows V .unit s) : s = .unit := by
+  cases h with
+  | unit => rfl
+  | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
+
 theorem Flows.skolem_inv {n : Nat} {s : Ty} (h : Flows V (.skolem n) s) : s = .skolem n := by
   cases h with
   | skolem => rfl
@@ -41,6 +53,18 @@ theorem Flows.to_int {a : Ty} (h : Flows V a .int) : a = .int := by
 theorem Flows.to_bool {a : Ty} (h : Flows V a .bool) : a = .bool := by
   cases h with
   | bool => rfl
+  | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
+
+/-- Only `String` flows into `String`. -/
+theorem Flows.to_str {a : Ty} (h : Flows V a .str) : a = .str := by
+  cases h with
+  | str => rfl
+  | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
+
+/-- Only `Unit` flows into `Unit`. -/
+theorem Flows.to_unit {a : Ty} (h : Flows V a .unit) : a = .unit := by
+  cases h with
+  | unit => rfl
   | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
 
 theorem Peel.length {t : Ty} {n : Nat} {ss : List Ty} {r : Ty} {e : Eff}

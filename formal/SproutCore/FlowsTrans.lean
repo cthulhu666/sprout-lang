@@ -6,7 +6,10 @@ import SproutCore.FlowsLemmas
 The run-time typing (2d-4b) has a subsumption rule, so its inversions go through chains of `Flows`,
 and a call typed at a callee's expected type must be re-typed at the actual one:
 
-* inversions of `Flows` for each form of its target and its source (`Flows.to_*`, `Flows.*_inv`);
+* `Ty.uncons_eq_some`: the two shapes of a first curried level, and what follows from it for a
+  solved arrow (`Ty.sizeOf_uncons`, `Ty.ok_uncons`, `Ty.ok_arr_tail`, `Ty.ok_arr_drop`);
+* inversions of `Flows` for each form of its target and its source (`Flows.to_*`, `Flows.*_inv`;
+  the base types and skolems are in `JudgmentLemmas.lean`);
 * `Flows.trans` and `FlowsAll.trans`. A parameter and a contravariant argument reverse direction,
   so no induction on one derivation works; the induction is on the size of the MIDDLE type, which
   every step takes to a component. No `Solved` premise is needed (`Flows` itself never looks at
@@ -16,44 +19,79 @@ and a call typed at a callee's expected type must be re-typed at the actual one:
   `levels_of_peel`), and a flow compares the two chains level by level (`Levels.of_flows`).
 -/
 
-namespace SproutCore.Judgment
+namespace SproutCore
+
+/-! ### The first curried level of a stored arrow -/
+
+/-- `Ty.uncons` of an arrow: a single parameter keeps the arrow's effect, a longer list leaves the
+shorter arrow and no effect. -/
+theorem Ty.uncons_eq_some {t p r : Ty} {e : Eff} :
+    t.uncons = some (p, e, r) ↔ t = .arr [p] r e ∨
+      ∃ q qs R E, t = .arr (p :: q :: qs) R E ∧ e = .pure ∧ r = .arr (q :: qs) R E := by
+  constructor
+  · intro h
+    cases t with
+    | arr ps R E =>
+      cases ps with
+      | nil => simp [Ty.uncons] at h
+      | cons p0 ps0 =>
+        cases ps0 with
+        | nil =>
+          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact Or.inl rfl
+        | cons q qs =>
+          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl⟩ := h
+          exact Or.inr ⟨q, qs, R, E, rfl, rfl, rfl⟩
+    | _ => simp [Ty.uncons] at h
+  · rintro (rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩) <;> simp [Ty.uncons]
+
+/-- A part of an arrow's first level is smaller than the arrow. -/
+theorem Ty.sizeOf_uncons {b p r : Ty} {e : Eff} (h : b.uncons = some (p, e, r)) :
+    sizeOf p < sizeOf b ∧ sizeOf r < sizeOf b := by
+  rcases Ty.uncons_eq_some.mp h with rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩ <;> (simp; omega)
+
+/-- The first curried level of an arrow is solved when the arrow is. -/
+theorem Ty.ok_uncons {t p r : Ty} {e : Eff} (h : t.ok 0 = true) (hu : t.uncons = some (p, e, r)) :
+    p.ok 0 = true ∧ r.ok 0 = true := by
+  rcases Ty.uncons_eq_some.mp hu with rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩
+  · simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨⟨hps, hr0⟩, hm⟩ := h
+    simp only [Ty.okList, Bool.and_eq_true] at hps
+    exact ⟨hps.1, hr0⟩
+  · simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
+    obtain ⟨⟨hps, hr0⟩, hm⟩ := h
+    simp only [Ty.okList, Bool.and_eq_true] at hps
+    refine ⟨hps.1, ?_⟩
+    simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true']
+    refine ⟨⟨?_, hr0⟩, ?_⟩
+    · simp only [Ty.okList, Bool.and_eq_true]
+      exact hps.2
+    · simpa [Ty.mergeable] using hm
+
+/-- A solved arrow's tail, after its first parameter, is a solved arrow. -/
+theorem Ty.ok_arr_tail {p q : Ty} {qs : List Ty} {r : Ty} {e : Eff}
+    (h : (Ty.arr (p :: q :: qs) r e).ok 0 = true) : (Ty.arr (q :: qs) r e).ok 0 = true :=
+  (Ty.ok_uncons (p := p) (r := .arr (q :: qs) r e) (e := .pure) h (by simp [Ty.uncons])).2
+
+/-- Dropping parameters from a solved arrow leaves a solved arrow, while some are left. -/
+theorem Ty.ok_arr_drop {r : Ty} {e : Eff} : ∀ (ps : List Ty) (n : Nat), n < ps.length →
+    (Ty.arr ps r e).ok 0 = true → (Ty.arr (ps.drop n) r e).ok 0 = true
+  | [], n, h, _ => by simp at h
+  | [p], n, h, hok => by
+    simp at h
+    subst h
+    simpa using hok
+  | p :: q :: qs, 0, _, hok => by simpa using hok
+  | p :: q :: qs, n + 1, h, hok => by
+    simpa using Ty.ok_arr_drop (q :: qs) n (by simp at h ⊢; omega) (Ty.ok_arr_tail hok)
+
+namespace Judgment
 
 variable {V : VTab}
 
-/-- The effect order is transitive. -/
-theorem Eff.le_trans {a b c : Eff} (h1 : a.le b = true) (h2 : b.le c = true) : a.le c = true := by
-  cases a <;> cases b <;> cases c <;> simp_all [Eff.le]
-
-/-- Joining is monotone in both arguments. -/
-theorem Eff.join_le_join {a b c d : Eff} (h1 : a.le b = true) (h2 : c.le d = true) :
-    (a.join c).le (b.join d) = true := by
-  cases a <;> cases b <;> cases c <;> cases d <;> simp_all [Eff.le, Eff.join]
-
 /-! ### What a flow leaves of its source or target -/
-
-/-- Only `String` flows out of `String`. -/
-theorem Flows.str_inv {s : Ty} (h : Flows V .str s) : s = .str := by
-  cases h with
-  | str => rfl
-  | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
-
-/-- Only `Unit` flows out of `Unit`. -/
-theorem Flows.unit_inv {s : Ty} (h : Flows V .unit s) : s = .unit := by
-  cases h with
-  | unit => rfl
-  | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
-
-/-- Only `String` flows into `String`. -/
-theorem Flows.to_str {a : Ty} (h : Flows V a .str) : a = .str := by
-  cases h with
-  | str => rfl
-  | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
-
-/-- Only `Unit` flows into `Unit`. -/
-theorem Flows.to_unit {a : Ty} (h : Flows V a .unit) : a = .unit := by
-  cases h with
-  | unit => rfl
-  | arr _ _ _ _ _ _ _ _ _ h2 => simp [Ty.uncons] at h2
 
 /-- A tuple is the target of a tuple of flows. -/
 theorem Flows.to_tup {a : Ty} {bs : List Ty} (h : Flows V a (.tup bs)) :
@@ -125,25 +163,6 @@ theorem Flows.nullary_inv {ra : Ty} {ea : Eff} {c : Ty} (h : Flows V (.arr [] ra
   | arr _ _ _ _ _ _ _ _ h1 => simp [Ty.uncons] at h1
 
 /-! ### Transitivity -/
-
-/-- A part of an arrow's first level is smaller than the arrow. -/
-theorem Ty.sizeOf_uncons {b p r : Ty} {e : Eff} (h : b.uncons = some (p, e, r)) :
-    sizeOf p < sizeOf b ∧ sizeOf r < sizeOf b := by
-  cases b with
-  | arr ps r0 e0 =>
-    cases ps with
-    | nil => simp [Ty.uncons] at h
-    | cons p0 ps0 =>
-      cases ps0 with
-      | nil =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        simp; omega
-      | cons q qs =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        simp; omega
-  | _ => simp [Ty.uncons] at h
 
 /-- Pointwise transitivity, given it for each middle element. -/
 theorem FlowsAll.trans_gen : ∀ {as bs cs : List Ty},
@@ -272,48 +291,6 @@ theorem FlowsAll.trans {as bs cs : List Ty} (h1 : FlowsAll V as bs) (h2 : FlowsA
 
 /-! ### `Peel` through a flow -/
 
-/-- The first curried level of an arrow is solved when the arrow is. -/
-theorem Ty.ok_uncons {t p r : Ty} {e : Eff} (h : t.ok 0 = true) (hu : t.uncons = some (p, e, r)) :
-    p.ok 0 = true ∧ r.ok 0 = true := by
-  cases t with
-  | arr ps r0 e0 =>
-    simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true'] at h
-    obtain ⟨⟨hps, hr0⟩, hm⟩ := h
-    cases ps with
-    | nil => simp [Ty.uncons] at hu
-    | cons p0 ps0 =>
-      simp only [Ty.okList, Bool.and_eq_true] at hps
-      cases ps0 with
-      | nil =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-        obtain ⟨rfl, rfl, rfl⟩ := hu
-        exact ⟨hps.1, hr0⟩
-      | cons q qs =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-        obtain ⟨rfl, rfl, rfl⟩ := hu
-        refine ⟨hps.1, ?_⟩
-        simp only [Ty.ok, Bool.and_eq_true, Bool.not_eq_true']
-        refine ⟨⟨hps.2, hr0⟩, ?_⟩
-        simpa [Ty.mergeable] using hm
-  | _ => simp [Ty.uncons] at hu
-
-/-- A solved arrow's tail, after its first parameter, is a solved arrow. -/
-theorem Ty.ok_arr_tail {p q : Ty} {qs : List Ty} {r : Ty} {e : Eff}
-    (h : (Ty.arr (p :: q :: qs) r e).ok 0 = true) : (Ty.arr (q :: qs) r e).ok 0 = true :=
-  (Ty.ok_uncons (p := p) (r := .arr (q :: qs) r e) (e := .pure) h (by simp [Ty.uncons])).2
-
-/-- Dropping parameters from a solved arrow leaves a solved arrow, while some are left. -/
-theorem Ty.ok_arr_drop {r : Ty} {e : Eff} : ∀ (ps : List Ty) (n : Nat), n < ps.length →
-    (Ty.arr ps r e).ok 0 = true → (Ty.arr (ps.drop n) r e).ok 0 = true
-  | [], n, h, _ => by simp at h
-  | [p], n, h, hok => by
-    simp at h
-    subst h
-    simpa using hok
-  | p :: q :: qs, 0, _, hok => by simpa using hok
-  | p :: q :: qs, n + 1, h, hok => by
-    simpa using Ty.ok_arr_drop (q :: qs) n (by simp at h ⊢; omega) (Ty.ok_arr_tail hok)
-
 /-- The curried levels of a type, by `Ty.uncons`: `Levels t n ss r e` is the first `n` of them,
 with their parameters `ss`, what is left `r` and the join `e` of their effects. -/
 inductive Levels : Ty → Nat → List Ty → Ty → Eff → Prop
@@ -328,45 +305,21 @@ theorem peel_of_levels {t : Ty} {n : Nat} {ss : List Ty} {r : Ty} {e : Eff}
   induction h with
   | one t p r e hu =>
     intro hok
-    cases t with
-    | arr ps R E =>
-      cases ps with
-      | nil => simp [Ty.uncons] at hu
-      | cons p0 ps0 =>
-        cases ps0 with
-        | nil =>
-          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl, rfl⟩ := hu
-          exact Peel.exact [p0] R E
-        | cons q qs =>
-          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl, rfl⟩ := hu
-          have h1 := Peel.rest (p0 :: q :: qs) R E 1 (by omega) (by simp)
-          have hk := notMergeable_of_ok (Ty.ok_arr_tail hok)
-          simpa [mkArr_keep hk] using h1
-    | _ => simp [Ty.uncons] at hu
+    rcases Ty.uncons_eq_some.mp hu with rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩
+    · exact Peel.exact [p] r e
+    · have h1 := Peel.rest (p :: q :: qs) R E 1 (by omega) (by simp)
+      have hk := notMergeable_of_ok (Ty.ok_arr_tail hok)
+      simpa [mkArr_keep hk] using h1
   | step t p t1 e1 k ss r e2 hu hk hl ih =>
     intro hok
     have ih := ih (Ty.ok_uncons hok hu).2
-    cases t with
-    | arr ps R E =>
-      cases ps with
-      | nil => simp [Ty.uncons] at hu
-      | cons p0 ps0 =>
-        cases ps0 with
-        | nil =>
-          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl, rfl⟩ := hu
-          have := Peel.over [p0] R E (k + 1) ss r e2 (by simp) (by simp; omega)
-            (by simpa using ih)
-          simpa using this
-        | cons q qs =>
-          simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl, rfl⟩ := hu
-          have := peel_merge_arr (ps := [p0]) ih
-          rw [Eff.join_pure_left, Nat.add_comm]
-          simpa using this
-    | _ => simp [Ty.uncons] at hu
+    rcases Ty.uncons_eq_some.mp hu with rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩
+    · have := Peel.over [p] t1 e1 (k + 1) ss r e2 (by simp) (by simp; omega)
+        (by simpa using ih)
+      simpa using this
+    · have := peel_merge_arr (ps := [p]) ih
+      rw [Eff.join_pure_left, Nat.add_comm]
+      simpa using this
 
 /-- An arrow's stored parameters are that many levels, to its stored result. -/
 theorem levels_exact (R : Ty) (E : Eff) : ∀ ps : List Ty, ps ≠ [] →
@@ -490,4 +443,6 @@ theorem Peel.of_flows {a b : Ty} (hf : Flows V a b) (ha : a.Solved) (hb : b.Solv
     obtain ⟨ss', r', e', hL, hFA, hF, hle⟩ := Levels.of_flows hl hf
     exact ⟨ss', r', e', peel_of_levels hL ha, hFA, hF, hle⟩
 
-end SproutCore.Judgment
+end Judgment
+
+end SproutCore

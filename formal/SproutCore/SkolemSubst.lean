@@ -1,4 +1,4 @@
-import SproutCore.FlowsLemmas
+import SproutCore.FlowsTrans
 import SproutCore.FnSound
 
 /-!
@@ -15,9 +15,10 @@ level of types:
 * `skSubst_inst`, `skSubst_generalises`: it commutes with instantiating a skolem-free scheme body,
   so a generalised `fn` body instantiated at its skolems and then substituted is the scheme
   instantiated at the substituted types;
-* `Flows.skSubst`, `FlowsAll.skSubst`, `Peel.skSubst`: it preserves a flow and a `Peel`;
-* `Ty.elab_skSubst`: a written type read at skolem-free types is fixed by it. (`Ty.elab_noSk` is in
-  `FnSound.lean`.)
+* `Ty.skSubst_uncons` (through `Ty.uncons_mkArr_single`, `Ty.uncons_mkArr_cons`), `Flows.skSubst`,
+  `FlowsAll.skSubst`, `Peel.skSubst`: it keeps a curried level and preserves a flow and a `Peel`;
+* `Ty.elab_skSubst`: a written type read at skolem-free types, when canonical (`ok`), is fixed by
+  it. (`Ty.elab_noSk` is in `FnSound.lean`.)
 -/
 
 namespace SproutCore
@@ -181,9 +182,9 @@ theorem Ty.skSubstList_inst (θ : Nat → Ty) (ts : List Ty) :
     rw [Ty.skSubst_inst θ ts u h.1, Ty.skSubstList_inst θ ts us h.2]
 end
 
-/-- A generalised declaration's body, instantiated at distinct skolems and then substituted, is
-the scheme instantiated at the substituted types: what a call site of a polymorphic `fn` uses.
-Distinctness of the skolems is not needed. -/
+/-- A generalised declaration's body, instantiated at the skolems `ids` and then substituted, is the
+scheme instantiated at the substituted types: what a call site of a polymorphic `fn` uses. There is
+no `Nodup` premise on `ids`; `hθ` can only be met when equal skolems go to equal types. -/
 theorem skSubst_generalises (θ : Nat → Ty) {t : Ty} (ht : t.noSk = true) {ids : List Nat}
     {us : List Ty} (hl : ids.length = us.length)
     (hθ : ∀ i (h : i < ids.length), θ ids[i] = us[i]'(hl ▸ h)) :
@@ -214,41 +215,37 @@ theorem Ty.skSubst_nullary (θ : Nat → Ty) (r : Ty) (e : Eff) :
   generalize Ty.skSubst θ r = R
   cases R <;> cases e <;> simp [mkArr]
 
+/-- `mkArr` of one parameter keeps it as the first level, with the arrow's own effect. -/
+theorem Ty.uncons_mkArr_single (x R : Ty) (e : Eff) :
+    (mkArr [x] R e).uncons = some (x, e, R) := by
+  by_cases hm : Ty.mergeable [x] R e = true
+  · obtain ⟨q, qs, r', e', rfl, rfl, -, h⟩ := mkArr_merge hm
+    rw [h]
+    simp [Ty.uncons]
+  · rw [mkArr_keep (by simpa using hm)]
+    simp [Ty.uncons]
+
+/-- `mkArr` of several parameters has the first as its level, and `mkArr` of the others as rest. -/
+theorem Ty.uncons_mkArr_cons (x y : Ty) (ys : List Ty) (R : Ty) (e : Eff) :
+    (mkArr (x :: y :: ys) R e).uncons = some (x, .pure, mkArr (y :: ys) R e) := by
+  by_cases hm : Ty.mergeable (y :: ys) R e = true
+  · obtain ⟨q, qs, r', e', rfl, rfl, -, h⟩ := mkArr_merge hm
+    rw [h]
+    simp [mkArr, Ty.uncons]
+  · have hm' : Ty.mergeable (x :: y :: ys) R e = false := by simpa [Ty.mergeable] using hm
+    rw [mkArr_keep hm', mkArr_keep (by simpa using hm)]
+    simp [Ty.uncons]
+
 /-- The first curried level of an arrow survives a substitution: its parameter and rest are the
 substituted ones, the effect is the same. -/
 theorem Ty.skSubst_uncons (θ : Nat → Ty) {a pa ra : Ty} {ea : Eff}
     (h : a.uncons = some (pa, ea, ra)) :
     (a.skSubst θ).uncons = some (pa.skSubst θ, ea, ra.skSubst θ) := by
-  cases a with
-  | arr ps r e =>
-    cases ps with
-    | nil => simp [Ty.uncons] at h
-    | cons p0 ps0 =>
-      cases ps0 with
-      | nil =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        rw [Ty.skSubst_arr]
-        generalize Ty.skSubst θ r = R
-        rcases R with _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨ps', r', e'⟩ | _ <;> cases e <;>
-          first | (cases ps' <;> simp [mkArr, Ty.uncons]; done) | simp [mkArr, Ty.uncons]
-      | cons q qs =>
-        simp only [Ty.uncons, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        rw [Ty.skSubst_arr, Ty.skSubst_arr]
-        generalize Ty.skSubst θ r = R
-        rcases R with _ | _ | _ | _ | _ | _ | _ | _ | _ | ⟨ps', r', e'⟩ | _ <;> cases e <;>
-          first | (cases ps' <;> simp [mkArr, Ty.uncons]; done) | simp [mkArr, Ty.uncons]
-  | _ => simp [Ty.uncons] at h
-
-/-- A declared type's argument pairs after mapping both argument lists are the images of the
-original pairs. -/
-theorem argPairs_map (n : String) (f : Ty → Ty) (as bs : List Ty) :
-    argPairs V n (as.map f) (bs.map f) = (argPairs V n as bs).map (fun p => (f p.1, f p.2)) := by
-  have hp : ∀ (v : Variance) (a b : Ty),
-      v.pairs (f a) (f b) = (v.pairs a b).map (fun p => (f p.1, f p.2)) := by
-    intro v a b; cases v <;> rfl
-  simp only [argPairs, argVars_map f n, List.flatMap_map, hp, List.map_flatMap]
+  rcases Ty.uncons_eq_some.mp h with rfl | ⟨q, qs, R, E, rfl, rfl, rfl⟩
+  · rw [Ty.skSubst_arr]
+    exact Ty.uncons_mkArr_single _ _ _
+  · rw [Ty.skSubst_arr, Ty.skSubst_arr]
+    exact Ty.uncons_mkArr_cons _ _ _ _ _
 
 mutual
 /-- A flow survives substituting solved types for skolems. -/

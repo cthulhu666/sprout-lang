@@ -35,6 +35,15 @@ theorem Eff.join_assoc (a b c : Eff) : (a.join b).join c = a.join (b.join c) := 
   cases a <;> cases b <;> cases c <;> rfl
 theorem Eff.beq_pure {e : Eff} : (e == .pure) = true ↔ e = .pure := by cases e <;> simp
 
+/-- The effect order is transitive. -/
+theorem Eff.le_trans {a b c : Eff} (h1 : a.le b = true) (h2 : b.le c = true) : a.le c = true := by
+  cases a <;> cases b <;> cases c <;> simp_all [Eff.le]
+
+/-- Joining is monotone in both arguments. -/
+theorem Eff.join_le_join {a b c d : Eff} (h1 : a.le b = true) (h2 : c.le d = true) :
+    (a.join c).le (b.join d) = true := by
+  cases a <;> cases b <;> cases c <;> cases d <;> simp_all [Eff.le, Eff.join]
+
 /-! ### Reflexivity -/
 
 theorem flows_arr_refl (r : Ty) (e : Eff) (hr : Flows V r r) :
