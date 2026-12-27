@@ -14622,8 +14622,44 @@ export fn written_var_names(name: String, env: Dict String types.Scheme) -> Dict
   match (dict_get(types.written_sig_key(name), env), dict_get(name, env)) with
   | (Just sig, Just scheme) ->
       let renaming = var_renaming(sig, types.scheme_type(scheme))
-      in list_fold(written_entry(renaming, _, _), dict_empty(), types.scheme_vars(sig))
+          written = list_fold(written_entry(renaming, _, _), dict_empty(), types.scheme_vars(sig))
+      in written_effect_names(types.scheme_type(sig), types.scheme_type(scheme), written)
   | _ -> dict_empty()
+
+# `acc` plus each effect row variable of `actual` to the name `pattern` writes at the same place.
+# `var_renaming` matches type variables only, so a row variable needs this walk. A generated
+# name on the written side is no name an author wrote, and is left out.
+fn written_effect_names(pattern: types.Type, actual: types.Type, acc: Dict String String) -> Dict String String =
+  match (pattern, actual) with
+  | (types.TApp pbase parg, types.TApp abase aarg) ->
+      written_effect_names(parg, aarg, written_effect_names(pbase, abase, acc))
+  | (types.TFunc pparam pret peff _, types.TFunc aparam aret aeff _) ->
+      written_effect_names(pret, aret, written_effect_names(pparam, aparam, pair_effect_vars(peff, aeff, acc)))
+  | (types.TThunk pret peff, types.TThunk aret aeff) ->
+      written_effect_names(pret, aret, pair_effect_vars(peff, aeff, acc))
+  | (types.TTuple pitems, types.TTuple aitems) ->
+      written_effect_names_all(pitems, aitems, acc)
+  | _ -> acc
+
+fn written_effect_names_all(ps: List types.Type, xs: List types.Type, acc: Dict String String) -> Dict String String =
+  match (ps, xs) with
+  | ([p | prest], [x | xrest]) -> written_effect_names_all(prest, xrest, written_effect_names(p, x, acc))
+  | _ -> acc
+
+fn pair_effect_vars(peff: types.Effect, aeff: types.Effect, acc: Dict String String) -> Dict String String =
+  pair_names(effect_row_vars(peff), effect_row_vars(aeff), acc)
+
+fn pair_names(ps: List String, xs: List String, acc: Dict String String) -> Dict String String =
+  match (ps, xs) with
+  | ([p | prest], [x | xrest]) ->
+      pair_names(prest, xrest, if types.is_generated_var(p) then acc else dict_set(x, p, acc))
+  | _ -> acc
+
+fn effect_row_vars(e: types.Effect) -> List String =
+  match types.effect_shape(e) with
+  | types.ShapeVar v -> [v]
+  | types.ShapeRow _ vars -> vars
+  | _ -> []
 
 fn written_entry(renaming: Dict String String, acc: Dict String String, w: String) -> Dict String String =
   match dict_get(w, renaming) with
