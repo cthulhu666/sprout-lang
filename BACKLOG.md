@@ -1960,10 +1960,10 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   second consumer.
 
 - [ ] `P2` **A C callback from a thread the runtime did not start exits the process.** The thunk
-  stops it (`docs/c-callbacks-v0.md` D4a), so audio, thread-pool and libuv-style APIs cannot call
-  Sprout. Stage 2B: a queue the foreign thread fills and the runtime thread drains, waking the
-  poller (Node-API `napi_call_threadsafe_function`, Dart `NativeCallable.listener`). Builds on the
-  value handles (`docs/c-handles-v0.md`). Separate design.
+  stops it (`docs/c-callbacks-v0.md` D4a), so thread-pool, job-system and async-library completion
+  callbacks cannot call Sprout. Stage 2B: a queue the foreign thread fills and the program drains
+  on the runtime thread (Node-API thread-safe functions, Dart `NativeCallable.listener`). Design:
+  `docs/c-listeners-v0.md`.
 - [ ] `P3` **A closure cannot be a C function pointer.** `c_callback(f)` takes a top-level function;
   state goes through a value handle in userdata (`docs/c-handles-v0.md`). An API with no userdata
   slot needs a closure thunk (GHC `"wrapper"`, Dart `NativeCallable`, Java `upcallStub`): thunk
