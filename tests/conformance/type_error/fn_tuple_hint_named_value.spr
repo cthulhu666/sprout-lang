@@ -1,0 +1,13 @@
+module main
+
+# `h` is a function of two parameters, passed where one 2-tuple arrives. The elements
+# match, so the mismatch carries the adapter hint.
+
+fn apply_pair(f: (Int, Int) -> Int, p: (Int, Int)) -> Int = f(p)
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  let h = add
+  in print(to_string(apply_pair(h, (1, 2))))
+#~^ ERROR

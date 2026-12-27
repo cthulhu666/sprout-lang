@@ -1,0 +1,10 @@
+module main
+
+# `sum_pair` takes one 2-tuple and list_map's slot is `a -> b`, so no adapter fits the slot;
+# the real error is the element type. Adapting would give `List (Int -> Int)`.
+
+fn sum_pair(p: (Int, Int)) -> Int = let (a, b) = p in a + b
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(sum_pair, [1, 2, 3]))))
+#~^ ERROR

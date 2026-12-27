@@ -1,0 +1,10 @@
+module main
+
+# `g` takes two parameters; list_map applies it to one pair. The elements match, so the
+# mismatch carries the adapter hint.
+
+fn main() -> Unit !{IO} =
+  let g = \ (a, b) -> a + b
+      pairs = [(1, 2), (3, 4)]
+  in print(to_string(list_length(list_map(g, pairs))))
+#~^ ERROR

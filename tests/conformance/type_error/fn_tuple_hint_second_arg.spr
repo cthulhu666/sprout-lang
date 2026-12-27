@@ -1,0 +1,12 @@
+module main
+
+# The adaptable function is the second argument, so the hint names argument 2.
+
+fn apply_pair(n: Int, f: (Int, Int) -> Int, p: (Int, Int)) -> Int = n + f(p)
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  let h = add
+  in print(to_string(apply_pair(0, h, (1, 2))))
+#~^ ERROR

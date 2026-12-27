@@ -1,0 +1,14 @@
+module main
+
+# `pick` never calls its arguments; its slots are bare type variables, so no adapter hint.
+
+fn pick(x: a, y: a) -> a = x
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn sum_pair(p: (Int, Int)) -> Int = let (a, b) = p in a + b
+
+fn main() -> Unit !{IO} =
+  let h = pick(add, sum_pair)
+#~^ ERROR
+  in print("done")

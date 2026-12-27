@@ -1,8 +1,8 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **approved: A'' (§13), 2026-12-26; stage 0a landed, 0b next.** The §8 tuple-slot
-diagnostic is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a lambda
-parameter is a name; option A changes that rule.
+Status: **approved: A'' (§13), 2026-12-26; stage 0 landed; PR 2 (pattern slots) next.** The §8
+tuple-slot diagnostic is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a
+lambda parameter is a name; option A changes that rule.
 
 §1 describes the language before that diagnostic, which now rejects the `list_map` case
 at the lambda when the callee is a named function.
@@ -284,9 +284,11 @@ built diagnostic, each reproduced:
   correctly. The non-tuple message names both ways out: `\x -> \y -> …`, or bind the lambda
   with `let` first.~~ Landed (0a); spec §5.3.
 - ~~The same check for a bare function name of declared arity ≥ 2 in a k = 1 slot.~~ Landed (0a).
-- Stage 0b: a unifier hint for an n-arrow function against a one-arrow function over an
+- ~~Stage 0b: a unifier hint for an n-arrow function against a one-arrow function over an
   n-tuple, only when the parameters unify pairwise with the elements; and the tuple arm at
-  `typecheck_let_rhs` / `typecheck_fn_body`, where the expected type is written.
+  `typecheck_let_rhs` / `typecheck_fn_body`, where the expected type is written.~~ Landed (0b)
+  as a call-level retry: the hint is given when the call type-checks with that argument adapted;
+  the unifier alone never sees the pair in `list_map(g, pairs)`.
 - ~~Fixtures: alias as the slot's result; one per name-taking message.~~ Landed (0a).
 
 **A'' — recommended.** Option A, defined as a desugar:

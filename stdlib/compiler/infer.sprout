@@ -693,8 +693,11 @@ fn typecheck_let_rhs(
   | Just te ->
       match eta_expand_constrained_arg(expr, env) with
       | ast.LambdaExpr params body lpos ->
-          infer_lambda_expected(state, env, subst, eff_subst, params, body,
-            Just(let_annotation_type(te, alias_env)), lpos)
+          let declared = let_annotation_type(te, alias_env)
+          in match declared_tuple_lambda_msg(expr, params, unifier.apply_subst(subst, declared)) with
+             | Just msg -> InferErr(lpos, msg)
+             | Nothing ->
+                 infer_lambda_expected(state, env, subst, eff_subst, params, body, Just(declared), lpos)
       | _ -> typecheck_expr(state, env, subst, eff_subst, expr)
 
 # `fn f(…) -> T = e` where `e` is a lambda: CHECK it against the declared return type
@@ -726,9 +729,27 @@ fn typecheck_fn_body(
   | Just _ ->
       match eta_expand_constrained_arg(body, env) with
       | ast.LambdaExpr lparams lbody lpos ->
-          infer_lambda_expected(state, env, subst, eff_subst, lparams, lbody,
-            Just(expected_ret), lpos)
+          match declared_tuple_lambda_msg(body, lparams, unifier.apply_subst(subst, expected_ret)) with
+          | Just msg -> InferErr(lpos, msg)
+          | Nothing ->
+              infer_lambda_expected(state, env, subst, eff_subst, lparams, lbody,
+                Just(expected_ret), lpos)
       | _ -> typecheck_expr(state, env, subst, eff_subst, body)
+
+# A written lambda of n >= 2 parameters at a declared type of one arrow over an n-tuple is
+# rejected (spec §5.3), as it is at a call argument.  `orig` is the expression as written:
+# an eta-expanded name is no lambda the author wrote.
+fn declared_tuple_lambda_msg(orig: ast.Expr, params: List ast.Param, declared: types.Type) -> Maybe String =
+  let n = list_length(params)
+      names = ast.param_names(params)
+      ty = types.type_to_string(declared)
+  in if n < 2 || !is_written_lambda(orig) || arrow_count(declared) != 1 then Nothing
+     else match slot_param_shape(declared, n) with
+          | SlotTuple ->
+              if any(ast.is_placeholder_param, names)
+              then Just(`this partial application has ${n} holes, but its declared type ${ty} takes one ${n}-tuple`)
+              else Just(`this lambda takes ${n} parameters, but its declared type ${ty} takes one ${n}-tuple. To unpack the tuple, ${tuple_unpack_text(names)}`)
+          | _ -> Nothing
 
 fn scheme_from_fn_parts_inner(
   type_params: List String,
@@ -2735,6 +2756,7 @@ fn infer_call_inner(
             state.variances, s2, es2, roots,
             typed_ast.typed_expr_type(typed_callee), demand,
             list_map(\e -> typed_ast.typed_expr_type(e), typed_args),
+            list_map(arg_display_name, args),
             types.TVar(types.tyvar_id(v)),
             merge_effects(callee_eff, args_eff),
             callee_display_name(callee),
@@ -2790,6 +2812,7 @@ fn infer_call_resolve(
   callee_type: types.Type,
   demand: CallDemand,
   arg_types: List types.Type,
+  arg_names: List String,
   ret_type: types.Type,
   eff: types.Effect,
   callee_display: String,
@@ -2805,15 +2828,199 @@ fn infer_call_resolve(
       # parameter's `!{e}` with the argument's arrow effect, so `list_each(print, xs)`
       # binds e := IO here. The consumed arrows' effect is read after it, and
       # `effect_at_floor` resolves that binding or a pure arrival's floor.
-      match unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
-              build_fn_type_like(arg_types,
-                demand_template(demand, unifier.apply_subst(subst, callee_type), list_length(arg_types)),
-                ret_type)) with
-      | unifier.UnifyErr e -> CallErr(pos, "Call type mismatch: " ++ e)
+      match unify_call_args(vt, subst, eff_subst, callee_type, demand, arg_types, ret_type) with
+      | unifier.UnifyErr e ->
+          CallErr(pos, "Call type mismatch: " ++ e
+                         ++ adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names, ret_type))
       | unifier.UnifyOk s3 es3 ->
           CallOk(unifier.apply_subst(s3, ret_type), s3, es3,
                  unifier.effect_at_floor_unreached(s3, es3, roots,
                    merge_effects(eff, call_arrows_effect(s3, es3, callee_type, list_length(arg_types)))))
+
+fn unify_call_args(
+  vt: variance.VarianceTable,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  callee_type: types.Type,
+  demand: CallDemand,
+  arg_types: List types.Type,
+  ret_type: types.Type
+) -> unifier.Unified =
+  unifier.unify_actual_expected(vt, subst, eff_subst, callee_type,
+    build_fn_type_like(arg_types,
+      demand_template(demand, unifier.apply_subst(subst, callee_type), list_length(arg_types)),
+      ret_type))
+
+# A function argument that meets a slot of the other shape (n parameters against one n-tuple,
+# spec §5.3) is adapted, one argument at a time, and the call retried; the unifier alone sees
+# only the mismatching pair, not that the same function would fit.  Error path only.
+#
+# An adapter is offered only for a slot the callee DECLARES as an arrow of the matching width:
+# one n-tuple parameter for UnpackParams, n parameters for CurryTuple.  A slot whose result is
+# a type variable (`list_map`'s `a -> b`) could absorb the extra arrow, and a bare variable
+# slot (`pick(x: a, y: a)`) may never be called, so neither gets a hint.
+type ArgAdapter =
+  | UnpackParams Int types.Type
+  | CurryTuple Int types.Type
+
+# `m` leading parameters, the arrow after them and the effect and ownership of the m-th arrow.
+type PeeledArrows = PeeledArrows(List types.Type) types.Type types.Effect types.Ownership
+
+fn adapter_hint(
+  vt: variance.VarianceTable,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  callee_type: types.Type,
+  demand: CallDemand,
+  arg_types: List types.Type,
+  arg_names: List String,
+  ret_type: types.Type
+) -> String =
+  first_adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names, ret_type, 0, arg_types)
+
+fn first_adapter_hint(
+  vt: variance.VarianceTable,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  callee_type: types.Type,
+  demand: CallDemand,
+  arg_types: List types.Type,
+  arg_names: List String,
+  ret_type: types.Type,
+  idx: Int,
+  rest: List types.Type
+) -> String =
+  match rest with
+  | Nil -> ""
+  | Cons t more ->
+      let hint = match call_param_slot(unifier.apply_subst(subst, callee_type), idx) with
+                 | Nothing -> ""
+                 | Just slot ->
+                     working_adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names,
+                       ret_type, idx, arg_adapters(unifier.apply_subst(subst, t), slot))
+      in if hint == ""
+         then first_adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names, ret_type,
+                idx + 1, more)
+         else hint
+
+# The callee's declared type at parameter `idx`, resolved as far as the substitution knows it.
+fn call_param_slot(t: types.Type, idx: Int) -> Maybe types.Type =
+  match t with
+  | types.TFunc p rest _ _ -> if idx == 0 then Just(p) else call_param_slot(rest, idx - 1)
+  | _ -> Nothing
+
+fn working_adapter_hint(
+  vt: variance.VarianceTable,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  callee_type: types.Type,
+  demand: CallDemand,
+  arg_types: List types.Type,
+  arg_names: List String,
+  ret_type: types.Type,
+  idx: Int,
+  adapters: List ArgAdapter
+) -> String =
+  match adapters with
+  | Nil -> ""
+  | Cons ad more ->
+      match unify_call_args(vt, subst, eff_subst, callee_type, demand,
+              replace_nth(idx, adapter_type(ad), arg_types), ret_type) with
+      | unifier.UnifyOk _ _ -> adapter_text(idx + 1, nth_arg_name(idx, arg_names), ad)
+      | unifier.UnifyErr _ ->
+          working_adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names, ret_type,
+            idx, more)
+
+# The name the user wrote for a plain-variable argument; "" for any other expression.
+fn arg_display_name(e: ast.Expr) -> String =
+  match e with
+  | ast.VarExpr name _ -> string.after_last_dot(name)
+  | _ -> ""
+
+fn nth_arg_name(idx: Int, names: List String) -> String =
+  match names with
+  | Nil -> ""
+  | Cons n rest -> if idx == 0 then n else nth_arg_name(idx - 1, rest)
+
+fn replace_nth(idx: Int, x: a, xs: List a) -> List a =
+  match xs with
+  | Nil -> Nil
+  | Cons y rest -> if idx == 0 then Cons(x, rest) else Cons(y, replace_nth(idx - 1, x, rest))
+
+fn adapter_type(ad: ArgAdapter) -> types.Type =
+  match ad with
+  | UnpackParams _ t -> t
+  | CurryTuple _ t -> t
+
+# The adapted types for a function argument `t` meeting `slot`.  The hint has 15 names, none of
+# them `f` or `p`, so a wider tuple gets none.
+fn arg_adapters(t: types.Type, slot: types.Type) -> List ArgAdapter =
+  let n = arrow_count(slot)
+  in list_append(unpack_adapters(arrow_count(t), n, t), curry_adapters(n, t))
+
+# One parameter-tuple arrow over all k parameters of `t`, for a slot of one parameter.
+fn unpack_adapters(k: Int, slot_params: Int, t: types.Type) -> List ArgAdapter =
+  if slot_params != 1 || k < 2 || k > 15 then Nil
+  else match peel_arrows(k, t) with
+       | Just (PeeledArrows ps tail e own) ->
+           Cons(UnpackParams(k, types.TFunc(types.TTuple(ps), tail, e, own)), Nil)
+       | Nothing -> Nil
+
+fn peel_arrows(m: Int, t: types.Type) -> Maybe PeeledArrows =
+  match t with
+  | types.TFunc p rest e own ->
+      if m == 1 then Just(PeeledArrows (Cons(p, Nil), rest, e, own))
+      else match peel_arrows(m - 1, rest) with
+           | Just (PeeledArrows ps tail e2 own2) -> Just(PeeledArrows (Cons(p, ps), tail, e2, own2))
+           | Nothing -> Nothing
+  | _ -> Nothing
+
+# An arrow over an m-tuple as m parameters, for a slot of exactly m parameters; the innermost
+# arrow carries the effect.
+fn curry_adapters(slot_params: Int, t: types.Type) -> List ArgAdapter =
+  match t with
+  | types.TFunc (types.TTuple elems) rest e own ->
+      let m = list_length(elems)
+      in if m >= 2 && m <= 15 && m == slot_params
+         then Cons(CurryTuple(m, curry_arrows(elems, rest, e, own)), Nil)
+         else Nil
+  | _ -> Nil
+
+fn curry_arrows(ps: List types.Type, rest: types.Type, e: types.Effect, own: types.Ownership) -> types.Type =
+  match ps with
+  | [] -> rest
+  | [p] -> types.TFunc(p, rest, e, own)
+  | [p | more] -> types.TFunc(p, curry_arrows(more, rest, e, own), types.effect_pure, own)
+
+# `arg` is the argument's own name; `f` stands for it when it is not a plain variable, or when
+# the name would clash with a name the adapter binds.
+fn adapter_text(n: Int, arg: String, ad: ArgAdapter) -> String =
+  match ad with
+  | UnpackParams m _ ->
+      let names = adapter_names(m)
+          f = adapter_callee(arg, names)
+      in `; argument ${n} takes ${m} parameters, but this call passes it one ${m}-tuple: adapt it with \\p -> let (${names}) = p in ${f}(${names})${adapter_where(arg, names)}`
+  | CurryTuple m _ ->
+      let names = adapter_names(m)
+          f = adapter_callee(arg, names)
+      in `; argument ${n} takes one ${m}-tuple, but this call passes it ${m} arguments: adapt it with \\ (${names}) -> ${f}((${names}))${adapter_where(arg, names)}`
+
+fn adapter_callee(arg: String, names: String) -> String =
+  if adapter_uses_name(arg, names) then arg else "f"
+
+fn adapter_where(arg: String, names: String) -> String =
+  if adapter_uses_name(arg, names) then "" else ", where `f` is this argument"
+
+fn adapter_uses_name(arg: String, names: String) -> Bool =
+  arg != "" && arg != "p" && !list_member(arg, string.split(", ", names))
+
+fn adapter_names(m: Int) -> String =
+  string.join(", ", take_names(m, ["a", "b", "c", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "q"]))
+
+fn take_names(n: Int, xs: List String) -> List String =
+  match xs with
+  | Cons x rest -> if n <= 0 then Nil else Cons(x, take_names(n - 1, rest))
+  | Nil -> Nil
 
 # --- Constraint checking ---
 #
@@ -5036,8 +5243,7 @@ fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, sha
       takes_one = if ctor then "expects a function of one" else "calls it with one"
       param_names = ast.param_names(params)
       holes = any(ast.is_placeholder_param, param_names)
-      tuple_name = fresh_tuple_name(param_names)
-      unpack = `take one name: \\${tuple_name} -> let (${string.join(", ", param_names)}) = ${tuple_name} in …`
+      unpack = tuple_unpack_text(param_names)
       curried = `\\${string.join(" -> \\", param_names)} -> …`
       head = `this lambda takes ${n} parameters, but ${callee} ${takes_one}`
       store = `; if ${callee} only stores it, bind the lambda with let first`
@@ -5049,6 +5255,11 @@ fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, sha
      | (false, SlotUnknown, false) ->
          `${head} argument. To unpack one ${n}-tuple, ${unpack}; to return a function, write ${curried}${store}`
      | (false, SlotOther, false) -> `${head} argument. To return a function, write ${curried}${store}`
+
+# The one-name form of an n-parameter lambda, for the diagnostics that reject the n-parameter one.
+fn tuple_unpack_text(param_names: List String) -> String =
+  let tuple_name = fresh_tuple_name(param_names)
+  in `take one name: \\${tuple_name} -> let (${string.join(", ", param_names)}) = ${tuple_name} in …`
 
 # The first of p, t, pair, tuple that no parameter uses; `tuple_`, `tuple__`, … when all four are taken.
 fn fresh_tuple_name(taken: List String) -> String =
@@ -5307,6 +5518,7 @@ fn eq_via_class_method(
           NoDemand,
           Cons(typed_ast.typed_expr_type(typed_left),
                Cons(typed_ast.typed_expr_type(typed_right), Nil)),
+          Nil,
           types.TVar(types.tyvar_id(v)),
           eff,
           "'eq'",
@@ -15854,7 +16066,8 @@ fn check_instance_method(
                               with_bounded_decl(bounds != Nil || head.bounds != Nil, env)))))
         let body_env = extend_env_with_params(params, ctor_param_types(inst_type), fwd_env)
         enter_try_decl(state, env, fn_return_type(inst_type, list_length(params)))
-        br <- typecheck_expr(state, body_env, unifier.without_deferred_modes(subst), eff_subst0, body)
+        br <- typecheck_instance_body(state, body_env, unifier.without_deferred_modes(subst), eff_subst0,
+                body, ret_maybe, fn_return_type(inst_type, list_length(params)))
         match br with
         | InferErr pos msg -> instance_method_err(label, pos, msg)
         | InferOk typed_body0 s1 es1 body_eff ->
@@ -15873,6 +16086,24 @@ fn check_instance_method(
             instance_method_checked(state, name, label, params, ret_maybe, eff_maybe,
               body_env, s1, es1, inst_type, typed_body0, body_eff, env, decl_scheme,
               inst_constraints, method_constraints, bounds, head, prog_to_fresh, own_rigid, env_ftv)
+
+# An instance method's body, with the tuple-slot check of `typecheck_fn_body` against its
+# declared return type.  Only a written lambda is rejected; inference is otherwise unchanged.
+fn typecheck_instance_body(
+  state: unifier.InferState,
+  env: Dict String types.Scheme,
+  subst: Dict String types.Type,
+  eff_subst: Dict String types.Effect,
+  body: ast.Expr,
+  ret_maybe: Maybe ast.TypeExpr,
+  expected_ret: types.Type
+) -> InferResult !{IO} =
+  match (ret_maybe, body) with
+  | (Just _, ast.LambdaExpr lparams _ lpos) ->
+      match declared_tuple_lambda_msg(body, lparams, unifier.apply_subst(subst, expected_ret)) with
+      | Just msg -> InferErr(lpos, msg)
+      | Nothing -> typecheck_expr(state, env, subst, eff_subst, body)
+  | _ -> typecheck_expr(state, env, subst, eff_subst, body)
 
 # Two instances of one class define the same method name, so the bare name would
 # collapse them into a single census entry. The instance HEAD is not in scope here

@@ -1,0 +1,10 @@
+module main
+
+class Mk a
+  fn mk(x: a) -> (Int, Int) -> Int
+
+instance Mk Int
+  fn mk(x: Int) -> (Int, Int) -> Int = \p -> let (a, b) = p in a + b + x
+
+fn main() -> Unit !{IO} =
+  print(to_string(mk(1)((2, 3))))

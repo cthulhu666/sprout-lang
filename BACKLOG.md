@@ -2209,8 +2209,8 @@ deferral happened, not for current behaviour. Still open:
   not built, and stage 2 waits on the interpreter.
 - [ ] `P3` **Patterns in lambda parameters (`\((a, b)) -> e`).** Today a pair is unpacked
   in the body: `\p -> let (a, b) = p in e`. Design approved: `docs/lambda-patterns-v0.md`
-  §13, option A'' (a pattern slot desugared to `let`), after stage 0b (a unifier shape hint;
-  stage 0a, the arity diagnostics, landed). The most
+  §13, option A'' (a pattern slot desugared to `let`); stage 0, the arity diagnostics and
+  the call-level hint, landed, and A'' (PR 2) is next. The most
   frequent friction in AoC 2026: 8 lambdas over days 1, 5, 6, 7 and 12.
 - [ ] `P2` **Integer ranges: range patterns, half-open forms, diagnostics.** Spec §8.3 is the
   contract for `IntRange`, `a..b` and the `range*` helpers. Open: whether range patterns or

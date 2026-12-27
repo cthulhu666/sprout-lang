@@ -1,0 +1,8 @@
+module main
+
+fn step(p: (Int, Int)) -> Int = let (a, b) = p in a + b
+
+fn fold2(f: Int -> Int -> Int, a: Int, b: Int) -> Int = f(a, b)
+
+fn main() -> Unit !{IO} =
+  print(to_string(fold2(\ (a, b) -> step((a, b)), 1, 2)))

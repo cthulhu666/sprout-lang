@@ -1,0 +1,14 @@
+module main
+
+# A two-parameter lambda at an instance method's declared return type of one arrow over a
+# 2-tuple.
+
+class Mk a
+  fn mk(x: a) -> (Int, Int) -> Int
+
+instance Mk Int
+  fn mk(x: Int) -> (Int, Int) -> Int = \ (a, b) -> a + b + x
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(mk(1)((2, 3))))

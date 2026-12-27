@@ -1,0 +1,11 @@
+module main
+
+# `h` takes three parameters and the slot one 2-tuple: adapting two of them only partially
+# applies `h`, so there is no hint.
+
+fn add3(a: Int, b: Int, c: Int) -> Int = a + b + c
+
+fn main() -> Unit !{IO} =
+  let h = add3
+  in print(to_string(list_length(list_map(h, [(1, 2), (3, 4)]))))
+#~^ ERROR

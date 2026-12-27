@@ -540,6 +540,18 @@ Lambda expressions are anonymous functions.
   says the constructor `expects a function of one argument` (or `of one n-tuple`). Callees that
   are local bindings or other function-typed values keep the run-time check above.
 
+  The same rejection applies to a lambda the user wrote at a written declared type: a `fn`'s
+  return type or a top-level `let` annotation that is one arrow over an `n`-tuple.
+  `fn adder() -> (Int, Int) -> Int = \ (a, b) -> a + b` is rejected, and
+  `\p -> let (a, b) = p in a + b` is the fix. The same applies to an `instance` method's
+  declared return type. At a call, when adapting one argument makes the call type-check, the
+  mismatch also names that argument and the adapter: an `n`-parameter argument for a slot the
+  callee declares with one parameter, or an argument over one `n`-tuple for a slot declared
+  with `n` parameters:
+  `\p -> let (a, b) = p in g(a, b)`, or the other way `\ (a, b) -> g((a, b))`, where `g` is the
+  argument as written when it is a plain variable, else `f` ("where `f` is this argument").
+  A bare type-variable slot, or one of another width, gets no hint.
+
 **Placeholder partial application.** A bare `_` in a call-argument position is a
 *hole*. A call containing one or more holes desugars, at parse time, to a lambda
 that binds the holes left-to-right:

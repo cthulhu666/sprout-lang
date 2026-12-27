@@ -1,0 +1,6 @@
+module main
+
+fn main() -> Unit !{IO} =
+  let g = \ (a, b) -> a + b
+      pairs = [(1, 2), (3, 4)]
+  in print(to_string(list_length(list_map(\p -> let (a, b) = p in g(a, b), pairs))))
