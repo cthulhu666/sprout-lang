@@ -578,12 +578,16 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          and `Ty.skSubst`, which keeps a type `Solved` and preserves `Flows` and `Peel`.
        - ~~**2d-4b: run-time judgment.**~~ Landed (`RtTyping.lean`). `HasTypeR` is `HasType`
          without `ArityOk`, `covers` and `unreachableAt`, plus a subsumption rule; `HasType.toR`
-         embeds the source judgment. Weakening and renaming go through `LookupLe` (a binding used
-         at a subset of the types): `HasTypeR.rename` types `e.subst σ` for a `σ` that only
-         renames, and `HasTypeR.resolve` is the case `Expr.resolve` (`RenOk`), under
-         `Expr.NoAt` (a binder `@g` would capture; no premise on `bd`). Regularity,
-         `HasTypeR.solved`, takes `T.WF` (`checkTypes_wf`) and `CtxOk Γ` (every binding of the
-         context solved); that a program's top-level context is `CtxOk` is left to 2d-5.
+         embeds the source judgment. Contexts compare by `LookupLe Γ Γ' x y`: every instance of
+         `Γ`'s binding of `x` is one of `Γ'`'s binding of `y`. `HasTypeR.rename` types `e.subst σ`
+         for a `σ` that only renames, under `Expr.BindOk P`: every binder satisfies `P` and every
+         target of `σ` fails it, so no binder captures a target. `HasTypeR.weaken` is the case
+         `σ = []`, with no condition on binders. `HasTypeR.resolve` is the case `Expr.resolve`
+         (`RenOk`), under `Expr.BindNoAt`: no binder starts with `@`, so a binder `@g` cannot
+         capture; variables may, so resolved terms qualify. `HasTypeR.resolve_noAt` takes
+         `Expr.NoAt`. Regularity, `HasTypeR.solved`, takes `T.WF` (`checkTypes_wf`) and `CtxOk Γ`
+         (every binding of the context solved); that a program's top-level context is `CtxOk` is
+         left to 2d-5.
        - **2d-4c:** value and skolem substitution for `HasTypeR`, under `Program.NoAt` (a value
          inserted under a binder `@g` is captured without it).
      - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.

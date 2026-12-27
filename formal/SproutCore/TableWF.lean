@@ -10,7 +10,8 @@ table.
 
 * `Table.WF tab`: the table `checkTypes` builds is well formed. Every field of every constructor
   is a `Ty.Field`, a type with `gen`s below the type's parameter count and nothing else open:
-  no metavariable, no `.named`, no mergeable arrow (`Ty.Canon`), no skolem. A constructor's type is
+  no metavariable, no `.named`, no mergeable arrow (`Ty.Canon`), no skolem (`Ty.Field.ok`: such a
+  type is `Ty.ok` at the parameter count). A constructor's type is
   declared with its parameter count and lists the constructor; a declared type's constructors
   resolve to constructors of it. `checkTypes_wf` and `Table.WF.covariant` (`checkProgram` reads
   the covariant table when `Rules.variance` is off).
@@ -133,6 +134,10 @@ theorem Ty.Field.adt {g : Nat} (n : String) {ts : List Ty} (h : ∀ t ∈ ts, Ty
   ⟨Ty.WF_adt.mpr fun t ht => (h t ht).wf, Ty.NF_adt.mpr fun t ht => (h t ht).nf,
     by simp only [Ty.Canon]; exact Ty.CanonList.of_mem fun t ht => (h t ht).canon,
     Ty.SkLt_adt.mpr fun t ht => (h t ht).sk⟩
+
+/-- A type the table holds is `ok` at its parameter count. -/
+theorem Ty.Field.ok {g : Nat} {t : Ty} (h : Ty.Field g t) : t.ok g = true :=
+  Ty.ok_of_parts t h.wf h.nf h.canon
 
 theorem Ty.SkLt_mkArr {B : Nat} {ps : List Ty} {r : Ty} {e : Eff} (hp : ∀ p ∈ ps, p.SkLt B)
     (hr : r.SkLt B) : (mkArr ps r e).SkLt B := by
