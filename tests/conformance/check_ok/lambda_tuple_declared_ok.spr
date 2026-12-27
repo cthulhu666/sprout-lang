@@ -1,0 +1,11 @@
+module main
+
+# A declared type of two arrows takes a two-parameter lambda; one arrow over a 2-tuple takes
+# one name.
+
+fn add2() -> Int -> Int -> Int = \ (a, b) -> a + b
+
+fn first() -> (Int, Int) -> Int = \p -> let (a, _) = p in a
+
+fn main() -> Unit !{IO} =
+  print(to_string(add2()(1, 2) + first()((3, 4))))

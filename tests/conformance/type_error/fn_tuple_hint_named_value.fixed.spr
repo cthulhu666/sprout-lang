@@ -1,0 +1,9 @@
+module main
+
+fn apply_pair(f: (Int, Int) -> Int, p: (Int, Int)) -> Int = f(p)
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  let h = add
+  in print(to_string(apply_pair(\p -> let (a, b) = p in h(a, b), (1, 2))))

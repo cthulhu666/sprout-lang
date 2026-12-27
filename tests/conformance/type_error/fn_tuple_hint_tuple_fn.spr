@@ -1,0 +1,12 @@
+module main
+
+# `step` takes one 2-tuple, but fold2 calls its argument with two arguments. Adapting `step`
+# to two parameters makes the call type-check, so the mismatch carries the adapter hint.
+
+fn step(p: (Int, Int)) -> Int = let (a, b) = p in a + b
+
+fn fold2(f: Int -> Int -> Int, a: Int, b: Int) -> Int = f(a, b)
+
+fn main() -> Unit !{IO} =
+  print(to_string(fold2(step, 1, 2)))
+#~^ ERROR

@@ -1,0 +1,9 @@
+module main
+
+# A two-parameter lambda at a top-level `let` annotated with one arrow over a 2-tuple.
+
+let adder: (Int, Int) -> Int = \ (a, b) -> a + b
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(adder((1, 2))))

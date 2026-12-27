@@ -1,0 +1,9 @@
+module main
+
+# The adaptable argument is not a plain variable, so the hint calls it `f` and says so.
+
+fn add(a: Int, b: Int) -> Int = a + b
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(if true then add else add, [(1, 2)]))))
+#~^ ERROR

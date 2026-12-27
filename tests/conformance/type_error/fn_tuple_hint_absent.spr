@@ -1,0 +1,10 @@
+module main
+
+# The first parameter is a Bool but the pairs hold Ints, so the elements do not unify and
+# the mismatch gets no adapter hint.
+
+fn main() -> Unit !{IO} =
+  let g = \ (a, b) -> if a then b else 0
+      pairs = [(1, 2), (3, 4)]
+  in print(to_string(list_length(list_map(g, pairs))))
+#~^ ERROR

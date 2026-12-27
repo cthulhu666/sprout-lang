@@ -1,0 +1,9 @@
+module main
+
+# A two-parameter lambda at a declared return type of one arrow over a 2-tuple.
+
+fn adder() -> (Int, Int) -> Int = \ (a, b) -> a + b
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(adder()((1, 2))))

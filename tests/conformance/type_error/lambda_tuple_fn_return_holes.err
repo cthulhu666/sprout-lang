@@ -1,0 +1,1 @@
+this partial application has 2 holes, but its declared type (Int, Int) -> Int takes one 2-tuple
