@@ -1,0 +1,1 @@
+this lambda takes one 2-tuple, but 'list_fold' calls it with 2 arguments. To take them as parameters, drop the inner parentheses: \(acc, x) -> … in function main

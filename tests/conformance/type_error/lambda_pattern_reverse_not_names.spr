@@ -1,0 +1,12 @@
+module main
+
+# An element that is a constructor pattern: the message names the fix without printing the
+# rewritten parameters, which it has no printer for.
+
+type Box = | Box Int
+
+fn run(f: Box -> Int -> Int) -> Int = f(Box(1), 2)
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(\ ((Box a, b)) -> a + b)))
+#~^ ERROR

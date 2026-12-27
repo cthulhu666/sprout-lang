@@ -1,0 +1,8 @@
+module main
+
+# A fold step is called with two arguments; one tuple pattern over both takes one 2-tuple.
+# The message says so, not "Int vs ($t, $t)".
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_fold(\ ((acc, x)) -> acc + x, 0, [1, 2])))
+#~^ ERROR

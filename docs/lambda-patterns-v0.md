@@ -1,11 +1,11 @@
 # Patterns in lambda parameters — design (v0)
 
-Status: **approved: A'' (§13), 2026-12-26; stage 0 landed; PR 2 (pattern slots) next.** The §8
-tuple-slot diagnostic is built on its own, in the k = 1 form of §4 (spec §5.3). Spec §5.3 says a
-lambda parameter is a name; option A changes that rule.
+Status: **approved: A'' (§13), 2026-12-26; stage 0 and PR 2 (pattern slots) landed.** The §8
+tuple-slot diagnostic is built in the k = 1 form of §4, and a lambda slot is a pattern (spec
+§5.3, §5.5).
 
-§1 describes the language before that diagnostic, which now rejects the `list_map` case
-at the lambda when the callee is a named function.
+§1 describes the language before either, when `list_map` over pairs was accepted by
+the checker and aborted at run time.
 
 ## 1. Problem
 
@@ -213,11 +213,41 @@ Pro: no grammar change. Con: the workaround stays, at every use.
 - **A pattern that can fail**, at the pattern:
   `a lambda parameter pattern must always match, and this one does not match \`Nothing\`.
   Take a name and match on it in the body`.
-- **The tuple-slot condition (§4)**, at the lambda. As built, it suggests today's form:
+- **The tuple-slot condition (§4)**, at the lambda:
   `this lambda takes 2 parameters, but 'list_map' calls it with one 2-tuple. To unpack the
-  tuple, take one name: \p -> let (_, n) = p in …`. When A lands, the suggestion becomes
-  `\((_, n)) -> …`. The other messages stage 0a added (an unresolved or non-tuple slot, a
-  named function, a constructor callee) are listed in spec §5.3.
+  tuple, write a tuple pattern: \((_, n)) -> …`. The other messages stage 0a added (an
+  unresolved or non-tuple slot, a named function, a constructor callee) give the same
+  pattern; they are listed in spec §5.3. When one slot of the rejected lambda is itself a
+  pattern, as in `\ (x, (a, b)) -> …`, the rewrites print it as written, `\((x, (a, b))) -> …`
+  and `\x -> \((a, b)) -> …`: there is a printer for syntactically irrefutable patterns only
+  (§15). A slot it cannot print makes both rewrites a skeleton, `\((…, …)) -> …`. A named function the hint calls by its short name must be bound in the module; an
+  imported one is called `f`, "where `f` is this argument".
+- **The reverse slip**, at the lambda: `list_fold(\ ((acc, x)) -> acc + x, …)` reads `this
+  lambda takes one 2-tuple, but 'list_fold' calls it with 2 arguments. To take them as
+  parameters, drop the inner parentheses: \(acc, x) -> …`. It needs one slot, a tuple pattern
+  of `k` elements, a callee slot of `k` declared arrows and a first parameter resolved to
+  neither a tuple nor a variable, so `\ ((a, b)) -> \ c -> …` at `(Int, Int) -> Int -> Int`
+  still passes. The rewrite is printed when every element prints (§15), nested tuples
+  included. A declared type
+  gets the same message.
+- **A name bound twice across slots**: `parameter \`a\` is declared more than once; rename
+  one, or use \`_\` for the one you do not read`. Inside one slot, `\((a, a)) -> a`, it is the
+  pattern's error, `\`a\` is bound more than once in this pattern; …`, at the repeat.
+- **`once` or `local` on a pattern slot**: `\`once\` applies to a parameter name, not to a
+  pattern`; `\`local\` cannot be written on a lambda parameter: the promise is checked only on a
+  declared function's parameters, so on a lambda nobody would hold the body to it`.
+- **A keyword in a slot**: `Expected parameter name, but 'match' is a reserved keyword`.
+- **A capitalised shorthand**: `\`Ok\` is not a parameter name: a parameter name starts with a
+  lowercase letter or \`_\`. Rename it, or, for a constructor pattern, write \`\(Ok)\``.
+- **A bare capitalised name in a slot** gets a rename suffix, `If \`Make\` is meant as a
+  parameter name, rename it: a parameter name starts with a lowercase letter or \`_\``, after:
+  `\`Make\` is not a constructor` (bound, not a constructor), `Unknown constructor: Acc`, or
+  `\`Just\` takes 1 field, but this pattern gives it 0`. The first and last hold in every
+  pattern position, without the suffix.
+- **A pattern over a linear type** names the slot: `this lambda's pattern parameter has type
+  \`(main.File, Int)\`, which contains the linear type`, and `consuming this lambda's pattern
+  parameter is not yet supported`. An annotation that disagrees with the slot reads `type
+  annotation mismatch for this lambda's pattern parameter`. No message shows `$lp_`.
 
 ## 9. Later: lambda-case
 
@@ -242,15 +272,25 @@ own.
 ## 11. Tests
 
 - Parser: a pattern parameter, mixed with names, annotated, nested. A mode on a pattern
-  parameter is rejected. `\(Ok) -> Ok` is still a binder. `fn f((a, b))` still fails to
-  parse.
-- Type errors: a pattern that can fail, in argument position and `let`-bound. A name
-  bound twice across parameters. The §8 diagnostic for `list_map` over pairs. No
-  diagnostic for a fold with a pair accumulator.
-- Linear: a pattern parameter's error names the pattern, not the binder.
-- Lint: `multi-line-lambda-arg` does not fire on a one-line pattern lambda.
-- Run: tuple, record, `wrap`, existential and nested patterns, in argument position and
-  `let`-bound.
+  parameter is rejected. `\(Ok)` is a constructor pattern (§14). `fn f((a, b))` still fails to
+  parse. Fixtures `parse_error/lambda_pattern_once`, `lambda_pattern_local`,
+  `lambda_keyword_slot`, `param_upper_lambda_shorthand`; slot decoding in
+  `tests/stdlib/compiler/test_parser.spr`.
+- Type errors: `lambda_pattern_refutable`, `lambda_pattern_refutable_let`,
+  `lambda_pattern_nullary`; a name bound twice across slots, `lambda_pattern_dup` and
+  `lambda_pattern_dup_mixed`; `lambda_pattern_not_ctor`, `lambda_pattern_unknown_ctor`,
+  `lambda_pattern_ctor_no_fields` and `pattern_not_ctor_match`. The §8 diagnostic for
+  `list_map` over pairs is covered by the `lambda_pair_slot*`, `lambda_triple_slot`,
+  `lambda_tuple_*` and `fn_tuple_hint_*` fixtures. A fold with a pair accumulator is not
+  rejected.
+- Linear: `lambda_pattern_linear_param` and `lambda_pattern_linear_contained` name the
+  pattern, not the binder.
+- Lint: `multi-line-lambda-arg` does not fire on a one-line pattern lambda
+  (`tests/stdlib/compiler/test_lint_rules.spr`).
+- Run: `run/lambda_pattern_tuple`, `lambda_pattern_adt` (one-constructor type, `wrap`,
+  existential) and `lambda_pattern_let_bound`.
+- IR parity: `tests/ir_parity/pattern_slots.spr` against its workaround (`just
+  test-ir-parity`).
 
 ## 12. Spec and docs
 
@@ -258,10 +298,10 @@ own.
   always-match rule and the §8 diagnostic. §5.3's sentence "a parameter is not a
   pattern" becomes "a bare identifier parameter is a binder".
 - `formal/spec-snapshot/spec-5.1-5.4-decls-exprs.md` copies §5.3; update it alongside.
-  The Lean model has patterns and `match` (`PatOk`, `HasType.matchE`), but its lambda takes
-  one name parameter (`docs/lean-model-v0.md`). A pattern parameter elaborates to a one-arm
-  `match` the model can already check; modelling the parameter form itself is part of
-  landing A.
+  The Lean model has patterns and `match` (`PatOk`, `HasType.matchE`), and its lambda takes
+  one name parameter (`docs/lean-model-v0.md`). Under A'' a pattern slot is a parse-time
+  desugar to `let`, which the model already checks, so the model needs no new form; only the
+  snapshot moves.
 - `docs/idiomatic-sprout.md` §"Rules that surprise newcomers": replace the workaround
   with the new form.
 
@@ -292,22 +332,27 @@ built diagnostic, each reproduced:
 - ~~Fixtures: alias as the slot's result; one per name-taking message.~~ Landed (0a).
 
 **A'' — recommended.** Option A, defined as a desugar:
-- Slot grammar: `pattern [: [borrowing|consuming] Type]`, parsed by `parse_pattern`. A
+- ~~Slot grammar: `pattern [: [borrowing|consuming] Type]`, parsed by `parse_pattern`. A
   variable or `_` stays an `ast.Param` (`once` only there; `local` is rejected on every
   lambda parameter today). Any other pattern becomes a parameter `$lp_i` plus
   `let pat = $lp_i in body`, so irrefutability, linearity, borrowing and effects come from
-  `let`, and the tree equals today's workaround.
-- `$lp_i` stays one plain named `ast.Param`, and a lambda's `TLambda` parameter count stays its
-  source arity: later passes read lambda parameters by name and count.
-- `ast.lambda_slots` decodes the written slots and body for infer (a `LambdaParam` match
+  `let`, and the tree equals today's workaround.~~ Landed; spec §5.3. `local` stays rejected on
+  every lambda parameter: at parse on a pattern, at check on a name.
+- ~~`$lp_i` stays one plain named `ast.Param`, and a lambda's `TLambda` parameter count stays its
+  source arity: later passes read lambda parameters by name and count.~~ Landed.
+- ~~`ast.lambda_slots` decodes the written slots and body for infer (a `LambdaParam` match
   source for the refutable-pattern message; the cross-slot duplicate check), lint
   (`multi-line-lambda-arg` judges the decoded body) and the stage 0 hint. `linear_check` gets
-  a `LamPattern` origin. Messages say "this lambda's pattern parameter"; there is no pattern
-  printer.
-- Gates: no `$` in any expected diagnostic; a paired fixture whose IR matches the workaround
-  modulo binder names.
-- Open sub-decision, §14: what a bare capitalized identifier in a slot means.
-- Canonical spelling is the formatter's: `\ ((a, b)) -> …`.
+  a `LamPattern` origin. Messages say "this lambda's pattern parameter"; there is a printer
+  for syntactically irrefutable patterns only (§15).~~ Landed. `linear_check` tells a pattern slot by `ast.is_lambda_pattern_param`, not
+  by an origin.
+- ~~Gates: no `$` in any expected diagnostic; a paired fixture whose IR matches the workaround
+  modulo binder names.~~ Landed. The negative-diagnostic runner fails any output containing
+  `$lp_`; `just test-ir-parity` (`scripts/ir_parity.sh`, `tests/ir_parity/`) requires a pattern
+  slot's IR to equal its workaround's, modulo the parameter name and an overflow message's
+  column.
+- ~~Open sub-decision, §14: what a bare capitalized identifier in a slot means.~~ Decided, §14.
+- ~~Canonical spelling is the formatter's: `\ ((a, b)) -> …`.~~ Landed.
 
 **Rejected.**
 - **B (untupling).** The same text has different arities by context, and whether it is
@@ -347,10 +392,11 @@ dotted ones nowhere.
     `parse_ident_pattern` too, for every pattern position.~~ Landed; spec §5.3, §5.5. `x: Type` is
     offered only for a name alone in a slot that takes an annotation: not after `:`, not in a
     bare lambda `\Ok ->`, not in a handler branch.
-  - PR 2: a slot is `parse_pattern`, so a capitalized head is a constructor pattern;
+  - ~~PR 2: a slot is `parse_pattern`, so a capitalized head is a constructor pattern;
     `\Ok -> e` is a parse error naming `\(Ok)`. A constructor pattern requires the `@ctor:`
     marker ("`N` is not a constructor"). The slot hint covers an unknown name, a
-    non-constructor value and a constructor written without its fields.
+    non-constructor value and a constructor written without its fields.~~ Landed; spec §5.3,
+    §5.5.
 
 **Rejected.**
 - *Lambda slots only*: `\Ok` (binder) and `\(Ok)` (pattern) differ; a capitalized `fn`
@@ -377,3 +423,47 @@ dotted ones nowhere.
   (`parse_type_constructor_def` has no case check).
 - Top-level `fn` and `let` names, and capitalized `extern fn` names, stay; the `@ctor:` check
   in PR 2 stops them acting as constructor patterns.
+
+## 15. Arity hints for a lambda with a pattern slot
+
+**Context.** Stage 0 rejects an n-parameter lambda at a slot that passes one argument and offers
+rewrites that list the slots: `\((x, y)) -> …` and `\x -> \y -> …`. A pattern slot has no name
+of its own (`$lp_i` must never print). Printing it as `_` lost the binders it names
+(`\(x, (a, b))` became `\((x, _)) -> …`). Leaving the rewrites out left, in two arms, only "if
+X only stores it, bind the lambda with let first", which for a callee that applies the argument
+compiles into the abort of §1.
+
+**Decision (2026-12-27).** One printer for syntactically irrefutable patterns.
+- `pattern_text` in `ast.sprout`, beside `pattern_irrefutable`: a name, `_`, `()`, and tuples of
+  those print as written; any other pattern (constructor, literal, list) prints nothing.
+  Constructors are left out because their names arrive bundler-qualified and an alias spelling
+  cannot be recovered.
+- `slot_texts(params, body)`, also in `ast.sprout`: each slot's text through `lambda_slots`; a
+  name slot whose name is a `$lp_` or `$ph_` name yields nothing.
+- When every slot prints: the tuple rewrite `\((x, (a, b))) -> …` and the curried rewrite
+  `\x -> \((a, b)) -> …`. Otherwise the same lead-in with a skeleton, `\((…, …)) -> …` and
+  `\(…) -> \(…) -> …`, valid for names and patterns alike.
+- The reverse-slip message (`\((acc, x))` at two arguments) uses the same printer, so
+  `\((acc, (a, b)))` gets `\(acc, (a, b)) -> …`.
+- No message builder outside the hole arms reads `ast.param_names`. The decode runs only in the
+  arm that rejects.
+
+**Rejected.**
+- *Omit the rewrites* (A): the store clause is then the only advice in two arms.
+- *Words only* (C): never concrete for the common tuple slot, and keeps two partial printers.
+- *Placeholders* `\((x, (…))) -> …`: never valid code; `…` already means "your body".
+- *Constructor patterns too*: bundled names, nested-argument parentheses, `Cons` for list
+  sugar; an uncounted population. Extend `pattern_text` when one is counted.
+- *Keep the written slot text in the AST, or slice the source*: an AST arity change at 68
+  `Param(` sites and an unmeasured per-lambda cost; infer has no source text and `SourcePos`
+  has no end.
+
+**Consequences.**
+- A printed tuple rewrite can fail to type-check when a slot's pattern does not fit the
+  element type (`\(x, (a, b))` at `(Int, Int) -> Int`), as the curried hint already prints too
+  many arrows for a slot of fewer. A fixture pins the message the applied rewrite then gets.
+- Annotations and modes are not reprinted, as for name slots.
+- A `.fixed.spr` does not test a printed hint; a unit test parses the printed text back.
+- The store clause leads to the abort for name slots too; that is a separate change.
+- Prior art: rustc prints `_` for a tuple-pattern closure argument in the same suggestion;
+  GHC prints the lambda and offers no rewrite. Neither does what is proposed here.

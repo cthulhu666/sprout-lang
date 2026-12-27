@@ -58,6 +58,9 @@ match pair with
 | (x, y) -> x
 ```
 
+A tuple pattern against a value that is not a tuple of its length is a compile error naming
+the value's type: "this pattern is a 2-tuple, but the value has type `Int`".
+
 `()` is the unit pattern and matches only the `Unit` value.
 
 **A pattern binds each name at most once.** `(a, a)` and `Pair(a, (b, a))` are
@@ -73,6 +76,14 @@ and a `do` `let` group that binds `a` in two of its bindings is sequential
 **A pattern binds unqualified names.** A qualified lowercase name such as `m.x` is a
 parse error, "`m.x` is not a binder: a name bound by a pattern is unqualified". A qualified
 capitalised name stays a constructor pattern.
+
+**A capitalised name in a pattern is a constructor.** One that is bound but is not a
+constructor, such as a top-level `fn Make`, is a compile error, "`Make` is not a constructor".
+A constructor written with the wrong number of fields is one too: "`Just` takes 1 field, but
+this pattern gives it 0". The rule holds in every pattern position. In a lambda slot (§5.3)
+that is one bare capitalised name, these two and "Unknown constructor: Acc" end with "If `Acc`
+is meant as a parameter name, rename it: a parameter name starts with a lowercase letter or
+`_`".
 
 Composition operators desugar to `rcompose` and `lcompose` from the prelude:
 

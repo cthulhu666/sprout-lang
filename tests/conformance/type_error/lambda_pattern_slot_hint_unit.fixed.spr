@@ -1,0 +1,6 @@
+module main
+
+fn apply(f: (Int, Unit) -> Int) -> Int = f((1, ()))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ ((x, ())) -> x)))

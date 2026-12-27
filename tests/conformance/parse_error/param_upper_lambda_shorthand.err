@@ -1,1 +1,1 @@
-`Ok` is not a parameter name: a parameter name starts with a lowercase letter or `_`; rename it
+`Ok` is not a parameter name: a parameter name starts with a lowercase letter or `_`. Rename it, or, for a constructor pattern, write `\(Ok)`

@@ -1,0 +1,1 @@
+'stdlib.string.contains' takes 2 arguments, but 'main.run' calls it with one 2-tuple. To unpack it, write a tuple pattern: \((a, b)) -> f(a, b), where `f` is this argument

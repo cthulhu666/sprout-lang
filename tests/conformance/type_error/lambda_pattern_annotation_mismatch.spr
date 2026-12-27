@@ -1,0 +1,8 @@
+module main
+
+# An annotation on a pattern slot that disagrees with the slot's type names the slot, never
+# the parser's binder.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_length(list_map(\ ((a, b): (Int, Int)) -> a, [("x", 1)]))))
+#~^ ERROR

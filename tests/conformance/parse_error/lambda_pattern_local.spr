@@ -1,0 +1,6 @@
+module main
+
+fn g(xs: List (Int, Int)) -> List Int = list_map(\ ((a, b): local (Int, Int)) -> a, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

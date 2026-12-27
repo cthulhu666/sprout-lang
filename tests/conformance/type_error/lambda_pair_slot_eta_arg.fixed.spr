@@ -6,7 +6,7 @@ module main
 fn bigger(a: a, b: a) -> a where Ord a = max(a, b)
 
 fn sums(coords: List (Int, Int)) -> List Int =
-  list_map(\p -> let (a, b) = p in bigger(a, b), coords)
+  list_map(\ ((a, b)) -> bigger(a, b), coords)
 
 fn main() -> Unit !{IO} =
   print(to_string(list_length(sums([(1, 2)]))))

@@ -4,4 +4,4 @@ fn add(a: Int, b: Int) -> Int = a + b
 
 fn main() -> Unit !{IO} =
   let f = if true then add else add
-  in print(to_string(list_length(list_map(\p -> let (a, b) = p in f(a, b), [(1, 2)]))))
+  in print(to_string(list_length(list_map(\ ((a, b)) -> f(a, b), [(1, 2)]))))

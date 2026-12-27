@@ -1,0 +1,7 @@
+module main
+
+# The reverse slip with a nested tuple as the second element: the rewrite prints it as written.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_fold(\ ((acc, (a, b))) -> acc + a + b, 0, [(1, 2)])))
+#~^ ERROR

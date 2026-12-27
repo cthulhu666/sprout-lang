@@ -1,0 +1,6 @@
+module main
+
+fn firsts(xs: List (Maybe Int)) -> List Int =
+  list_map(\m -> maybe_with_default(0, m), xs)
+
+fn main() -> Unit !{IO} = print("ok")

@@ -802,8 +802,8 @@ for the one you do not read". `_` names nothing and may repeat, as in `fn first(
 _: Int, _: Int)`. The rule covers a `fn`, an `extern fn`, a class method signature, an
 instance method and a lambda (§5.3). An error on a declaration names the function, and a
 class method or instance method reports at its class or instance; on a lambda, which has
-no name, the message reads "parameter `a` is declared more than once" and reports at the
-lambda.
+no name, a name in two slots reads "parameter `a` is declared more than once" and reports at the
+lambda. A name repeated inside one pattern slot is the pattern's own error (§5.5), at the repeat.
 
 A declaration that writes a return type and no effect annotation is pure. A declaration that
 writes no return type has its effect row inferred from its body (§7 rule 8). An instance
@@ -1188,15 +1188,37 @@ Lambda expressions are anonymous functions.
 - Syntax: `\(` parameter-list `)` `->` expression
 - Single-parameter shorthand: `\x -> expression`. An annotation requires the
   parenthesized form, `\(x: T) -> expression`, because the annotation's own type
-  may contain `->` and `\x: A -> B -> e` has no readable parse without them.
+  may contain `->` and `\x: A -> B -> e` has no readable parse without them. The shorthand
+  takes a name only: a pattern goes in the parenthesized form, `\((a, b)) -> …`.
+- A **slot** of the parameter list is `pattern [: [borrowing|consuming] Type]`. A lowercase
+  name or `_` is a parameter, with the modes a lambda parameter takes (`once`, `borrowing`,
+  `consuming`; no lambda parameter takes `local`). Any other pattern at slot `i` is the
+  parameter `$lp_i` plus `let pattern = $lp_i in body`, slot 0 outermost, so it follows the
+  rules of `let`: linearity, borrowing and effects. `\((a, b)) -> a + b` is
+  `\p -> let (a, b) = p in a + b`. On a pattern slot `once` is a parse error, "`once` applies to
+  a parameter name, not to a pattern", and so is `local`, "`local` cannot be written on a lambda
+  parameter: …", the message a name gets when checked. An annotation types the whole pattern: `\((a, b): (Int, Int)) -> …`. `\(a, b) -> …` is still
+  two parameters, not one pair.
+- **A pattern in a slot must always match.** Otherwise the compile error is "a lambda parameter
+  pattern must always match, and this one does not match `Nothing`. Take a name and match on it
+  in the body". The judgement is `match` exhaustiveness (§5.5): a tuple, a `wrap` or a
+  constructor of a one-constructor type with irrefutable fields is accepted, nested too;
+  `Just x` is not.
+- **A capitalised head is a constructor pattern**, so `\(Ok) -> e` is a pattern, not a
+  binder. `\Ok -> e` is a parse error, "`Ok` is not a parameter name: a parameter name starts
+  with a lowercase letter or `_`. Rename it, or, for a constructor pattern, write `\(Ok)`".
+  A keyword in a slot is a parse error, "Expected parameter name, but 'match' is a reserved
+  keyword".
 - The parenthesized parameter list must contain at least one parameter, and names
-  each parameter at most once (`\(a, a) -> a` is an error; `_` may repeat, §5.1).
+  each name at most once across all slots, patterns included (`\(a, a) -> a` and
+  `\((a, _), (a, _)) -> a` are errors; `_` may repeat, §5.1). A name repeated inside one slot,
+  `\((a, a)) -> a`, reads as it does in a `let`: "`a` is bound more than once in this pattern".
 - **A parameter annotation is unified with the type the parameter already has** —
   the callee's parameter slot in argument position, an unconstrained variable
   anywhere else. A disagreement is a **compile error** (`type annotation mismatch
-  for 'x'`). Outside argument position, where nothing else determines the
-  parameter, the annotation is what fixes it, so a `let`- or `where`-bound lambda
-  can be given a type its body alone would leave ambiguous.
+  for 'x'`; a pattern slot reads "for this lambda's pattern parameter"). Outside argument
+  position, where nothing else determines the parameter, the annotation is what fixes it, so
+  a `let`- or `where`-bound lambda can be given a type its body alone would leave ambiguous.
 
   Because the annotation is believed, a conflicting *use* is what gets reported
   outside argument position: the lambda is inferred first and the call is then
@@ -1266,7 +1288,8 @@ Lambda expressions are anonymous functions.
   methods, lambdas and handler branches. A capitalised name reads as a constructor, as
   in a pattern, so `fn f(Just: Int)` and `\Ok -> …` are parse errors; the diagnostic
   suggests a lowercase name, and also `x: Type` where the name stands alone in a slot that
-  takes an annotation (`extern fn f(Int)`). A name bound by a pattern is unqualified too:
+  takes an annotation (`extern fn f(Int)`). In a lambda's parenthesized list a capitalised
+  head is a constructor pattern instead (above). A name bound by a pattern is unqualified too:
   `m.x` is not a binder. So a local never takes a constructor's name, and no local shadows
   the `Cons` and `Nil` a list literal uses.
 - **Applying a function-typed *value* is checked at run time, not compile time.** A
@@ -1297,7 +1320,7 @@ Lambda expressions are anonymous functions.
     too, since the rule reads the callee's declared type, not its body. The message depends on
     what is known about the resolved slot:
     - its parameter is an `n`-tuple: the unpacking. `list_map(\ (_, n) -> n, pairs)` is
-      rejected, and `list_map(\p -> let (_, n) = p in n, pairs)` is the fix;
+      rejected, and `list_map(\ ((_, n)) -> n, pairs)` is the fix;
     - its result is neither a type variable nor a function type: no hint, since no `n`-ary
       lambda can have the slot's type;
     - otherwise: `\a -> \b -> …` if the lambda should return a function, and a `let` binding of
@@ -1307,6 +1330,15 @@ Lambda expressions are anonymous functions.
     When another argument fails to match, the slot does not resolve, and that call mismatch
     is reported instead. A `_`-hole lambda (`add(_, _)`) is reported as a partial application
     with `n` holes.
+
+    A rewrite of the parameter list prints each slot as written, binders included: for
+    `\ (x, (a, b)) -> …` the tuple rewrite is `\((x, (a, b))) -> …` and the curried one is
+    `\x -> \((a, b)) -> …`. Only names, `_`, `()` and tuples of those print; annotations and
+    modes are not reprinted. When a slot is any other pattern (a constructor, a literal, a list),
+    the rewrites keep their lead-in and show the shape, `\((…, …)) -> …` and
+    `\(…) -> \(…) -> …`, with `…` for each slot. The advice to bind the lambda with `let` is
+    unchanged. A printed rewrite can still fail to type-check when a slot's pattern does not fit
+    the element type of the slot.
   - A bare function name, or a constructor named as a value, of declared arity `m ≥ 2` is
     rejected: `list_map(add, xs)` with `add(a, b)` fails with `'add' takes 2 arguments, but
     'list_map' calls it with one. To pass it one argument, fill the others with _; if
@@ -1316,7 +1348,9 @@ Lambda expressions are anonymous functions.
     call's other arguments are inferred, so their own errors come first.
 
   Names print as the compiler resolves them: `'main.add'` in `module main`,
-  `'stdlib.string.join'` for an imported function. A fold step `\ (acc, x) -> …` is not rejected
+  `'stdlib.string.join'` for an imported function. The unpacking hint calls the function by the
+  short name (`add(a, b)`) only when this module can write it: its own function, a prelude
+  function or a local. For an imported one it says `f`, "where `f` is this argument". A fold step `\ (acc, x) -> …` is not rejected
   even when `acc` is a pair: its slot has two arrows, and so does `list_fold(add, 0, xs)`.
 
   A constructor callee stores its argument, so it is exempt unless the slot's result, after the
@@ -1329,14 +1363,26 @@ Lambda expressions are anonymous functions.
   The same rejection applies to a lambda the user wrote at a written declared type: a `fn`'s
   return type or a top-level `let` annotation that is one arrow over an `n`-tuple.
   `fn adder() -> (Int, Int) -> Int = \ (a, b) -> a + b` is rejected, and
-  `\p -> let (a, b) = p in a + b` is the fix. The same applies to an `instance` method's
+  `\ ((a, b)) -> a + b` is the fix. The same applies to an `instance` method's
   declared return type. At a call, when adapting one argument makes the call type-check, the
   mismatch also names that argument and the adapter: an `n`-parameter argument for a slot the
   callee declares with one parameter, or an argument over one `n`-tuple for a slot declared
   with `n` parameters:
-  `\p -> let (a, b) = p in g(a, b)`, or the other way `\ (a, b) -> g((a, b))`, where `g` is the
+  `\((a, b)) -> g(a, b)`, or the other way `\ (a, b) -> g((a, b))`, where `g` is the
   argument as written when it is a plain variable, else `f` ("where `f` is this argument").
-  A bare type-variable slot, or one of another width, gets no hint.
+  A bare type-variable slot, or one of another width, gets no hint. `g` is a plain variable
+  only when this module can write its short name, as for a named function above.
+
+- **The reverse slip: one tuple pattern where the callee passes several arguments.** A lambda
+  whose only slot is a tuple pattern of `k` elements, in a slot the callee declares with `k`
+  arrows whose first parameter is resolved to a type that is neither a tuple nor a variable, is
+  a compile error: `list_fold(\ ((acc, x)) -> acc + x, 0, xs)` reports "this lambda takes one
+  2-tuple, but 'list_fold' calls it with 2 arguments. To take them as parameters, drop the inner
+  parentheses: \(acc, x) -> …". The rewrite prints each element as written when every element is
+  a name, `_`, `()` or a tuple of those (`\((acc, (a, b)))` gets `\(acc, (a, b)) -> …`), and is
+  left out otherwise; a constructor callee reads "expects a function of 2 arguments", and a declared type "its
+  declared type `Int -> Int -> Int` takes 2 parameters". A lambda that returns a function,
+  `\ ((a, b)) -> \ c -> …` at `(Int, Int) -> Int -> Int`, is no slip and is accepted.
 
 **Placeholder partial application.** A bare `_` in a call-argument position is a
 *hole*. A call containing one or more holes desugars, at parse time, to a lambda
@@ -1450,6 +1496,9 @@ match pair with
 | (x, y) -> x
 ```
 
+A tuple pattern against a value that is not a tuple of its length is a compile error naming
+the value's type: "this pattern is a 2-tuple, but the value has type `Int`".
+
 `()` is the unit pattern and matches only the `Unit` value.
 
 **A pattern binds each name at most once.** `(a, a)` and `Pair(a, (b, a))` are
@@ -1465,6 +1514,14 @@ and a `do` `let` group that binds `a` in two of its bindings is sequential
 **A pattern binds unqualified names.** A qualified lowercase name such as `m.x` is a
 parse error, "`m.x` is not a binder: a name bound by a pattern is unqualified". A qualified
 capitalised name stays a constructor pattern.
+
+**A capitalised name in a pattern is a constructor.** One that is bound but is not a
+constructor, such as a top-level `fn Make`, is a compile error, "`Make` is not a constructor".
+A constructor written with the wrong number of fields is one too: "`Just` takes 1 field, but
+this pattern gives it 0". The rule holds in every pattern position. In a lambda slot (§5.3)
+that is one bare capitalised name, these two and "Unknown constructor: Acc" end with "If `Acc`
+is meant as a parameter name, rename it: a parameter name starts with a lowercase letter or
+`_`".
 
 Composition operators desugar to `rcompose` and `lcompose` from the prelude:
 

@@ -1,0 +1,10 @@
+module main
+
+# A two-slot lambda, one a pattern, at a declared return type of one arrow over a 2-tuple: the
+# declared type is named and the rewrite prints the pattern as written.
+
+fn adder() -> (Int, (Int, Int)) -> Int = \ (x, (a, b)) -> x + a + b
+#~^ ERROR
+
+fn main() -> Unit !{IO} =
+  print(to_string(adder()((1, (2, 3)))))

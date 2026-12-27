@@ -1,0 +1,8 @@
+module main
+
+type Box = | Box Int
+
+fn apply(f: (Int, Box) -> Int) -> Int = f((1, Box(2)))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ ((x, (Box a))) -> x + a)))

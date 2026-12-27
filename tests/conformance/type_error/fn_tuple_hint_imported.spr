@@ -1,0 +1,14 @@
+module main
+
+import stdlib.string as string
+
+# A constructor stores its argument, so the named-function check leaves `string.contains`
+# alone and the call mismatch carries the adapter hint. It cannot call the function
+# `contains(a, b)`, which is unbound here, so it says `f` and what `f` is.
+
+type Box a = | Box ((String, String) -> a)
+
+fn main() -> Unit !{IO} =
+  match Box(string.contains) with
+  #~^ ERROR
+  | Box f -> print(to_string(f(("a", "abc"))))

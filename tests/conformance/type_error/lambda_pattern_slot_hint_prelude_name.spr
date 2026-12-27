@@ -1,0 +1,9 @@
+module main
+
+# A binder that shares a prelude name prints as written, not under the bundler's rename.
+
+fn apply(f: (Int, (Int, Int)) -> Int) -> Int = f((1, (2, 3)))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ (map, (a, b)) -> map + a + b)))
+#~^ ERROR

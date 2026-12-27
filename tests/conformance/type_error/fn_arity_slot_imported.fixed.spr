@@ -1,0 +1,8 @@
+module main
+
+import stdlib.string as string
+
+fn run(f: (String, String) -> Bool) -> Bool = f(("a", "abc"))
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(\ ((a, b)) -> string.contains(a, b))))

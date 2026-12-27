@@ -1,0 +1,6 @@
+module main
+
+fn apply(f: ((Int, Int), (Int, Int)) -> Int) -> Int = f(((1, 2), (3, 4)))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ (((a, b), (c, d))) -> a + b + c + d)))

@@ -1,1 +1,1 @@
-Call type mismatch: Type mismatch: Int vs (Int, Int); argument 1 takes 2 parameters, but this call passes it one 2-tuple: adapt it with \p -> let (a, b) = p in f(a, b), where `f` is this argument in function main
+Call type mismatch: Type mismatch: Int vs (Int, Int); argument 1 takes 2 parameters, but this call passes it one 2-tuple: adapt it with \((a, b)) -> f(a, b), where `f` is this argument in function main

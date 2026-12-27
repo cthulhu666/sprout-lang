@@ -1,0 +1,8 @@
+module main
+
+# A name is bound at most once across all of a lambda's slots, patterns included.
+
+fn apply(f: (Int, Int) -> (Int, Int) -> Int) -> Int = f((1, 2), (3, 4))
+
+fn main() -> Unit !{IO} = print(apply(\ ((a, _), (a, _)) -> a))
+#~^ ERROR

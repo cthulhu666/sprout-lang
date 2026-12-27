@@ -1,0 +1,8 @@
+module main
+
+# A constructor with fields, written without them, in a slot.
+
+fn ones(xs: List (Maybe Int)) -> List Int = list_map(\ (Just) -> 1, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

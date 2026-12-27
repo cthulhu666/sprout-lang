@@ -1,0 +1,6 @@
+module main
+
+fn adder() -> Int -> Int -> Int = \ (a, b) -> a + b
+
+fn main() -> Unit !{IO} =
+  print(to_string(adder()(1, 2)))

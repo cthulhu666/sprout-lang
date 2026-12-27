@@ -1,0 +1,10 @@
+module main
+
+# A capitalised top-level function is a value, not a constructor.
+
+fn Make(x: Int) -> Int = x
+
+fn g(xs: List Int) -> List Int = list_map(\ (Make) -> 0, xs)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

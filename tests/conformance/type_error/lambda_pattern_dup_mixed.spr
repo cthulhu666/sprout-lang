@@ -1,0 +1,8 @@
+module main
+
+# The same, with a plain name and a pattern slot.
+
+fn apply(f: Int -> (Int, Int) -> Int) -> Int = f(1, (2, 3))
+
+fn main() -> Unit !{IO} = print(apply(\ (a, (a, b)) -> a + b))
+#~^ ERROR

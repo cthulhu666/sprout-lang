@@ -694,7 +694,7 @@ fn typecheck_let_rhs(
       match eta_expand_constrained_arg(expr, env) with
       | ast.LambdaExpr params body lpos ->
           let declared = let_annotation_type(te, alias_env)
-          in match declared_tuple_lambda_msg(expr, params, unifier.apply_subst(subst, declared)) with
+          in match declared_tuple_lambda_msg(expr, unifier.apply_subst(subst, declared)) with
              | Just msg -> InferErr(lpos, msg)
              | Nothing ->
                  infer_lambda_expected(state, env, subst, eff_subst, params, body, Just(declared), lpos)
@@ -729,7 +729,7 @@ fn typecheck_fn_body(
   | Just _ ->
       match eta_expand_constrained_arg(body, env) with
       | ast.LambdaExpr lparams lbody lpos ->
-          match declared_tuple_lambda_msg(body, lparams, unifier.apply_subst(subst, expected_ret)) with
+          match declared_tuple_lambda_msg(body, unifier.apply_subst(subst, expected_ret)) with
           | Just msg -> InferErr(lpos, msg)
           | Nothing ->
               infer_lambda_expected(state, env, subst, eff_subst, lparams, lbody,
@@ -739,17 +739,31 @@ fn typecheck_fn_body(
 # A written lambda of n >= 2 parameters at a declared type of one arrow over an n-tuple is
 # rejected (spec §5.3), as it is at a call argument.  `orig` is the expression as written:
 # an eta-expanded name is no lambda the author wrote.
-fn declared_tuple_lambda_msg(orig: ast.Expr, params: List ast.Param, declared: types.Type) -> Maybe String =
-  let n = list_length(params)
-      names = ast.param_names(params)
-      ty = types.type_to_string(declared)
-  in if n < 2 || !is_written_lambda(orig) || arrow_count(declared) != 1 then Nothing
+fn declared_tuple_lambda_msg(orig: ast.Expr, declared: types.Type) -> Maybe String =
+  let ast.LambdaExpr params body _ = orig else Nothing
+      n = list_length(params)
+  in if n < 2 || arrow_count(declared) != 1 then declared_args_lambda_msg(orig, params, declared)
      else match slot_param_shape(declared, n) with
-          | SlotTuple ->
-              if any(ast.is_placeholder_param, names)
-              then Just(`this partial application has ${n} holes, but its declared type ${ty} takes one ${n}-tuple`)
-              else Just(`this lambda takes ${n} parameters, but its declared type ${ty} takes one ${n}-tuple. To unpack the tuple, ${tuple_unpack_text(names)}`)
+          | SlotTuple -> Just(declared_tuple_slot_msg(params, body, declared))
           | _ -> Nothing
+
+# The names are decoded here, in the arm that rejects, so an accepted lambda pays nothing.
+fn declared_tuple_slot_msg(params: List ast.Param, body: ast.Expr, declared: types.Type) -> String =
+  let n = list_length(params)
+      ty = types.type_to_string(declared)
+  in if any(ast.is_placeholder_param, ast.param_names(params))
+     then `this partial application has ${n} holes, but its declared type ${ty} takes one ${n}-tuple`
+     else `this lambda takes ${n} parameters, but its declared type ${ty} takes one ${n}-tuple. To unpack the tuple, ${tuple_unpack_text(ast.slot_texts(params, body), n)}`
+
+# The reverse slip at a declared type: a lambda of one tuple-pattern slot over k elements where
+# the declared type takes k parameters.
+fn declared_args_lambda_msg(orig: ast.Expr, params: List ast.Param, declared: types.Type) -> Maybe String =
+  let ast.LambdaExpr _ body _ = orig else Nothing
+      Just elems = lone_tuple_slot(params, body) else Nothing
+      k = list_length(elems)
+  in if arrow_count(declared) == k && first_param_is_scalar(declared)
+     then Just(tuple_args_msg(k, `its declared type ${types.type_to_string(declared)} takes ${k} parameters`, elems))
+     else Nothing
 
 fn scheme_from_fn_parts_inner(
   type_params: List String,
@@ -1220,8 +1234,11 @@ fn infer_expr(
       match ast.try_bind(pat, value, els, body, pos) with
       | Just tb -> infer_try(state, env, subst, eff_subst, tb, pos)
       | Nothing ->
-          infer_match(state, env, subst, eff_subst, value, ast.let_bind_branches(pat, els, body, pos),
-                      LetBinding, pos)
+          match lambda_slot_error(pat, value, els, env) with
+          | Just (epos, msg) -> InferErr(epos, msg)
+          | Nothing ->
+              infer_match(state, env, subst, eff_subst, value, ast.let_bind_branches(pat, els, body, pos),
+                          let_source(value, els), pos)
   # Every legal `try` is taken with its binding or statement before it gets here.
   | ast.TryExpr _ pos -> InferErr(pos, ast.try_place_msg)
   | ast.HandleExpr operand label branches pos -> infer_handle(state, env, subst, eff_subst, operand, label, branches, pos)
@@ -2759,7 +2776,7 @@ fn infer_call_inner(
             state.variances, s2, es2, roots,
             typed_ast.typed_expr_type(typed_callee), demand,
             list_map(\e -> typed_ast.typed_expr_type(e), typed_args),
-            list_map(arg_display_name, args),
+            list_map(arg_display_name(env, _), args),
             types.TVar(types.tyvar_id(v)),
             merge_effects(callee_eff, args_eff),
             callee_display_name(callee),
@@ -2934,11 +2951,18 @@ fn working_adapter_hint(
           working_adapter_hint(vt, subst, eff_subst, callee_type, demand, arg_types, arg_names, ret_type,
             idx, more)
 
-# The name the user wrote for a plain-variable argument; "" for any other expression.
-fn arg_display_name(e: ast.Expr) -> String =
+# The name the user wrote for a plain-variable argument; "" for any other expression, or for a
+# name the hint cannot write back.
+fn arg_display_name(env: Dict String types.Scheme, e: ast.Expr) -> String =
   match e with
-  | ast.VarExpr name _ -> string.after_last_dot(name)
+  | ast.VarExpr name _ -> hint_callable_name(name, env)
   | _ -> ""
+
+# A name's short form, when this module can write it: its own, a prelude name or a local.  An
+# imported function's short form is not bound here, so it has none and the hint says `f`.
+fn hint_callable_name(name: String, env: Dict String types.Scheme) -> String =
+  let owner = owning_module(name)
+  in if owner == "" || owner == current_module(env) then string.after_last_dot(name) else ""
 
 fn nth_arg_name(idx: Int, names: List String) -> String =
   match names with
@@ -2956,7 +2980,7 @@ fn adapter_type(ad: ArgAdapter) -> types.Type =
   | CurryTuple _ t -> t
 
 # The adapted types for a function argument `t` meeting `slot`.  The hint has 15 names, none of
-# them `f` or `p`, so a wider tuple gets none.
+# them `f`, so a wider tuple gets none.
 fn arg_adapters(t: types.Type, slot: types.Type) -> List ArgAdapter =
   let n = arrow_count(slot)
   in list_append(unpack_adapters(arrow_count(t), n, t), curry_adapters(n, t))
@@ -3002,7 +3026,7 @@ fn adapter_text(n: Int, arg: String, ad: ArgAdapter) -> String =
   | UnpackParams m _ ->
       let names = adapter_names(m)
           f = adapter_callee(arg, names)
-      in `; argument ${n} takes ${m} parameters, but this call passes it one ${m}-tuple: adapt it with \\p -> let (${names}) = p in ${f}(${names})${adapter_where(arg, names)}`
+      in `; argument ${n} takes ${m} parameters, but this call passes it one ${m}-tuple: adapt it with \\((${names})) -> ${f}(${names})${adapter_where(arg, names)}`
   | CurryTuple m _ ->
       let names = adapter_names(m)
           f = adapter_callee(arg, names)
@@ -3015,10 +3039,10 @@ fn adapter_where(arg: String, names: String) -> String =
   if adapter_uses_name(arg, names) then "" else ", where `f` is this argument"
 
 fn adapter_uses_name(arg: String, names: String) -> Bool =
-  arg != "" && arg != "p" && !list_member(arg, string.split(", ", names))
+  arg != "" && !list_member(arg, string.split(", ", names))
 
 fn adapter_names(m: Int) -> String =
-  string.join(", ", take_names(m, ["a", "b", "c", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "q"]))
+  string.join(", ", take_names(m, ["a", "b", "c", "d", "e", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p"]))
 
 fn take_names(n: Int, xs: List String) -> List String =
   match xs with
@@ -5057,17 +5081,20 @@ fn named_arity_slot_hit(
       resolved = unifier.apply_subst(subst, slot)
       rigid = slot_result_is_rigid(resolved)
   in if m < 2 || arrow_count(slot) != 1 || (ctor && !rigid) then Nothing
-     else Just((pos, named_arity_slot_msg(name, m, callee_display_name(callee), ctor,
-                       slot_param_shape(resolved, m), rigid)))
+     else Just((pos, named_arity_slot_msg(name, hint_callable_name(name, env), m, callee_display_name(callee),
+                       ctor, slot_param_shape(resolved, m), rigid)))
 
 # A partial application with `_` passes one argument, except where the slot takes one m-tuple.
-fn named_arity_slot_msg(name: String, m: Int, callee: String, ctor: Bool, shape: SlotParam, rigid: Bool) -> String =
+fn named_arity_slot_msg(name: String, short: String, m: Int, callee: String, ctor: Bool, shape: SlotParam,
+                        rigid: Bool) -> String =
   let head = `'${name}' takes ${m} arguments, but ${callee}`
       fill = `. To pass it one argument, fill the others with _`
       store = `; if ${callee} only stores it, bind it with let first`
+      names = adapter_names(m)
   in match (ctor, shape, rigid) with
      | (true, _, _) -> `${head} expects a function of one argument`
-     | (false, SlotTuple, _) -> `${head} calls it with one ${m}-tuple. To unpack it, take one name and let-bind the tuple`
+     | (false, SlotTuple, _) ->
+         `${head} calls it with one ${m}-tuple. To unpack it, write a tuple pattern: \\((${names})) -> ${adapter_callee(short, names)}(${names})${adapter_where(short, names)}`
      | (false, _, true) -> `${head} calls it with one${fill}`
      | (false, _, false) -> `${head} calls it with one${fill}${store}`
 
@@ -5181,7 +5208,10 @@ fn infer_lambda_slots(
       | ArgLambda params body v lpos written ->
           # An eta-lambda's names are not the user's; the named check has already reported its arity.
           let resolved = unifier.apply_subst(subst, v)
-              pair_msg = if written then lambda_pair_slot_msg(env, declared, idx, params, resolved) else Nothing
+              pair_msg = if written
+                         then maybe_or_else(lambda_tuple_args_msg(env, declared, idx, params, body, resolved),
+                                            lambda_pair_slot_msg(env, declared, idx, params, body, resolved))
+                         else Nothing
           in match pair_msg with
              | Just msg -> ArgsErr(lpos, msg)
              | Nothing ->
@@ -5209,6 +5239,7 @@ fn lambda_pair_slot_msg(
   declared: Maybe (ast.Expr, types.Type),
   idx: Int,
   params: List ast.Param,
+  body: ast.Expr,
   resolved: types.Type
 ) -> Maybe String =
   let Just(callee, callee_type) = declared else Nothing
@@ -5217,7 +5248,7 @@ fn lambda_pair_slot_msg(
       ctor = callee_is_ctor(callee, env)
       rigid = slot_result_is_rigid(resolved)
   in if n >= 2 && arrow_count(declared_slot) == 1 && !is_tvar(resolved) && (!ctor || rigid)
-     then Just(lambda_arity_slot_msg(callee_display_name(callee), ctor, params,
+     then Just(lambda_arity_slot_msg(callee_display_name(callee), ctor, params, body,
                  slot_param_shape(resolved, n), rigid))
      else Nothing
 
@@ -5238,16 +5269,61 @@ fn slot_param_shape(resolved: types.Type, n: Int) -> SlotParam =
   | types.TFunc (types.TVar _) _ _ _ -> SlotUnknown
   | _ -> SlotOther
 
+# The reverse of the tuple-slot condition: a lambda of one tuple-pattern slot over k elements in a
+# slot the callee declares with k arrows, `list_fold(\((acc, x)) -> …)`.  Its first parameter is
+# resolved to a type that is no tuple and no variable, so the lambda cannot fit by returning a
+# function: `\((a, b)) -> \c -> …` fits a slot `(Int, Int) -> Int -> Int` and is left alone.
+fn lambda_tuple_args_msg(
+  env: Dict String types.Scheme,
+  declared: Maybe (ast.Expr, types.Type),
+  idx: Int,
+  params: List ast.Param,
+  body: ast.Expr,
+  resolved: types.Type
+) -> Maybe String =
+  let Just(callee, callee_type) = declared else Nothing
+      Just declared_slot = callee_param_at(callee_type, idx) else Nothing
+      Just elems = lone_tuple_slot(params, body) else Nothing
+      k = list_length(elems)
+      who = if callee_is_ctor(callee, env) then "expects a function of" else "calls it with"
+  in if arrow_count(declared_slot) == k && first_param_is_scalar(resolved)
+     then Just(tuple_args_msg(k, `${callee_display_name(callee)} ${who} ${k} arguments`, elems))
+     else Nothing
+
+# The elements of the tuple pattern a lambda's only slot is, when it is one.
+fn lone_tuple_slot(params: List ast.Param, body: ast.Expr) -> Maybe (List ast.Pattern) =
+  match params with
+  | [prm] ->
+      if !ast.is_lambda_pattern_param(ast.param_name(prm)) then Nothing
+      else match ast.lambda_slots(params, body) with
+           | ([ast.PatternSlot(ast.TuplePattern elems _) _], _) -> Just(elems)
+           | _ -> Nothing
+  | _ -> Nothing
+
+fn first_param_is_scalar(t: types.Type) -> Bool =
+  match t with
+  | types.TFunc (types.TTuple _) _ _ _ -> false
+  | types.TFunc (types.TVar _) _ _ _ -> false
+  | types.TFunc _ _ _ _ -> true
+  | _ -> false
+
+# The rewrite is printed when every element has text (`ast.pattern_text`); otherwise the words stand alone.
+fn tuple_args_msg(k: Int, cause: String, elems: List ast.Pattern) -> String =
+  let drop = `this lambda takes one ${k}-tuple, but ${cause}. To take them as parameters, drop the inner parentheses`
+  in match ast.pattern_texts(elems) with
+     | Just texts -> `${drop}: \\(${string.join(", ", texts)}) -> …`
+     | Nothing -> drop
+
 # A `_`-hole lambda speaks of holes: its parameter names are the desugaring's, never the author's.
 # An unsolved slot parameter is most often a pair not yet known, so that hint comes first.  A rigid
 # result fits no n-ary lambda, curried or stored, so only the tuple hint can apply there.
-fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, shape: SlotParam, rigid: Bool) -> String =
+fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, body: ast.Expr, shape: SlotParam, rigid: Bool) -> String =
   let n = list_length(params)
       takes_one = if ctor then "expects a function of one" else "calls it with one"
-      param_names = ast.param_names(params)
-      holes = any(ast.is_placeholder_param, param_names)
-      unpack = tuple_unpack_text(param_names)
-      curried = `\\${string.join(" -> \\", param_names)} -> …`
+      holes = any(ast.is_placeholder_param, ast.param_names(params))
+      texts = ast.slot_texts(params, body)
+      unpack = tuple_unpack_text(texts, n)
+      curried = curried_text(texts, n)
       head = `this lambda takes ${n} parameters, but ${callee} ${takes_one}`
       store = `; if ${callee} only stores it, bind the lambda with let first`
   in match (holes, shape, rigid) with
@@ -5259,19 +5335,25 @@ fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, sha
          `${head} argument. To unpack one ${n}-tuple, ${unpack}; to return a function, write ${curried}${store}`
      | (false, SlotOther, false) -> `${head} argument. To return a function, write ${curried}${store}`
 
-# The one-name form of an n-parameter lambda, for the diagnostics that reject the n-parameter one.
-fn tuple_unpack_text(param_names: List String) -> String =
-  let tuple_name = fresh_tuple_name(param_names)
-  in `take one name: \\${tuple_name} -> let (${string.join(", ", param_names)}) = ${tuple_name} in …`
+# The slots a rewrite lists: as written, or `…` for each when one has no text (a constructor pattern).
+fn rewrite_slots(texts: Maybe (List String), n: Int) -> List String =
+  match texts with
+  | Just ts -> ts
+  | Nothing -> skeleton_slots(n)
 
-# The first of p, t, pair, tuple that no parameter uses; `tuple_`, `tuple__`, … when all four are taken.
-fn fresh_tuple_name(taken: List String) -> String =
-  match list_filter(\c -> !list_member(c, taken), ["p", "t", "pair", "tuple"]) with
-  | [c | _] -> c
-  | [] -> suffix_until_fresh("tuple_", taken)
+fn skeleton_slots(n: Int) -> List String =
+  if n <= 0 then [] else Cons("…", skeleton_slots(n - 1))
 
-fn suffix_until_fresh(name: String, taken: List String) -> String =
-  if list_member(name, taken) then suffix_until_fresh(name ++ "_", taken) else name
+# The tuple-pattern form of an n-parameter lambda, for the diagnostics that reject the n-parameter one.
+fn tuple_unpack_text(texts: Maybe (List String), n: Int) -> String =
+  `write a tuple pattern: \\((${string.join(", ", rewrite_slots(texts, n))})) -> …`
+
+# The curried form: a name is `\name`; a pattern or `…` is parenthesised, `\((a, b))`.
+fn curried_text(texts: Maybe (List String), n: Int) -> String =
+  `${string.join(" -> ", list_map(curried_piece, rewrite_slots(texts, n)))} -> …`
+
+fn curried_piece(text: String) -> String =
+  if string.starts_with("(", text) || text == "…" then `\\(${text})` else `\\${text}`
 
 # The idx-th parameter type along a curried function type's arrow spine.
 fn callee_param_at(t: types.Type, idx: Int) -> Maybe types.Type =
@@ -5858,14 +5940,43 @@ fn exhaustiveness_check(
   subst: Dict String types.Type,
   ctor_map: Dict String (List String),
   scrut_type: types.Type,
-  branches: List typed_ast.TypedMatchBranch
+  branches: List typed_ast.TypedMatchBranch,
+  src: MatchSource
 ) -> Maybe String !{IO} =
   match coverage_gap(state, env, subst, ctor_map, rty, list_map(branch_pat, branches)) with
   | Nothing -> Nothing
   | Just w ->
-      Just("Non-exhaustive match on " ++ types.type_to_string(rty) ++
-           " — no branch matches " ++ w)
+      match src with
+      | LambdaParam -> Just(lambda_param_refutable_message(w))
+      | _ ->
+          Just("Non-exhaustive match on " ++ types.type_to_string(rty) ++
+               " — no branch matches " ++ w)
   where rty = unifier.apply_subst(subst, scrut_type)
+
+# A lambda's pattern slot is a binding the parameter value must always match. `w` is the bare
+# witness from coverage_gap; the caller appends " in function <name>".
+fn lambda_param_refutable_message(w: String) -> String =
+  "a lambda parameter pattern must always match, and this one does not match `" ++ w ++
+  "`. Take a name and match on it in the body"
+
+# True for the `let pat = $lp_i in body` the parser writes for a lambda's pattern slot.
+fn is_lambda_slot_let(value: ast.Expr, els: Maybe ast.LetElse) -> Bool =
+  match (value, els) with
+  | (ast.VarExpr v _, Nothing) -> ast.is_lambda_pattern_param(v)
+  | _ -> false
+
+fn let_source(value: ast.Expr, els: Maybe ast.LetElse) -> MatchSource =
+  if is_lambda_slot_let(value, els) then LambdaParam else LetBinding
+
+# A pattern slot that is one bare capitalised name is most often a parameter name written with a
+# capital, so an unbound, non-constructor or field-taking name there says how to write a name.
+fn lambda_slot_error(pat: ast.Pattern, value: ast.Expr, els: Maybe ast.LetElse,
+                     env: Dict String types.Scheme) -> Maybe(source.SourcePos, String) =
+  let true = is_lambda_slot_let(value, els) else Nothing
+      ast.ConstructorPattern name [] pos = pat else Nothing
+      Just msg = ctor_pattern_error(name, 0, env) else Nothing
+      short = string.after_last_dot(name)
+  in Just((pos, `${msg}. If \`${short}\` is meant as a parameter name, rename it: a parameter name starts with a lowercase letter or \`_\``))
 
 # --- Unreachable branches (W5): spec §5.5 ------------------------------------
 #
@@ -6129,6 +6240,7 @@ type TryMatch = (at: source.SourcePos, success: Int, tail: BlockTail, arm_scope:
 type MatchSource =
   | UserMatch
   | LetBinding  # a binding's body, then its `else` (ast.let_bind_branches)
+  | LambdaParam  # a lambda's pattern slot: a binding with no `else`
   | TryBinding TryMatch
   # One arm of a `try`'s match, and whether it is the success arm.
   | TryArm TryMatch Bool
@@ -6143,6 +6255,7 @@ fn branch_mismatch(vt: variance.VarianceTable, src: MatchSource, e: String, bran
     (source.SourcePos, String) =
   match src with
   | UserMatch -> (body_pos, "Match branch type mismatch: " ++ e)
+  | LambdaParam -> (body_pos, "Match branch type mismatch: " ++ e)
   | LetBinding ->
       let vars = types.ftv(types.TTuple([branch_ty, expected_ty]))
       in (body_pos,
@@ -6247,6 +6360,7 @@ fn census_let(state: unifier.InferState, src: MatchSource, value: typed_ast.Type
 fn binding_shape(src: MatchSource, branches: List ast.MatchBranch) -> Maybe bind_census.Shape =
   match (src, branches) with
   | (LetBinding, [ast.MatchBranch pat _]) -> Just(bind_census.pattern_shape(pat, Nothing))
+  | (LambdaParam, [ast.MatchBranch pat _]) -> Just(bind_census.pattern_shape(pat, Nothing))
   | (LetBinding, [_, _ | _]) -> Just(bind_census.ElseShape)
   | _ -> Nothing
 
@@ -6602,7 +6716,7 @@ fn infer_branches(
         let scrut_ty = typed_ast.typed_expr_type(typed_scrut)
         # Match these Maybe-!{IO} checks directly: a `<-` bind would strip the
         # Maybe layer (project_do_block_result_io_quirk).
-        match exhaustiveness_check(state, env, subst, ctor_map, scrut_ty, reversed) with
+        match exhaustiveness_check(state, env, subst, ctor_map, scrut_ty, reversed, src) with
         | Just err -> InferErr(pos, err)
         | Nothing ->
             match unreachable_check(state, env, subst, ctor_map, scrut_ty, reversed) with
@@ -6912,7 +7026,10 @@ fn infer_tuple_pattern_unified(
   pats: List ast.Pattern
 ) -> InferResult !{IO} =
   match unifier.unify_scrutinee(state.variances, subst, eff_subst, scrutinee, types.TTuple(elem_vars)) with
-  | unifier.UnifyErr e -> InferErr(pos, "Tuple pattern: " ++ e)
+  # The elements are fresh variables, so only the value's own shape can fail: name it, not them.
+  | unifier.UnifyErr _ ->
+      let t = unifier.apply_subst(subst, scrutinee)
+      in InferErr(pos, `this pattern is a ${int_to_string(list_length(pats))}-tuple, but the value has type \`${types.type_to_string_renamed(types.ftv(t), t)}\``)
   | unifier.UnifyOk s1 es1 ->
       check_pattern_list(pos, state, env, s1, es1, elem_vars, pats)
 
@@ -6956,9 +7073,10 @@ fn infer_ctor_pattern(
   name: String,
   fields: List ast.Pattern
 ) -> InferResult !{IO} =
-  match dict_get(name, env) with
-  | Nothing -> InferErr(pos, unresolved_name_message("Unknown constructor: ", name, env))
-  | Just scheme ->
+  match (ctor_pattern_error(name, list_length(fields), env), dict_get(name, env)) with
+  | (Just msg, _) -> InferErr(pos, msg)
+  | (Nothing, Nothing) -> InferErr(pos, unresolved_name_message("Unknown constructor: ", name, env))
+  | (Nothing, Just scheme) ->
       do
         # Pattern position: existential vars in the ctor scheme become rigid
         # skolems (see instantiate_ctor_pattern), unlike the expression/pack path
@@ -6967,6 +7085,24 @@ fn infer_ctor_pattern(
         record_bounded_unpack(state, name, pos, scheme, ctor_type, env)
         infer_ctor_pattern_typed(pos, state, env, record_existential_skolems(pos, scheme, ctor_type, subst),
                                  eff_subst, expected, name, fields, ctor_type)
+
+# Why a constructor pattern of `nfields` sub-patterns is wrong, when it is: the name is unbound,
+# is no constructor, or takes another number of fields.
+fn ctor_pattern_error(name: String, nfields: Int, env: Dict String types.Scheme) -> Maybe String =
+  let short = string.after_last_dot(name)
+  in match (dict_get(name, env), dict_get(ctor_arity_key(name), env)) with
+     | (Nothing, _) -> Just(unresolved_name_message("Unknown constructor: ", name, env))
+     | (Just _, Nothing) -> Just(`\`${short}\` is not a constructor`)
+     | (Just _, Just marker) ->
+         match types.arity_marker_count(marker) with
+         | Just want -> if want == nfields then Nothing else Just(ctor_field_count_msg(short, want, nfields))
+         | Nothing -> Nothing
+
+fn ctor_field_count_msg(short: String, want: Int, got: Int) -> String =
+  `\`${short}\` takes ${field_count_text(want)}, but this pattern gives it ${got}`
+
+fn field_count_text(n: Int) -> String =
+  if n == 1 then "1 field" else `${n} fields`
 
 # The skolem each constrained `exists` variable of the constructor pattern at `pos`
 # unpacked to, kept under a key of the pattern's position and the variable. The
@@ -7598,8 +7734,8 @@ fn infer_lambda_expected(
   match first_local_param(params) with
   | Just name -> InferErr(pos, lambda_local_msg(name))
   | Nothing ->
-      match first_dup_param(params) with
-      | Just name -> InferErr(pos, dup_param_msg(name))
+      match lambda_dup_error(params, body, pos) with
+      | Just (epos, msg) -> InferErr(epos, msg)
       | Nothing -> infer_lambda_seeded(state, env, subst, eff_subst, params, body, expected, pos)
 
 # `local` is checked only on declared functions (linear_check.check_fn_linear),
@@ -7610,6 +7746,20 @@ fn first_local_param(params: List ast.Param) -> Maybe String =
   | Cons prm rest ->
       if ast.mode_is_local(ast.param_mode_of(prm)) then Just(ast.param_name(prm))
       else first_local_param(rest)
+
+# A name a lambda's slots bind twice. A repeat inside one pattern slot is the pattern's own
+# error, as in a `let`, at the second occurrence; a repeat across slots is a parameter
+# declared twice, at the lambda.
+fn lambda_dup_error(params: List ast.Param, body: ast.Expr, pos: source.SourcePos) -> Maybe(source.SourcePos, String) =
+  let (slots, _) = ast.lambda_slots(params, body)
+  in match find_map(slot_dup_binder, slots) with
+     | Just (name, dpos) -> Just((dpos, dup_binder_msg(name)))
+     | Nothing -> map(\name -> (pos, dup_param_msg(name)), first_repeat_binder(ast.lambda_slot_binders(slots)))
+
+fn slot_dup_binder(slot: ast.LambdaSlot) -> Maybe (String, source.SourcePos) =
+  match slot with
+  | ast.NameSlot _ -> Nothing
+  | ast.PatternSlot pat _ -> ast.pattern_dup_binder(pat)
 
 # The first parameter name a list declares twice (spec §5.1). `_` binds nothing, so it may repeat.
 fn first_dup_param(params: List ast.Param) -> Maybe String =
@@ -7646,7 +7796,7 @@ fn dup_binder_msg(name: String) -> String =
   "`" ++ name ++ "` is bound more than once in this pattern; rename one, or use `_` for the one you do not read"
 
 fn lambda_local_msg(name: String) -> String =
-  "`local` cannot be written on a lambda parameter ('" ++ name ++ "'): the promise is checked only on a declared function's parameters, so on a lambda nobody would hold the body to it"
+  "`local` cannot be written on a lambda parameter ('" ++ name ++ "'): " ++ ast.lambda_local_reason
 
 fn infer_lambda_seeded(
   state: unifier.InferState,
@@ -7973,7 +8123,11 @@ fn unify_param_annotation(
 ) -> AnnoCheck =
   match unifier.unify_actual_expected(vt, s, es, unifier.apply_subst(s, t), type_from_ast(te, alias_env)) with
   | unifier.UnifyOk s2 es2 -> check_param_annotations(vt, rest_p, rest_t, s2, es2, alias_env, pos)
-  | unifier.UnifyErr e -> AnnoErr(pos, "type annotation mismatch for `" ++ name ++ "`: " ++ e)
+  | unifier.UnifyErr e -> AnnoErr(pos, "type annotation mismatch for " ++ annotated_param_label(name) ++ ": " ++ e)
+
+# A pattern slot has no name the author wrote.
+fn annotated_param_label(name: String) -> String =
+  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else "`" ++ name ++ "`"
 
 # ---------------------------------------------------------------------------
 # Record inference
@@ -16176,8 +16330,8 @@ fn typecheck_instance_body(
   expected_ret: types.Type
 ) -> InferResult !{IO} =
   match (ret_maybe, body) with
-  | (Just _, ast.LambdaExpr lparams _ lpos) ->
-      match declared_tuple_lambda_msg(body, lparams, unifier.apply_subst(subst, expected_ret)) with
+  | (Just _, ast.LambdaExpr _ _ lpos) ->
+      match declared_tuple_lambda_msg(body, unifier.apply_subst(subst, expected_ret)) with
       | Just msg -> InferErr(lpos, msg)
       | Nothing -> typecheck_expr(state, env, subst, eff_subst, body)
   | _ -> typecheck_expr(state, env, subst, eff_subst, body)

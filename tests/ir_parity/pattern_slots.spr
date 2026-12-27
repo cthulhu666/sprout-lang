@@ -1,0 +1,10 @@
+module main
+
+# A lambda pattern slot and its hand-written workaround (pattern_slots_workaround.spr) must
+# compile to the same IR, modulo binder names. Keep the lambdas on the same lines.
+
+fn sums(xs: List (Int, Int)) -> List Int = list_map(\ ((a, b)) -> a + b, xs)
+
+fn total(xs: List (Int, Int)) -> Int = list_fold(\ (acc, (k, v)) -> acc + k * v, 0, xs)
+
+fn main() -> Unit !{IO} = print(int_to_string(list_length(sums([(1, 2)])) + total([(3, 1)])))

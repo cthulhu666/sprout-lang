@@ -1,0 +1,6 @@
+module main
+
+fn zeros(xs: List (Maybe Int)) -> List Int =
+  list_map(\m -> match m with | Nothing -> 0 | Just _ -> 1, xs)
+
+fn main() -> Unit !{IO} = print("ok")

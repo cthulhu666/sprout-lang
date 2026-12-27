@@ -1,0 +1,12 @@
+module main
+
+import stdlib.string as string
+
+# `string.contains` takes two arguments; `run` calls it with one pair. The hint cannot call
+# it `contains(a, b)`, which is unbound here, so it says `f` and what `f` is.
+
+fn run(f: (String, String) -> Bool) -> Bool = f(("a", "abc"))
+
+fn main() -> Unit !{IO} =
+  print(to_string(run(string.contains)))
+#~^ ERROR

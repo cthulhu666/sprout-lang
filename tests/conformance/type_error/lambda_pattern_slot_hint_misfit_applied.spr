@@ -1,0 +1,10 @@
+module main
+
+# The rewrite `lambda_pattern_slot_hint_misfit` prints, applied. A flat pair has no tuple for
+# `(a, b)` to take apart, so the checker rejects the pattern, naming the value's type.
+
+fn apply(f: (Int, Int) -> Int) -> Int = f((1, 2))
+
+fn main() -> Unit !{IO} =
+  print(to_string(apply(\ ((x, (a, b))) -> x + a + b)))
+#~^ ERROR
