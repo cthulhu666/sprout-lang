@@ -92,7 +92,6 @@ declare void @task_yield()
 @__sprout_sclo.__sprout_ir_lambda_2 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_2 }
 @.str.6 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c" | \00" }
 @.str.7 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c" | \00" }
-@__sprout_sclo.__sprout_ir_eta_$entry.load_dashboard_3 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_$entry.load_dashboard_3 }
 @.str.8 = private unnamed_addr constant { i64, [19 x i8] } { i64 294922, [19 x i8] c"dashboard loaded: \00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
@@ -178,30 +177,6 @@ declare void @task_yield()
 @pow10_exact_max = private constant i64 22
 @pow10_exact_unit = global i64 zeroinitializer
 @pow10_finite_max = private constant i64 308
-
-define i64 @stdlib.task.with_scope(i64 %p$body) {
-entry:
-  %t$4 = alloca i64
-  store i64 %p$body, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$0 = call i64 @__scope_open()
-  %t$1 = call i64 @sprout_alloc_obj(i64 19, i64 1)
-  %t$1$ptr = inttoptr i64 %t$1 to ptr
-  %t$1$f0 = getelementptr i64, ptr %t$1$ptr, i64 0
-  store i64 %t$0, ptr %t$1$f0
-  call void @sprout_closure_arity_check(i64 %p$body, i64 1)
-  %t$2$env_ptr = inttoptr i64 %p$body to ptr
-  %t$2$code = load ptr, ptr %t$2$env_ptr
-  %t$2 = call i64 (i64, i64) %t$2$code(i64 %p$body, i64 %t$1)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$7 = alloca i64
-  store i64 %t$2, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  call void @__scope_join(i64 %t$0)
-  %t$3 = add i64 0, 0
-  %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
 
 define i64 @stdlib.task.task_fork(i64 %p$scope, i64 %p$work) {
 entry:
@@ -530,32 +505,21 @@ entry:
   ret i64 %t$22
 }
 
-define i64 @__sprout_ir_eta_$entry.load_dashboard_3(i64 %p$env$, i64 %p$a0) {
-entry:
-  %t$0 = alloca i64
-  store i64 %p$a0, ptr %t$0
-  %t$1 = call i64 @sprout_gc_push_i64_root(ptr %t$0)
-  %ret = call i64 @$entry.load_dashboard(i64 %p$a0)
-  %t$2 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %ret
-}
-
 define i64 @__sprout_user_main() {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_$entry.load_dashboard_3, i64 8) to i64
-  %t$1 = call i64 @stdlib.task.with_scope(i64 %t$0)
-  %t$2 = getelementptr inbounds { i64, [19 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
-  %t$3 = ptrtoint ptr %t$2 to i64
-  %t$6 = alloca i64
-  store i64 %t$1, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$8 = alloca i64
-  store i64 %t$3, ptr %t$8
-  %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @__tc_Semigroup_String_append(i64 %t$3, i64 %t$1)
-  %t$10 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$5 = call i64 @print$spec_String(i64 %t$4)
-  ret i64 %t$5
+  %t$0 = call i64 @stdlib.task.with_scope$fn_0__entry_load_dashboard()
+  %t$1 = getelementptr inbounds { i64, [19 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
+  %t$2 = ptrtoint ptr %t$1 to i64
+  %t$5 = alloca i64
+  store i64 %t$0, ptr %t$5
+  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
+  %t$7 = alloca i64
+  store i64 %t$2, ptr %t$7
+  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
+  %t$3 = call i64 @__tc_Semigroup_String_append(i64 %t$2, i64 %t$0)
+  %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$4 = call i64 @print$spec_String(i64 %t$3)
+  ret i64 %t$4
 }
 
 define i64 @print$spec_String(i64 %p$value) {
@@ -564,6 +528,27 @@ entry:
   call void @print_str(i64 %t$0)
   %t$1 = add i64 0, 0
   ret i64 %t$1
+}
+
+define i64 @stdlib.task.with_scope$fn_0__entry_load_dashboard() {
+entry:
+  %t$0 = call i64 @__scope_open()
+  %t$1 = call i64 @sprout_alloc_obj(i64 19, i64 1)
+  %t$1$ptr = inttoptr i64 %t$1 to ptr
+  %t$1$f0 = getelementptr i64, ptr %t$1$ptr, i64 0
+  store i64 %t$0, ptr %t$1$f0
+  %t$4 = alloca i64
+  store i64 %t$1, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$2 = call i64 @$entry.load_dashboard(i64 %t$1)
+  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
+  %t$7 = alloca i64
+  store i64 %t$2, ptr %t$7
+  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
+  call void @__scope_join(i64 %t$0)
+  %t$3 = add i64 0, 0
+  %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
 }
 
 define i64 @__tc_Semigroup_String_append(i64 %p$left, i64 %p$right) {

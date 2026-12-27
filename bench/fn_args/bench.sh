@@ -13,10 +13,11 @@
 #
 # usage: bench.sh [rounds]   (default 5)
 # env:   SPROUT_STAGE1  compiler binary (default build/compile_driver_bin_stage1)
-#        FNSPEC         1: compile with SPROUT_OPT_ON=fnspec, and check that each lambda site calls
+#        FNSPEC         default 1: compile with the pass on, and check that each lambda site calls
 #                       a copy that calls the lifted lambda directly, builds no closure and
-#                       allocates no `Just` (the compiler must have the pass; the committed seed
-#                       does not)
+#                       allocates no `Just` (the compiler must have the pass on by default; the
+#                       committed seed may not). 0: compile with SPROUT_OPT_OFF=fnspec, and check
+#                       that each lambda is a closure called through `list_filter_map_go`
 #        BENCH_OUT      output directory (default: a temporary one, removed on exit)
 #        GRID_W         grid width (default 1000, so 1,000,000 cells)
 #        GC_THRESHOLD   SPROUT_GC_THRESHOLD for the timed runs (default: unset)
@@ -53,10 +54,13 @@ if [[ ! -x "$STAGE1" ]]; then
   exit 1
 fi
 
-echo "==> Compiling${FNSPEC:+ (SPROUT_OPT_ON=fnspec)}" >&2
-if [[ -n "${FNSPEC:-}" ]]; then export SPROUT_OPT_ON=fnspec; else unset SPROUT_OPT_ON; fi
-"$STAGE1" --emit-ir "$REPO/stdlib" --package-root "$REPO" "$SRC" > "$LL"
-unset SPROUT_OPT_ON
+if [[ "${FNSPEC:-1}" == 0 ]]; then
+  echo "==> Compiling (SPROUT_OPT_OFF=fnspec)" >&2
+  SPROUT_OPT_OFF=fnspec "$STAGE1" --emit-ir "$REPO/stdlib" --package-root "$REPO" "$SRC" > "$LL"
+else
+  echo "==> Compiling" >&2
+  env -u SPROUT_OPT_OFF "$STAGE1" --emit-ir "$REPO/stdlib" --package-root "$REPO" "$SRC" > "$LL"
+fi
 
 # --- IR check -------------------------------------------------------------------------------
 # body <name regex>: the text of every function whose name matches.
@@ -117,7 +121,7 @@ expect_copy() {
   expect "$3" 'sprout_alloc_obj\(i64 1, i64 1\)' 0 "$5: copy allocates no Just"
 }
 
-if [[ -z "${FNSPEC:-}" ]]; then
+if [[ "${FNSPEC:-1}" == 0 ]]; then
   # Pass off: each lambda is a closure that returns checked_index's boxed result to
   # list_filter_map_go. `fm_lambda0`'s loads `grid_bound`, the `_gen` and `_tag` lambdas call `tag_never`.
   GB_LAMBDA="$(lambda_loading 'main\.grid_bound')"

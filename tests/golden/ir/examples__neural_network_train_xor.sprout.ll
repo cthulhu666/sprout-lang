@@ -77,30 +77,32 @@ declare i64 @vector_get_direct(i64, i64)
 declare void @vector_push(i64, i64)
 declare void @vector_truncate(i64, i64)
 @.str.0 = private unnamed_addr constant { i64, [46 x i8] } { i64 737290, [46 x i8] c"Int overflow in unary - (line 138, column 43)\00" }
-@.str.1 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 206, column 29)\00" }
-@.str.2 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 32)\00" }
-@.str.3 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 252, column 39)\00" }
-@.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 26, column 38)\00" }
-@.str.5 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 26, column 42)\00" }
-@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 27, column 30)\00" }
-@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 28, column 30)\00" }
-@.str.8 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
-@.str.9 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 39, column 44)\00" }
-@.str.10 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 39, column 49)\00" }
-@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 39, column 39)\00" }
-@.str.12 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 41, column 50)\00" }
-@.str.13 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 41, column 58)\00" }
-@.str.14 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 45, column 34)\00" }
-@.str.15 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
-@.str.16 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.17 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
-@.str.18 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@.str.19 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
-@.str.20 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
-@__sprout_sclo.__sprout_ir_lambda_0 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_lambda_0 }
-@.str.21 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"epoch \00" }
-@.str.22 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"  mse \00" }
-@.str.23 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"XOR predictions (expect 0 1 1 0):\00" }
+@.str.1 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 26, column 38)\00" }
+@.str.2 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 26, column 42)\00" }
+@.str.3 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 27, column 30)\00" }
+@.str.4 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 28, column 30)\00" }
+@.str.5 = private unnamed_addr constant { i64, [17 x i8] } { i64 262154, [17 x i8] c"division by zero\00" }
+@.str.6 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in / (line 39, column 44)\00" }
+@.str.7 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 39, column 49)\00" }
+@.str.8 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 39, column 39)\00" }
+@.str.9 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in * (line 41, column 50)\00" }
+@.str.10 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 41, column 58)\00" }
+@.str.11 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 45, column 34)\00" }
+@.str.12 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
+@.str.13 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
+@.str.14 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
+@.str.15 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
+@.str.16 = private unnamed_addr constant { i64, [27 x i8] } { i64 425994, [27 x i8] c"vector_mutset: null vector\00" }
+@.str.17 = private unnamed_addr constant { i64, [35 x i8] } { i64 557066, [35 x i8] c"vector_mutset: index out of bounds\00" }
+@.str.18 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"epoch \00" }
+@.str.19 = private unnamed_addr constant { i64, [7 x i8] } { i64 98314, [7 x i8] c"  mse \00" }
+@.str.20 = private unnamed_addr constant { i64, [34 x i8] } { i64 540682, [34 x i8] c"XOR predictions (expect 0 1 1 0):\00" }
+@.str.21 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in + (line 246, column 3)\00" }
+@.str.22 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 252, column 39)\00" }
+@.str.23 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 252, column 39)\00" }
+@.str.24 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 32)\00" }
+@.str.25 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 221, column 32)\00" }
+@.str.26 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 206, column 29)\00" }
 @.cname.0 = private unnamed_addr constant [8 x i8] c"Nothing\00"
 @.cfkinds.0 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.1 = private unnamed_addr constant [5 x i8] c"Just\00"
@@ -345,166 +347,6 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @range_fold_go(i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in, i64 %p$acc$in, i64 %p$step$in) {
-entry:
-  %t$20 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$20, i8 0, i64 16, i1 false)
-  %t$21 = call i64 @sprout_gc_push_scan_root(ptr %t$20, i64 16)
-  %t$17 = getelementptr i64, ptr %t$20, i64 0
-  store i64 %p$acc$in, ptr %t$17
-  %t$18 = getelementptr i64, ptr %t$20, i64 1
-  store i64 %p$step$in, ptr %t$18
-  %t$14 = alloca i64
-  store i64 %p$current$in, ptr %t$14
-  %t$15 = alloca i64
-  store i64 %p$end_value$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$by$in, ptr %t$16
-  br label %tco_loop
-tco_loop:
-  %p$current = load i64, ptr %t$14
-  %p$end_value = load i64, ptr %t$15
-  %p$by = load i64, ptr %t$16
-  %p$acc = load i64, ptr %t$17
-  %p$step = load i64, ptr %t$18
-  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
-  %t$13 = trunc i64 %t$0 to i1
-  br i1 %t$13, label %then_1, label %else_1
-then_1:
-  br label %join_1
-else_1:
-  %t$3 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
-  %t$12 = trunc i64 %t$3 to i1
-  br i1 %t$12, label %then_4, label %else_4
-then_4:
-  call void @sprout_closure_arity_check(i64 %p$step, i64 2)
-  %t$6$env_ptr = inttoptr i64 %p$step to ptr
-  %t$6$code = load ptr, ptr %t$6$env_ptr
-  %t$6 = call i64 (i64, i64, i64) %t$6$code(i64 %p$step, i64 %p$acc, i64 %p$current)
-  br label %join_4
-else_4:
-  call void @sprout_closure_arity_check(i64 %p$step, i64 2)
-  %t$7$env_ptr = inttoptr i64 %p$step to ptr
-  %t$7$code = load ptr, ptr %t$7$env_ptr
-  %t$7 = call i64 (i64, i64, i64) %t$7$code(i64 %p$step, i64 %p$acc, i64 %p$current)
-  %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
-  %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
-  %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
-  br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
-ovfpanic_8:
-  %t$9 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
-  %t$10 = ptrtoint ptr %t$9 to i64
-  call i64 @panic(i64 %t$10)
-  unreachable
-ovfok_8:
-  store i64 %t$8, ptr %t$14
-  store i64 %p$end_value, ptr %t$15
-  store i64 %p$by, ptr %t$16
-  store i64 %t$7, ptr %t$17
-  store i64 %p$step, ptr %t$18
-  br label %tco_loop
-join_4:
-  %t$5 = phi i64 [%t$6, %then_4]
-  br label %join_1
-join_1:
-  %t$2 = phi i64 [%p$acc, %then_1], [%t$5, %join_4]
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @range_fold(i64 %p$step, i64 %p$init, i64 %p$r) {
-entry:
-  %t$0 = call i64 @range_start(i64 %p$r)
-  %t$1 = call i64 @range_end(i64 %p$r)
-  %t$2 = call i64 @range_step(i64 %p$r)
-  %t$4 = alloca i64
-  store i64 %p$step, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$6 = alloca i64
-  store i64 %p$init, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$3 = call i64 @range_fold_go(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$init, i64 %p$step)
-  %t$8 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$3
-}
-
-define i64 @range_each_go(i64 %p$f$in, i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in) {
-entry:
-  %t$20 = alloca [1 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$20, i8 0, i64 8, i1 false)
-  %t$21 = call i64 @sprout_gc_push_scan_root(ptr %t$20, i64 8)
-  %t$15 = getelementptr i64, ptr %t$20, i64 0
-  store i64 %p$f$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$current$in, ptr %t$16
-  %t$17 = alloca i64
-  store i64 %p$end_value$in, ptr %t$17
-  %t$18 = alloca i64
-  store i64 %p$by$in, ptr %t$18
-  br label %tco_loop
-tco_loop:
-  %p$f = load i64, ptr %t$15
-  %p$current = load i64, ptr %t$16
-  %p$end_value = load i64, ptr %t$17
-  %p$by = load i64, ptr %t$18
-  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
-  %t$14 = trunc i64 %t$0 to i1
-  br i1 %t$14, label %then_1, label %else_1
-then_1:
-  %t$3 = add i64 0, 0
-  br label %join_1
-else_1:
-  %t$4 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
-  %t$13 = trunc i64 %t$4 to i1
-  br i1 %t$13, label %then_5, label %else_5
-then_5:
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$7$env_ptr = inttoptr i64 %p$f to ptr
-  %t$7$code = load ptr, ptr %t$7$env_ptr
-  %t$7 = call i64 (i64, i64) %t$7$code(i64 %p$f, i64 %p$current)
-  br label %join_5
-else_5:
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$8$env_ptr = inttoptr i64 %p$f to ptr
-  %t$8$code = load ptr, ptr %t$8$env_ptr
-  %t$8 = call i64 (i64, i64) %t$8$code(i64 %p$f, i64 %p$current)
-  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
-  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
-  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
-  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
-ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
-  %t$11 = ptrtoint ptr %t$10 to i64
-  call i64 @panic(i64 %t$11)
-  unreachable
-ovfok_9:
-  store i64 %p$f, ptr %t$15
-  store i64 %t$9, ptr %t$16
-  store i64 %p$end_value, ptr %t$17
-  store i64 %p$by, ptr %t$18
-  br label %tco_loop
-join_5:
-  %t$6 = phi i64 [%t$7, %then_5]
-  br label %join_1
-join_1:
-  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %join_5]
-  %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$2
-}
-
-define i64 @range_each(i64 %p$f, i64 %p$r) {
-entry:
-  %t$0 = call i64 @range_start(i64 %p$r)
-  %t$1 = call i64 @range_end(i64 %p$r)
-  %t$2 = call i64 @range_step(i64 %p$r)
-  %t$4 = alloca i64
-  store i64 %p$f, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$3 = call i64 @range_each_go(i64 %p$f, i64 %t$0, i64 %t$1, i64 %t$2)
-  %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
-}
-
 define i64 @stdlib.math.sq(i64 %p$v) {
 entry:
   %t$0$la = bitcast i64 %p$v to double
@@ -579,78 +421,6 @@ entry:
   ret i64 %t$1
 }
 
-define i64 @stdlib.mutable.mutvec_map_inplace_go(i64 %p$f$in, i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
-entry:
-  %t$19 = alloca [2 x i64]
-  call void @llvm.memset.p0.i64(ptr %t$19, i8 0, i64 16, i1 false)
-  %t$20 = call i64 @sprout_gc_push_scan_root(ptr %t$19, i64 16)
-  %t$14 = getelementptr i64, ptr %t$19, i64 0
-  store i64 %p$f$in, ptr %t$14
-  %t$15 = getelementptr i64, ptr %t$19, i64 1
-  store i64 %p$raw$in, ptr %t$15
-  %t$16 = alloca i64
-  store i64 %p$i$in, ptr %t$16
-  %t$17 = alloca i64
-  store i64 %p$total$in, ptr %t$17
-  br label %tco_loop
-tco_loop:
-  %p$f = load i64, ptr %t$14
-  %p$raw = load i64, ptr %t$15
-  %p$i = load i64, ptr %t$16
-  %p$total = load i64, ptr %t$17
-  %t$0 = icmp sge i64 %p$i, %p$total
-  %t$1 = zext i1 %t$0 to i64
-  %t$13 = trunc i64 %t$1 to i1
-  br i1 %t$13, label %then_2, label %else_2
-then_2:
-  %t$4 = add i64 0, 0
-  br label %join_2
-else_2:
-  %t$5 = call i64 @vector_get_direct(i64 %p$raw, i64 %p$i)
-  call void @sprout_closure_arity_check(i64 %p$f, i64 1)
-  %t$6$env_ptr = inttoptr i64 %p$f to ptr
-  %t$6$code = load ptr, ptr %t$6$env_ptr
-  %t$6 = call i64 (i64, i64) %t$6$code(i64 %p$f, i64 %t$5)
-  call void @vector_mutset(i64 %p$raw, i64 %p$i, i64 %t$6)
-  %t$7 = add i64 0, 0
-  %t$8 = add i64 0, 1
-  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$8)
-  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
-  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
-  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
-ovfpanic_9:
-  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
-  %t$11 = ptrtoint ptr %t$10 to i64
-  call i64 @panic(i64 %t$11)
-  unreachable
-ovfok_9:
-  store i64 %p$f, ptr %t$14
-  store i64 %p$raw, ptr %t$15
-  store i64 %t$9, ptr %t$16
-  store i64 %p$total, ptr %t$17
-  br label %tco_loop
-join_2:
-  %t$3 = phi i64 [%t$4, %then_2]
-  %t$21 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$3
-}
-
-define i64 @stdlib.mutable.mutvec_map_inplace(i64 %p$f, i64 %p$v) {
-entry:
-  %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
-  %t$1 = add i64 0, 0
-  %t$2 = call i64 @stdlib.mutable.mutvec_len(i64 %p$v)
-  %t$4 = alloca i64
-  store i64 %p$f, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$6 = alloca i64
-  store i64 %t$0, ptr %t$6
-  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$3 = call i64 @stdlib.mutable.mutvec_map_inplace_go(i64 %p$f, i64 %t$0, i64 %t$1, i64 %t$2)
-  %t$8 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$3
-}
-
 define i64 @examples.neural_network_train_xor.idx_w1(i64 %p$j, i64 %p$i) {
 entry:
   %t$0 = add i64 0, 2
@@ -659,7 +429,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -669,7 +439,7 @@ ovfok_1:
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
   br i1 %t$4$ovf, label %ovfpanic_4, label %ovfok_4
 ovfpanic_4:
-  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.2, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -685,7 +455,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -701,7 +471,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.4, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -750,7 +520,7 @@ entry:
   %t$0 = icmp eq i64 %p$m, 0
   br i1 %t$0, label %divpanic_0, label %divchk2_0
 divpanic_0:
-  %t$1 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
+  %t$1 = getelementptr inbounds { i64, [17 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   call i64 @panic(i64 %t$2)
   unreachable
@@ -761,7 +531,7 @@ divovfchk_0:
   %t$4 = icmp eq i64 %p$a, -9223372036854775808
   br i1 %t$4, label %divovfpanic_0, label %divok_0
 divovfpanic_0:
-  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
@@ -772,7 +542,7 @@ divok_0:
   %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
   br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
 ovfpanic_8:
-  %t$9 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
+  %t$9 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.7, i64 0, i32 1, i64 0
   %t$10 = ptrtoint ptr %t$9 to i64
   call i64 @panic(i64 %t$10)
   unreachable
@@ -782,7 +552,7 @@ ovfok_8:
   %t$11$ovf = extractvalue { i64, i1 } %t$11$agg, 1
   br i1 %t$11$ovf, label %ovfpanic_11, label %ovfok_11
 ovfpanic_11:
-  %t$12 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
+  %t$12 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.8, i64 0, i32 1, i64 0
   %t$13 = ptrtoint ptr %t$12 to i64
   call i64 @panic(i64 %t$13)
   unreachable
@@ -798,7 +568,7 @@ entry:
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
   br i1 %t$1$ovf, label %ovfpanic_1, label %ovfok_1
 ovfpanic_1:
-  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
+  %t$2 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.9, i64 0, i32 1, i64 0
   %t$3 = ptrtoint ptr %t$2 to i64
   call i64 @panic(i64 %t$3)
   unreachable
@@ -809,7 +579,7 @@ ovfok_1:
   %t$5$ovf = extractvalue { i64, i1 } %t$5$agg, 1
   br i1 %t$5$ovf, label %ovfpanic_5, label %ovfok_5
 ovfpanic_5:
-  %t$6 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.10, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
   call i64 @panic(i64 %t$7)
   unreachable
@@ -829,7 +599,7 @@ entry:
   %t$3$ovf = extractvalue { i64, i1 } %t$3$agg, 1
   br i1 %t$3$ovf, label %ovfpanic_3, label %ovfok_3
 ovfpanic_3:
-  %t$4 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
+  %t$4 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.11, i64 0, i32 1, i64 0
   %t$5 = ptrtoint ptr %t$4 to i64
   call i64 @panic(i64 %t$5)
   unreachable
@@ -923,12 +693,12 @@ vok1_3:
   %t$5 = icmp uge i64 %p$i, %t$4
   br i1 %t$5, label %vpanic_oob_3, label %vok2_3
 vpanic_null_3:
-  %t$6 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
+  %t$6 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.12, i64 0, i32 1, i64 0
   %t$7 = ptrtoint ptr %t$6 to i64
   call i64 @panic(i64 %t$7)
   unreachable
 vpanic_oob_3:
-  %t$8 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
+  %t$8 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.13, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
   call i64 @panic(i64 %t$9)
   unreachable
@@ -1038,12 +808,12 @@ vok1_5:
   %t$7 = icmp uge i64 %p$i, %t$6
   br i1 %t$7, label %vpanic_oob_5, label %vok2_5
 vpanic_null_5:
-  %t$8 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
+  %t$8 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$9 = ptrtoint ptr %t$8 to i64
   call i64 @panic(i64 %t$9)
   unreachable
 vpanic_oob_5:
-  %t$10 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
+  %t$10 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.15, i64 0, i32 1, i64 0
   %t$11 = ptrtoint ptr %t$10 to i64
   call i64 @panic(i64 %t$11)
   unreachable
@@ -1069,12 +839,12 @@ vok1_2:
   %t$4 = icmp uge i64 %p$i, %t$3
   br i1 %t$4, label %vpanic_oob_2, label %vok2_2
 vpanic_null_2:
-  %t$5 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
+  %t$5 = getelementptr inbounds { i64, [27 x i8] }, ptr @.str.16, i64 0, i32 1, i64 0
   %t$6 = ptrtoint ptr %t$5 to i64
   call i64 @panic(i64 %t$6)
   unreachable
 vpanic_oob_2:
-  %t$7 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$7 = getelementptr inbounds { i64, [35 x i8] }, ptr @.str.17, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   call i64 @panic(i64 %t$8)
   unreachable
@@ -1145,75 +915,37 @@ entry:
   ret i64 %t$20
 }
 
-define i64 @__sprout_ir_lambda_0(i64 %p$env$, i64 %p$_$0) {
-entry:
-  %t$0 = bitcast double 0.0 to i64
-  ret i64 %t$0
-}
-
-define i64 @__sprout_ir_lambda_1(i64 %p$env$, i64 %p$$ph_0) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$1$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$1$slot_ptr = getelementptr i64, ptr %t$1$env_ptr, i64 2
-  %t$1 = load i64, ptr %t$1$slot_ptr
-  %t$2$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$2$slot_ptr = getelementptr i64, ptr %t$2$env_ptr, i64 3
-  %t$2 = load i64, ptr %t$2$slot_ptr
-  %t$3 = call i64 @examples.neural_network_train_xor.update_weight(i64 %t$2, i64 %t$0, i64 %t$1, i64 %p$$ph_0)
-  ret i64 %t$3
-}
-
 define i64 @examples.neural_network_train_xor.train_epoch(i64 %p$w, i64 %p$g, i64 %p$lr) {
 entry:
-  %t$0 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_lambda_0, i64 8) to i64
-  %t$23 = alloca i64
-  store i64 %p$w, ptr %t$23
-  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$25 = alloca i64
-  store i64 %p$g, ptr %t$25
-  %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
-  %t$1 = call i64 @stdlib.mutable.mutvec_map_inplace(i64 %t$0, i64 %p$g)
+  %t$0 = call i64 @stdlib.mutable.mutvec_map_inplace$fn_0_examples_neural_network_train_xor_train_epoch_lam0(i64 %p$g)
+  %t$1 = bitcast double 0.0 to i64
   %t$2 = bitcast double 0.0 to i64
   %t$3 = bitcast double 0.0 to i64
-  %t$4 = bitcast double 0.0 to i64
-  %t$5 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$2, i64 %t$3, i64 %t$4)
-  %t$6 = bitcast double 0.0 to i64
+  %t$4 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$1, i64 %t$2, i64 %t$3)
+  %t$5 = bitcast double 0.0 to i64
+  %t$6 = bitcast double 1.0 to i64
   %t$7 = bitcast double 1.0 to i64
-  %t$8 = bitcast double 1.0 to i64
-  %t$9 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$6, i64 %t$7, i64 %t$8)
-  %t$10 = bitcast double 1.0 to i64
-  %t$11 = bitcast double 0.0 to i64
-  %t$12 = bitcast double 1.0 to i64
-  %t$13 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$10, i64 %t$11, i64 %t$12)
+  %t$8 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$5, i64 %t$6, i64 %t$7)
+  %t$9 = bitcast double 1.0 to i64
+  %t$10 = bitcast double 0.0 to i64
+  %t$11 = bitcast double 1.0 to i64
+  %t$12 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$9, i64 %t$10, i64 %t$11)
+  %t$13 = bitcast double 1.0 to i64
   %t$14 = bitcast double 1.0 to i64
-  %t$15 = bitcast double 1.0 to i64
-  %t$16 = bitcast double 0.0 to i64
-  %t$17 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$14, i64 %t$15, i64 %t$16)
-  %t$18 = call i64 @sprout_alloc_closure(i64 32, i64 1)
-  %t$18$raw = inttoptr i64 %t$18 to ptr
-  store ptr @__sprout_ir_lambda_1, ptr %t$18$raw
-  %t$18$raw$slot$1 = getelementptr i64, ptr %t$18$raw, i64 1
-  store i64 %p$g, ptr %t$18$raw$slot$1
-  %t$18$raw$slot$2 = getelementptr i64, ptr %t$18$raw, i64 2
-  store i64 %p$lr, ptr %t$18$raw$slot$2
-  %t$18$raw$slot$3 = getelementptr i64, ptr %t$18$raw, i64 3
-  store i64 %p$w, ptr %t$18$raw$slot$3
-  %t$27 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$19 = add i64 0, 0
-  %t$20 = add i64 0, 8
-  %t$28 = alloca i64
-  store i64 %t$18, ptr %t$28
-  %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
-  %t$21 = call i64 @range_up(i64 %t$19, i64 %t$20)
-  %t$30 = alloca i64
-  store i64 %t$21, ptr %t$30
-  %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
-  %t$22 = call i64 @range_each(i64 %t$18, i64 %t$21)
-  %t$32 = call i64 @sprout_gc_pop_roots(i64 2)
-  ret i64 %t$22
+  %t$15 = bitcast double 0.0 to i64
+  %t$16 = call i64 @examples.neural_network_train_xor.accum_sample_grad(i64 %p$w, i64 %p$g, i64 %t$13, i64 %t$14, i64 %t$15)
+  %t$17 = add i64 0, 0
+  %t$18 = add i64 0, 8
+  %t$21 = alloca i64
+  store i64 %p$w, ptr %t$21
+  %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
+  %t$23 = alloca i64
+  store i64 %p$g, ptr %t$23
+  %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
+  %t$19 = call i64 @range_up(i64 %t$17, i64 %t$18)
+  %t$20 = call i64 @range_each$fn_0_examples_neural_network_train_xor_train_epoch_lam1(i64 %p$g, i64 %p$lr, i64 %p$w, i64 %t$19)
+  %t$25 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %t$20
 }
 
 define i64 @examples.neural_network_train_xor.train_step(i64 %p$w, i64 %p$g, i64 %p$lr, i64 %p$band, i64 %p$epoch) {
@@ -1240,7 +972,7 @@ entry:
   br i1 %t$18, label %then_4, label %else_4
 then_4:
   %t$6 = call i64 @examples.neural_network_train_xor.mse(i64 %p$w)
-  %t$7 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
+  %t$7 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.18, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   %t$19 = alloca i64
   store i64 %t$8, ptr %t$19
@@ -1251,7 +983,7 @@ then_4:
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
   %t$10 = call i64 @__tc_Semigroup_String_append(i64 %t$8, i64 %t$9)
   %t$23 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$11 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
+  %t$11 = getelementptr inbounds { i64, [7 x i8] }, ptr @.str.19, i64 0, i32 1, i64 0
   %t$12 = ptrtoint ptr %t$11 to i64
   %t$24 = alloca i64
   store i64 %t$10, ptr %t$24
@@ -1301,39 +1033,6 @@ join_4:
   ret i64 %t$5
 }
 
-define i64 @__sprout_ir_lambda_2(i64 %p$env$, i64 %p$$ph_0, i64 %p$$ph_1) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$1 = call i64 @examples.neural_network_train_xor.init_weight(i64 %t$0, i64 %p$$ph_0, i64 %p$$ph_1)
-  ret i64 %t$1
-}
-
-define i64 @__sprout_ir_lambda_3(i64 %p$env$, i64 %p$$ph_0) {
-entry:
-  %t$0$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$0$slot_ptr = getelementptr i64, ptr %t$0$env_ptr, i64 1
-  %t$0 = load i64, ptr %t$0$slot_ptr
-  %t$1$env_ptr = inttoptr i64 %p$env$ to ptr
-  %t$1$slot_ptr = getelementptr i64, ptr %t$1$env_ptr, i64 2
-  %t$1 = load i64, ptr %t$1$slot_ptr
-  %t$2 = bitcast double 0.1 to i64
-  %t$3 = add i64 0, 1000
-  %t$5 = alloca i64
-  store i64 %p$$ph_0, ptr %t$5
-  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$7 = alloca i64
-  store i64 %t$0, ptr %t$7
-  %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$9 = alloca i64
-  store i64 %t$1, ptr %t$9
-  %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$4 = call i64 @examples.neural_network_train_xor.train_step(i64 %t$1, i64 %t$0, i64 %t$2, i64 %t$3, i64 %p$$ph_0)
-  %t$11 = call i64 @sprout_gc_pop_roots(i64 3)
-  ret i64 %t$4
-}
-
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = add i64 0, 9
@@ -1341,70 +1040,47 @@ entry:
   %t$2 = call i64 @stdlib.mutable.mutvec_new$Double(i64 %t$0, i64 %t$1)
   %t$3 = add i64 0, 9
   %t$4 = bitcast double 0.0 to i64
-  %t$36 = alloca i64
-  store i64 %t$2, ptr %t$36
-  %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
+  %t$34 = alloca i64
+  store i64 %t$2, ptr %t$34
+  %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
   %t$5 = call i64 @stdlib.mutable.mutvec_new$Double(i64 %t$3, i64 %t$4)
+  %t$6 = add i64 0, 12345
+  %t$7 = add i64 0, 0
+  %t$8 = add i64 0, 8
+  %t$36 = alloca i64
+  store i64 %t$5, ptr %t$36
+  %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
+  %t$9 = call i64 @range_up(i64 %t$7, i64 %t$8)
+  %t$10 = call i64 @range_fold$fn_0__entry_main_lam0(i64 %t$2, i64 %t$6, i64 %t$9)
+  %t$11 = add i64 0, 0
+  %t$12 = add i64 0, 5000
+  %t$13 = call i64 @range_up(i64 %t$11, i64 %t$12)
   %t$38 = alloca i64
-  store i64 %t$5, ptr %t$38
+  store i64 %t$13, ptr %t$38
   %t$39 = call i64 @sprout_gc_push_i64_root(ptr %t$38)
-  %t$6 = call i64 @sprout_alloc_closure(i64 16, i64 2)
-  %t$6$raw = inttoptr i64 %t$6 to ptr
-  store ptr @__sprout_ir_lambda_2, ptr %t$6$raw
-  %t$6$raw$slot$1 = getelementptr i64, ptr %t$6$raw, i64 1
-  store i64 %t$2, ptr %t$6$raw$slot$1
-  %t$7 = add i64 0, 12345
-  %t$8 = add i64 0, 0
-  %t$9 = add i64 0, 8
-  %t$40 = alloca i64
-  store i64 %t$6, ptr %t$40
-  %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$10 = call i64 @range_up(i64 %t$8, i64 %t$9)
-  %t$42 = alloca i64
-  store i64 %t$10, ptr %t$42
-  %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
-  %t$11 = call i64 @range_fold(i64 %t$6, i64 %t$7, i64 %t$10)
-  %t$44 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$12 = call i64 @sprout_alloc_closure(i64 24, i64 1)
-  %t$12$raw = inttoptr i64 %t$12 to ptr
-  store ptr @__sprout_ir_lambda_3, ptr %t$12$raw
-  %t$12$raw$slot$1 = getelementptr i64, ptr %t$12$raw, i64 1
-  store i64 %t$5, ptr %t$12$raw$slot$1
-  %t$12$raw$slot$2 = getelementptr i64, ptr %t$12$raw, i64 2
-  store i64 %t$2, ptr %t$12$raw$slot$2
-  %t$45 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$13 = add i64 0, 0
-  %t$14 = add i64 0, 5000
-  %t$46 = alloca i64
-  store i64 %t$12, ptr %t$46
-  %t$47 = call i64 @sprout_gc_push_i64_root(ptr %t$46)
-  %t$15 = call i64 @range_up(i64 %t$13, i64 %t$14)
-  %t$48 = alloca i64
-  store i64 %t$15, ptr %t$48
-  %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
-  %t$16 = call i64 @range_each(i64 %t$12, i64 %t$15)
-  %t$50 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$17 = getelementptr inbounds { i64, [34 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
-  %t$18 = ptrtoint ptr %t$17 to i64
-  %t$19 = call i64 @print$spec_String(i64 %t$18)
-  %t$20 = bitcast double 0.0 to i64
-  %t$21 = bitcast double 0.0 to i64
-  %t$22 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$20, i64 %t$21)
-  %t$23 = call i64 @print$spec_Int(i64 %t$22)
-  %t$24 = bitcast double 0.0 to i64
-  %t$25 = bitcast double 1.0 to i64
-  %t$26 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$24, i64 %t$25)
-  %t$27 = call i64 @print$spec_Int(i64 %t$26)
-  %t$28 = bitcast double 1.0 to i64
-  %t$29 = bitcast double 0.0 to i64
-  %t$30 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$28, i64 %t$29)
-  %t$31 = call i64 @print$spec_Int(i64 %t$30)
-  %t$32 = bitcast double 1.0 to i64
-  %t$33 = bitcast double 1.0 to i64
-  %t$34 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$32, i64 %t$33)
-  %t$35 = call i64 @print$spec_Int(i64 %t$34)
-  %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
-  ret i64 %t$35
+  %t$14 = call i64 @range_each$fn_0__entry_main_lam1(i64 %t$5, i64 %t$2, i64 %t$13)
+  %t$40 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$15 = getelementptr inbounds { i64, [34 x i8] }, ptr @.str.20, i64 0, i32 1, i64 0
+  %t$16 = ptrtoint ptr %t$15 to i64
+  %t$17 = call i64 @print$spec_String(i64 %t$16)
+  %t$18 = bitcast double 0.0 to i64
+  %t$19 = bitcast double 0.0 to i64
+  %t$20 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$18, i64 %t$19)
+  %t$21 = call i64 @print$spec_Int(i64 %t$20)
+  %t$22 = bitcast double 0.0 to i64
+  %t$23 = bitcast double 1.0 to i64
+  %t$24 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$22, i64 %t$23)
+  %t$25 = call i64 @print$spec_Int(i64 %t$24)
+  %t$26 = bitcast double 1.0 to i64
+  %t$27 = bitcast double 0.0 to i64
+  %t$28 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$26, i64 %t$27)
+  %t$29 = call i64 @print$spec_Int(i64 %t$28)
+  %t$30 = bitcast double 1.0 to i64
+  %t$31 = bitcast double 1.0 to i64
+  %t$32 = call i64 @examples.neural_network_train_xor.predict(i64 %t$2, i64 %t$30, i64 %t$31)
+  %t$33 = call i64 @print$spec_Int(i64 %t$32)
+  %t$41 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$33
 }
 
 define i64 @print$spec_Int(i64 %p$value) {
@@ -1440,6 +1116,458 @@ entry:
   store i64 %t$0, ptr %t$1$f0
   %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$1
+}
+
+define i64 @$entry.main$lam0(i64 %p$w, i64 %p$$ph_0, i64 %p$$ph_1) {
+entry:
+  %t$0 = call i64 @examples.neural_network_train_xor.init_weight(i64 %p$w, i64 %p$$ph_0, i64 %p$$ph_1)
+  ret i64 %t$0
+}
+
+define i64 @$entry.main$lam1(i64 %p$g, i64 %p$w, i64 %p$$ph_0) {
+entry:
+  %t$0 = bitcast double 0.1 to i64
+  %t$1 = add i64 0, 1000
+  %t$3 = alloca i64
+  store i64 %p$w, ptr %t$3
+  %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
+  %t$5 = alloca i64
+  store i64 %p$g, ptr %t$5
+  %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
+  %t$2 = call i64 @examples.neural_network_train_xor.train_step(i64 %p$w, i64 %p$g, i64 %t$0, i64 %t$1, i64 %p$$ph_0)
+  %t$7 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %t$2
+}
+
+define i64 @examples.neural_network_train_xor.train_epoch$lam0(i64 %p$_$0) {
+entry:
+  %t$0 = bitcast double 0.0 to i64
+  ret i64 %t$0
+}
+
+define i64 @examples.neural_network_train_xor.train_epoch$lam1(i64 %p$g, i64 %p$lr, i64 %p$w, i64 %p$$ph_0) {
+entry:
+  %t$0 = call i64 @examples.neural_network_train_xor.update_weight(i64 %p$w, i64 %p$g, i64 %p$lr, i64 %p$$ph_0)
+  ret i64 %t$0
+}
+
+define i64 @stdlib.mutable.mutvec_map_inplace$fn_0_examples_neural_network_train_xor_train_epoch_lam0(i64 %p$v) {
+entry:
+  %t$0 = call i64 @stdlib.mutable.mutvec_raw(i64 %p$v)
+  %t$1 = add i64 0, 0
+  %t$2 = call i64 @stdlib.mutable.mutvec_len(i64 %p$v)
+  %t$3 = call i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0(i64 %t$0, i64 %t$1, i64 %t$2)
+  ret i64 %t$3
+}
+
+define i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0(i64 %p$raw, i64 %p$i, i64 %p$total) {
+entry:
+  %t$1 = icmp ne i64 %p$raw, 0
+  %t$0 = zext i1 %t$1 to i64
+  %t$48 = trunc i64 %t$0 to i1
+  br i1 %t$48, label %then_2, label %else_2
+then_2:
+  %t$4 = add i64 0, -2147483648
+  %t$5 = icmp sle i64 %t$4, %p$total
+  %t$6 = zext i1 %t$5 to i64
+  %t$13 = trunc i64 %t$6 to i1
+  br i1 %t$13, label %then_7, label %else_7
+then_7:
+  %t$9 = add i64 0, 2147483648
+  %t$10 = icmp sle i64 %p$total, %t$9
+  %t$11 = zext i1 %t$10 to i64
+  br label %join_7
+else_7:
+  %t$12 = add i64 0, 0
+  br label %join_7
+join_7:
+  %t$8 = phi i64 [%t$11, %then_7], [%t$12, %else_7]
+  %t$46 = trunc i64 %t$8 to i1
+  br i1 %t$46, label %then_14, label %else_14
+then_14:
+  %t$16 = add i64 0, -2147483648
+  %t$17 = icmp sle i64 %t$16, %p$i
+  %t$18 = zext i1 %t$17 to i64
+  %t$25 = trunc i64 %t$18 to i1
+  br i1 %t$25, label %then_19, label %else_19
+then_19:
+  %t$21 = add i64 0, 2147483648
+  %t$22 = icmp sle i64 %p$i, %t$21
+  %t$23 = zext i1 %t$22 to i64
+  br label %join_19
+else_19:
+  %t$24 = add i64 0, 0
+  br label %join_19
+join_19:
+  %t$20 = phi i64 [%t$23, %then_19], [%t$24, %else_19]
+  %t$44 = trunc i64 %t$20 to i1
+  br i1 %t$44, label %then_26, label %else_26
+then_26:
+  %t$28 = add i64 0, -1
+  %t$29$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$total, i64 %t$28)
+  %t$29 = extractvalue { i64, i1 } %t$29$agg, 0
+  %t$29$ovf = extractvalue { i64, i1 } %t$29$agg, 1
+  br i1 %t$29$ovf, label %ovfpanic_29, label %ovfok_29
+ovfpanic_29:
+  %t$30 = getelementptr inbounds { i64, [39 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
+  %t$31 = ptrtoint ptr %t$30 to i64
+  call i64 @panic(i64 %t$31)
+  unreachable
+ovfok_29:
+  %t$32$vp = inttoptr i64 %p$raw to ptr
+  %t$32 = load i64, ptr %t$32$vp
+  %t$34 = icmp slt i64 %t$29, %t$32
+  %t$35 = zext i1 %t$34 to i64
+  %t$42 = trunc i64 %t$35 to i1
+  br i1 %t$42, label %then_36, label %else_36
+then_36:
+  %t$38 = add i64 0, 0
+  %t$39 = icmp sle i64 %t$38, %p$i
+  %t$40 = zext i1 %t$39 to i64
+  br label %join_36
+else_36:
+  %t$41 = add i64 0, 0
+  br label %join_36
+join_36:
+  %t$37 = phi i64 [%t$40, %then_36], [%t$41, %else_36]
+  br label %join_26
+else_26:
+  %t$43 = add i64 0, 0
+  br label %join_26
+join_26:
+  %t$27 = phi i64 [%t$37, %join_36], [%t$43, %else_26]
+  br label %join_14
+else_14:
+  %t$45 = add i64 0, 0
+  br label %join_14
+join_14:
+  %t$15 = phi i64 [%t$27, %join_26], [%t$45, %else_14]
+  br label %join_2
+else_2:
+  %t$47 = add i64 0, 0
+  br label %join_2
+join_2:
+  %t$3 = phi i64 [%t$15, %join_14], [%t$47, %else_2]
+  %t$53 = trunc i64 %t$3 to i1
+  br i1 %t$53, label %then_49, label %else_49
+then_49:
+  %t$51 = call i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0$fast(i64 %p$raw, i64 %p$i, i64 %p$total)
+  br label %join_49
+else_49:
+  %t$52 = call i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0$chk(i64 %p$raw, i64 %p$i, i64 %p$total)
+  br label %join_49
+join_49:
+  %t$50 = phi i64 [%t$51, %then_49], [%t$52, %else_49]
+  ret i64 %t$50
+}
+
+define i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0$chk(i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
+entry:
+  %t$14 = alloca i64
+  store i64 %p$raw$in, ptr %t$14
+  %t$15 = alloca i64
+  store i64 %p$i$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$total$in, ptr %t$16
+  br label %tco_loop
+tco_loop:
+  %p$raw = load i64, ptr %t$14
+  %p$i = load i64, ptr %t$15
+  %p$total = load i64, ptr %t$16
+  %t$0 = icmp sge i64 %p$i, %p$total
+  %t$1 = zext i1 %t$0 to i64
+  %t$13 = trunc i64 %t$1 to i1
+  br i1 %t$13, label %then_2, label %else_2
+then_2:
+  %t$4 = add i64 0, 0
+  br label %join_2
+else_2:
+  %t$5 = call i64 @vector_get_direct(i64 %p$raw, i64 %p$i)
+  %t$6 = call i64 @examples.neural_network_train_xor.train_epoch$lam0(i64 %t$5)
+  call void @vector_mutset(i64 %p$raw, i64 %p$i, i64 %t$6)
+  %t$7 = add i64 0, 0
+  %t$8 = add i64 0, 1
+  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$8)
+  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
+  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
+  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
+ovfpanic_9:
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.22, i64 0, i32 1, i64 0
+  %t$11 = ptrtoint ptr %t$10 to i64
+  call i64 @panic(i64 %t$11)
+  unreachable
+ovfok_9:
+  store i64 %p$raw, ptr %t$14
+  store i64 %t$9, ptr %t$15
+  store i64 %p$total, ptr %t$16
+  br label %tco_loop
+join_2:
+  %t$3 = phi i64 [%t$4, %then_2]
+  ret i64 %t$3
+}
+
+define i64 @stdlib.mutable.mutvec_map_inplace_go$fn_0_examples_neural_network_train_xor_train_epoch_lam0$fast(i64 %p$raw$in, i64 %p$i$in, i64 %p$total$in) {
+entry:
+  %t$15 = alloca i64
+  store i64 %p$raw$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$i$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$total$in, ptr %t$17
+  br label %tco_loop
+tco_loop:
+  %p$raw = load i64, ptr %t$15
+  %p$i = load i64, ptr %t$16
+  %p$total = load i64, ptr %t$17
+  %t$0 = icmp sge i64 %p$i, %p$total
+  %t$1 = zext i1 %t$0 to i64
+  %t$14 = trunc i64 %t$1 to i1
+  br i1 %t$14, label %then_2, label %else_2
+then_2:
+  %t$4 = add i64 0, 0
+  br label %join_2
+else_2:
+  %t$5$vp = inttoptr i64 %p$raw to ptr
+  %t$5$dp = getelementptr i64, ptr %t$5$vp, i64 2
+  %t$5$data = load ptr, ptr %t$5$dp
+  %t$5$ep = getelementptr i64, ptr %t$5$data, i64 %p$i
+  %t$5 = load i64, ptr %t$5$ep
+  %t$7 = call i64 @examples.neural_network_train_xor.train_epoch$lam0(i64 %t$5)
+  call void @vector_mutset(i64 %p$raw, i64 %p$i, i64 %t$7)
+  %t$8 = add i64 0, 0
+  %t$9 = add i64 0, 1
+  %t$10$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$9)
+  %t$10 = extractvalue { i64, i1 } %t$10$agg, 0
+  %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
+  br i1 %t$10$ovf, label %ovfpanic_10, label %ovfok_10
+ovfpanic_10:
+  %t$11 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.23, i64 0, i32 1, i64 0
+  %t$12 = ptrtoint ptr %t$11 to i64
+  call i64 @panic(i64 %t$12)
+  unreachable
+ovfok_10:
+  store i64 %p$raw, ptr %t$15
+  store i64 %t$10, ptr %t$16
+  store i64 %p$total, ptr %t$17
+  br label %tco_loop
+join_2:
+  %t$3 = phi i64 [%t$4, %then_2]
+  ret i64 %t$3
+}
+
+define i64 @range_each$fn_0_examples_neural_network_train_xor_train_epoch_lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %p$r) {
+entry:
+  %t$0 = call i64 @range_start(i64 %p$r)
+  %t$1 = call i64 @range_end(i64 %p$r)
+  %t$2 = call i64 @range_step(i64 %p$r)
+  %t$3 = call i64 @range_each_go$fn_0_examples_neural_network_train_xor_train_epoch_lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %t$0, i64 %t$1, i64 %t$2)
+  ret i64 %t$3
+}
+
+define i64 @range_each_go$fn_0_examples_neural_network_train_xor_train_epoch_lam1(i64 %p$$c0_g$in, i64 %p$$c0_lr$in, i64 %p$$c0_w$in, i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in) {
+entry:
+  %t$15 = alloca i64
+  store i64 %p$$c0_g$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$$c0_lr$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$$c0_w$in, ptr %t$17
+  %t$18 = alloca i64
+  store i64 %p$current$in, ptr %t$18
+  %t$19 = alloca i64
+  store i64 %p$end_value$in, ptr %t$19
+  %t$20 = alloca i64
+  store i64 %p$by$in, ptr %t$20
+  br label %tco_loop
+tco_loop:
+  %p$$c0_g = load i64, ptr %t$15
+  %p$$c0_lr = load i64, ptr %t$16
+  %p$$c0_w = load i64, ptr %t$17
+  %p$current = load i64, ptr %t$18
+  %p$end_value = load i64, ptr %t$19
+  %p$by = load i64, ptr %t$20
+  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
+  %t$14 = trunc i64 %t$0 to i1
+  br i1 %t$14, label %then_1, label %else_1
+then_1:
+  %t$3 = add i64 0, 0
+  br label %join_1
+else_1:
+  %t$4 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
+  %t$13 = trunc i64 %t$4 to i1
+  br i1 %t$13, label %then_5, label %else_5
+then_5:
+  %t$7 = call i64 @examples.neural_network_train_xor.train_epoch$lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %p$current)
+  br label %join_5
+else_5:
+  %t$8 = call i64 @examples.neural_network_train_xor.train_epoch$lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %p$current)
+  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
+  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
+  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
+  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
+ovfpanic_9:
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.24, i64 0, i32 1, i64 0
+  %t$11 = ptrtoint ptr %t$10 to i64
+  call i64 @panic(i64 %t$11)
+  unreachable
+ovfok_9:
+  store i64 %p$$c0_g, ptr %t$15
+  store i64 %p$$c0_lr, ptr %t$16
+  store i64 %p$$c0_w, ptr %t$17
+  store i64 %t$9, ptr %t$18
+  store i64 %p$end_value, ptr %t$19
+  store i64 %p$by, ptr %t$20
+  br label %tco_loop
+join_5:
+  %t$6 = phi i64 [%t$7, %then_5]
+  br label %join_1
+join_1:
+  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %join_5]
+  ret i64 %t$2
+}
+
+define i64 @range_each$fn_0__entry_main_lam1(i64 %p$$c0_g, i64 %p$$c0_w, i64 %p$r) {
+entry:
+  %t$0 = call i64 @range_start(i64 %p$r)
+  %t$1 = call i64 @range_end(i64 %p$r)
+  %t$2 = call i64 @range_step(i64 %p$r)
+  %t$4 = alloca i64
+  store i64 %p$$c0_w, ptr %t$4
+  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
+  %t$6 = alloca i64
+  store i64 %p$$c0_g, ptr %t$6
+  %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
+  %t$3 = call i64 @range_each_go$fn_0__entry_main_lam1(i64 %p$$c0_g, i64 %p$$c0_w, i64 %t$0, i64 %t$1, i64 %t$2)
+  %t$8 = call i64 @sprout_gc_pop_roots(i64 2)
+  ret i64 %t$3
+}
+
+define i64 @range_each_go$fn_0__entry_main_lam1(i64 %p$$c0_g$in, i64 %p$$c0_w$in, i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in) {
+entry:
+  %t$21 = alloca [2 x i64]
+  call void @llvm.memset.p0.i64(ptr %t$21, i8 0, i64 16, i1 false)
+  %t$22 = call i64 @sprout_gc_push_scan_root(ptr %t$21, i64 16)
+  %t$15 = getelementptr i64, ptr %t$21, i64 0
+  store i64 %p$$c0_g$in, ptr %t$15
+  %t$16 = getelementptr i64, ptr %t$21, i64 1
+  store i64 %p$$c0_w$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$current$in, ptr %t$17
+  %t$18 = alloca i64
+  store i64 %p$end_value$in, ptr %t$18
+  %t$19 = alloca i64
+  store i64 %p$by$in, ptr %t$19
+  br label %tco_loop
+tco_loop:
+  %p$$c0_g = load i64, ptr %t$15
+  %p$$c0_w = load i64, ptr %t$16
+  %p$current = load i64, ptr %t$17
+  %p$end_value = load i64, ptr %t$18
+  %p$by = load i64, ptr %t$19
+  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
+  %t$14 = trunc i64 %t$0 to i1
+  br i1 %t$14, label %then_1, label %else_1
+then_1:
+  %t$3 = add i64 0, 0
+  br label %join_1
+else_1:
+  %t$4 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
+  %t$13 = trunc i64 %t$4 to i1
+  br i1 %t$13, label %then_5, label %else_5
+then_5:
+  %t$7 = call i64 @$entry.main$lam1(i64 %p$$c0_g, i64 %p$$c0_w, i64 %p$current)
+  br label %join_5
+else_5:
+  %t$8 = call i64 @$entry.main$lam1(i64 %p$$c0_g, i64 %p$$c0_w, i64 %p$current)
+  %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
+  %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
+  %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
+  br i1 %t$9$ovf, label %ovfpanic_9, label %ovfok_9
+ovfpanic_9:
+  %t$10 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.25, i64 0, i32 1, i64 0
+  %t$11 = ptrtoint ptr %t$10 to i64
+  call i64 @panic(i64 %t$11)
+  unreachable
+ovfok_9:
+  store i64 %p$$c0_g, ptr %t$15
+  store i64 %p$$c0_w, ptr %t$16
+  store i64 %t$9, ptr %t$17
+  store i64 %p$end_value, ptr %t$18
+  store i64 %p$by, ptr %t$19
+  br label %tco_loop
+join_5:
+  %t$6 = phi i64 [%t$7, %then_5]
+  br label %join_1
+join_1:
+  %t$2 = phi i64 [%t$3, %then_1], [%t$6, %join_5]
+  %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
+  ret i64 %t$2
+}
+
+define i64 @range_fold$fn_0__entry_main_lam0(i64 %p$$c0_w, i64 %p$init, i64 %p$r) {
+entry:
+  %t$0 = call i64 @range_start(i64 %p$r)
+  %t$1 = call i64 @range_end(i64 %p$r)
+  %t$2 = call i64 @range_step(i64 %p$r)
+  %t$3 = call i64 @range_fold_go$fn_4__entry_main_lam0(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$init, i64 %p$$c0_w)
+  ret i64 %t$3
+}
+
+define i64 @range_fold_go$fn_4__entry_main_lam0(i64 %p$current$in, i64 %p$end_value$in, i64 %p$by$in, i64 %p$acc$in, i64 %p$$c4_w$in) {
+entry:
+  %t$14 = alloca i64
+  store i64 %p$current$in, ptr %t$14
+  %t$15 = alloca i64
+  store i64 %p$end_value$in, ptr %t$15
+  %t$16 = alloca i64
+  store i64 %p$by$in, ptr %t$16
+  %t$17 = alloca i64
+  store i64 %p$acc$in, ptr %t$17
+  %t$18 = alloca i64
+  store i64 %p$$c4_w$in, ptr %t$18
+  br label %tco_loop
+tco_loop:
+  %p$current = load i64, ptr %t$14
+  %p$end_value = load i64, ptr %t$15
+  %p$by = load i64, ptr %t$16
+  %p$acc = load i64, ptr %t$17
+  %p$$c4_w = load i64, ptr %t$18
+  %t$0 = call i64 @range_past_end(i64 %p$current, i64 %p$end_value, i64 %p$by)
+  %t$13 = trunc i64 %t$0 to i1
+  br i1 %t$13, label %then_1, label %else_1
+then_1:
+  br label %join_1
+else_1:
+  %t$3 = call i64 @range_at_end(i64 %p$current, i64 %p$end_value)
+  %t$12 = trunc i64 %t$3 to i1
+  br i1 %t$12, label %then_4, label %else_4
+then_4:
+  %t$6 = call i64 @$entry.main$lam0(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
+  br label %join_4
+else_4:
+  %t$7 = call i64 @$entry.main$lam0(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
+  %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
+  %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
+  %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
+  br i1 %t$8$ovf, label %ovfpanic_8, label %ovfok_8
+ovfpanic_8:
+  %t$9 = getelementptr inbounds { i64, [40 x i8] }, ptr @.str.26, i64 0, i32 1, i64 0
+  %t$10 = ptrtoint ptr %t$9 to i64
+  call i64 @panic(i64 %t$10)
+  unreachable
+ovfok_8:
+  store i64 %t$8, ptr %t$14
+  store i64 %p$end_value, ptr %t$15
+  store i64 %p$by, ptr %t$16
+  store i64 %t$7, ptr %t$17
+  store i64 %p$$c4_w, ptr %t$18
+  br label %tco_loop
+join_4:
+  %t$5 = phi i64 [%t$6, %then_4]
+  br label %join_1
+join_1:
+  %t$2 = phi i64 [%p$acc, %then_1], [%t$5, %join_4]
+  ret i64 %t$2
 }
 
 define i64 @__tc_Semigroup_String_append(i64 %p$left, i64 %p$right) {

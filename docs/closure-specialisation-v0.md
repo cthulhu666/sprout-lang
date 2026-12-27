@@ -1,6 +1,7 @@
 # Specialising functions at a known function argument — v0
 
-Status: **approved 2026-12-19; S0, S1, S2 and S3 landed.** Extends `docs/specialisation-v0.md`,
+Status: **approved 2026-12-19; S0 to S4 landed: on by default, `SPROUT_OPT_OFF=fnspec` turns it
+off.** Extends `docs/specialisation-v0.md`,
 which copies a function per known dictionary and leaves function arguments to its own design (its
 §2, "Function values").
 
@@ -32,8 +33,8 @@ directly, `vec_any` wraps `pred` in a second lambda, `dict_update` is not tail r
   function called directly. In the copy `match f(x)` becomes a direct call, which the existing
   CPR router unboxes, and the closure is never built.
 - The chain through a wrapper is followed (`list_filter_map` → `list_filter_map_go`).
-- Code growth is bounded by a node budget, and the pass lands off by default, then flips after an
-  on/off equality check, as dictionary copies did (`docs/specialisation-v0.md` M1–M2).
+- Code growth is bounded by a node budget, and the pass landed off by default, then flipped after
+  an on/off equality check, as dictionary copies did (`docs/specialisation-v0.md` M1–M2).
 
 **Non-goals.**
 - **Function values that are not literals at the call**: a parameter, a field, a `let`-bound
@@ -71,12 +72,21 @@ out inlining alone, and `specialise.run` already makes copies on the typed tree.
 
 ### 4.1 Where it runs
 
-A new pass after `specialise.run` and before `scalar_copies` (`compiler.sprout` `lower_passes`), on
+A new pass after `specialise.run` and `scalar_copies` (`compiler.sprout` `lower_passes`), on
 the typed tree. There a call `TCall(TVar "list_filter_map", [TLambda …, xs])` still holds the
 callee's name and the lambda's body; lambdas are lifted later, in `ast_to_ir.translate_lambda`.
-CPR worker collection (`build_worker_plan`) runs after both, so it sees the copies with no change.
-It runs after dictionary copies so that a lambda inside a `$spec_` copy already carries concrete
-evidence.
+CPR worker collection (`build_worker_plan`) runs after all three, so it sees the copies with no
+change. It runs after dictionary copies so that a lambda inside a `$spec_` copy already carries
+concrete evidence.
+
+It runs after `scalar_copies` because a function value at a scalar type is first retargeted to
+its scalar copy: `list_map(vec_from_list, xss)` at Int passes `vec_from_list$Int`, so the copy
+`list_map$fn_0_vec_from_list_Int` binds a concrete creator and its body keeps the NOSCAN write
+(pointer-free-vectors-v0 §4.2). Run the other way round, the copy of `list_map` keeps `list_map`'s
+generic signature, the creating type variable is hidden behind it and `scalar_copies` no longer
+sees the `Vec Int`. The copy name is the bound function's sanitised name, so a user function whose
+sanitised name equals a scalar copy's (`main.build$Int` and `main.build_Int`) is declined with
+`name` (fixture `scalar_copy_names`).
 
 ### 4.2 What gets a copy
 
@@ -192,12 +202,16 @@ chainable call; any other tail is built and repacked, as in a named function.
     [bench/results-2026-12-26-fnspec-s2.md](../bench/results-2026-12-26-fnspec-s2.md).
   - S3, captures: the same share admits 266 of 1,195 calls and adds 4,379 nodes. Bytes per node
     added are 11.3, `__text` grows 1.49% and the binary file 2.07%. At 11.3 the 2% would allow a
-    share of 310; it stays 273. S4 checks the growth again on the flipped default.
+    share of 310; it stays 273.
     [bench/results-2026-12-27-fnspec-s3.md](../bench/results-2026-12-27-fnspec-s3.md).
-- **Switch.** A new `opt_config` pass, `fnspec`, off by default in S2 and S3, on from S4;
-  `SPROUT_OPT_OFF=fnspec` turns it off. S2 re-adds the default-off set and `SPROUT_OPT_ON`,
+  - S4, on by default, `scalar_copies` before `fnspec`: 270 calls admitted, 4,480 nodes added,
+    `__text` grows 1.49% and the stripped binary 1.78%; the share stays 273.
+    [bench/results-2026-12-27-fnspec-s4.md](../bench/results-2026-12-27-fnspec-s4.md).
+- **Switch.** The `opt_config` pass `fnspec` is on by default since S4 (it was off in S2 and S3);
+  `SPROUT_OPT_OFF=fnspec` turns it off. S2 re-added the default-off set and `SPROUT_OPT_ON`,
   which specialisation-v0 M1 had and M2 removed, with M1's guard that `just refresh-seed`
-  refuses to run while either is set.
+  refuses to run while either is set. S4 removed both again, as M2 did, and the guard keeps
+  only `SPROUT_OPT_OFF`.
 - **Keys and code.** The key scheme is new: `spec_keys` keys by evidence text and its callee table
   holds constrained functions only. Its worklist shape is reused, but not its code. BACKLOG
   "Fold the scalar-copy key into `specialise`'s key" already counts two schemes. This is a third,
@@ -205,11 +219,11 @@ chainable call; any other tail is built and repacked, as in a named function.
 
 ### 4.5 Interaction with existing passes
 
-- **`scalar_copies`** runs next and matches signatures by written name. A copy whose capture
-  parameters are unannotated is not one of its candidates. In the compiler none is: no admitted
-  lambda has an unannotated capture, and `scalar_copies` adds the same 16 nodes with the pass on
-  and off. A lambda's type variables are not written into the copy under the caller's names, so no
-  variable is named twice.
+- **`scalar_copies`** runs first (§4.1): a function argument at a scalar type is its scalar copy
+  when `fnspec` sees it, and the copy binds that. The copies `fnspec` makes come after it, so
+  `scalar_copies` never sees them: a lambda lifted by `fnspec` is not copied per scalar. A lambda's
+  type variables are not written into the copy under the caller's names, so no variable is named
+  twice.
 - **Linearity** is checked before this pass. §4.2.5 keeps linear and borrowed captures out, and
   §4.3.1 makes every capture `borrowing`, so the checked program and the copied one agree on
   ownership.
@@ -217,6 +231,17 @@ chainable call; any other tail is built and repacked, as in a named function.
   its effect variables bound by the call, as at any call.
 - **Rooting.** A capture moved from a closure word to a parameter is rooted as a parameter: by its
   written type when annotated, conservatively when not.
+- **Compile cost.** Two quadratic costs came out only with the pass on by default, and both are
+  fixed.
+  - `fn_admit` numbered each lambda by counting the lambdas in the callee and the earlier
+    arguments at every call, a walk of each subtree. A list literal is a chain of nested calls, so
+    each element was counted by every call above it, and the analysis was quadratic in the length of
+    such a chain. The count is now read off the traversal. Numbers: `docs/gates.md` §Compiling one
+    long block, "`fnspec` was a fourth".
+  - `ir_rooting`'s may-trigger summary moved one call edge per round, so a chain of k functions
+    that do not allocate took k rounds, and the admitted copies lengthen such chains. It is now one
+    reverse-edge walk from each function that triggers a collection (`ir_rooting.solve_may`).
+    Numbers: `docs/gates.md` §Compiling many functions.
 
 ## 5. Impact
 
@@ -229,7 +254,7 @@ chainable call; any other tail is built and repacked, as in a named function.
 
 Each stage is one PR, tests first. The acceptance numbers are fixed when this doc is approved:
 - the S0 bench's BFS case closes at least half the gap to direct recursion;
-- the compiler binary grows at most 2%.
+- the compiler binary grows at most 2%, on `__text` and on the stripped binary, each.
 
 - **S0 bench.** Add `bench/fn_args/`:
   - a BFS-shaped neighbour filter through `list_filter_map` with a capturing lambda, against
@@ -252,16 +277,20 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
   `fm_lambda` pair closes 85% to 102% of its gap to direct recursion, and `__text` grows 1.49%
   (the binary file 2.07%):
   [bench/results-2026-12-27-fnspec-s3.md](../bench/results-2026-12-27-fnspec-s3.md).
-- **S4 flip.** The on/off equality check over the corpus. Then reseed, read the golden IR diff,
-  and re-run the S0 bench against the acceptance numbers. The `scc-cost-gate` fixture passes a
-  lambda at each link of a tail-call chain (AGENTS.md DoD #8a), so its floors and ceilings move
-  here and are re-derived.
+- ~~**S4 flip.**~~ Landed: `fnspec` runs unless `SPROUT_OPT_OFF=fnspec`, and `SPROUT_OPT_ON` is gone.
+  The pass runs after `scalar_copies` (§4.1). With that order the BFS-shaped `fm_lambda` pair
+  closes 89% of its gap in one run of 3 rounds, at a load average of 14; before the reorder it
+  closed 84% to 124% in six runs. `__text` grows 1.49% and the stripped binary 1.78%, with
+  `program_share` still 273. `test-stdlib-compiler-stage1` passed with the pass on and off before
+  the reorder. The `scc-cost-gate` floors and ceilings were re-derived, and two
+  quadratic costs the flip exposed were fixed (§4.5, Compile cost):
+  [bench/results-2026-12-27-fnspec-s4.md](../bench/results-2026-12-27-fnspec-s4.md).
 
-**Docs on landing:**
-- delete the BACKLOG P3 entry "A `Maybe` returned by a lambda is boxed";
-- `docs/specialisation-v0.md` §2 points here;
-- `docs/compiler-internals.md` gets a section on copies at function arguments;
-- `docs/gates.md`.
+**Docs on landing**, all done:
+- ~~delete the BACKLOG P3 entry "A `Maybe` returned by a lambda is boxed"~~;
+- ~~`docs/specialisation-v0.md` §2 points here~~;
+- ~~`docs/compiler-internals.md` gets a section on copies at function arguments~~;
+- ~~`docs/gates.md`~~.
 
 ## 7. Alternatives
 
@@ -277,7 +306,9 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
 - **The generic surface** (`fold`, `map`, `filter_map`, `count`, `member`, `any`) needs concrete
   method evidence resolved to the instance method in this pass, instance methods admitted as `g`,
   and a depth of 4. `count` and `any` also need a `local` capture admitted (§4.2.5) and a parameter
-  captured by a lambda passed on (§4.2.3).
+  captured by a lambda passed on (§4.2.3). The consumers built on a fold, `count` and
+  `member` among them, cost 1.6 to 2.5 times a hand-written loop per element
+  (`docs/collections-surface-v0.md` §4).
 - **Captures that are `local`, `borrowing` or linear**: the rule for carrying the mode into the
   copy, with a test per premise of `docs/linear-reuse-v0.md`.
 - **Open effect rows** on the lambda.

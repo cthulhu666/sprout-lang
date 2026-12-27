@@ -3,6 +3,7 @@ import stdlib.compiler.ast as ast
 import stdlib.compiler.dce as dce
 import stdlib.compiler.fn_admit as fn_admit
 import stdlib.compiler.lowering as lowering
+import stdlib.compiler.scalar_copies as scalar_copies
 import stdlib.compiler.specialise as specialise
 import stdlib.compiler.typed_ast as typed_ast
 import stdlib.compiler.types as types
@@ -53,14 +54,15 @@ export type Analysis (..) = (census: Census, rows: List String, keys: List Strin
 type Row = (site: fn_admit.Site, arg: fn_admit.Arg, verdict: Maybe fn_admit.Verdict, chain: Maybe fn_admit.Chain,
             live: Bool)
 
-# `prog` is the resolved program. It is specialised first, as the pass will see it (§4.1), so a
-# lambda in a dictionary copy carries concrete evidence. A function is live when it survives
+# `prog` is the resolved program. It goes through `specialise` and `scalar_copies` first, as the
+# pass will see it (§4.1), so a lambda in a dictionary copy carries concrete evidence and a
+# function value at a scalar names its scalar copy. A function is live when it survives
 # dead-declaration elimination of the lowered program, which is what is emitted; with no entry
 # point everything is live. The counts cover live sites only, and `program_nodes` the live
 # declarations as `closed_nodes` counts them, specialised and not lowered. The lines keep dead
 # sites, marked `live=0`.
 export fn analyse(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> Analysis =
-  match specialise.run(prog, env).program with
+  match scalar_copies.run(specialise.run(prog, env).program, env).program with
   | typed_ast.TypedProgram decls -> analyse_decls(decls, env)
 
 fn analyse_decls(decls: List typed_ast.TypedDecl, env: Dict String types.Scheme) -> Analysis =

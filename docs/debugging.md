@@ -110,15 +110,15 @@ The last (lowering-discard) motivates the pending IR-level **phase 2b** (BACKLOG
 Bisect a miscompile against the Sprout-level passes without rebuilding the compiler
 (docs/opt-passes-v0.md §M0):
 
-- `SPROUT_OPT_OFF=spec,bce` — comma list of passes to **disable** (`bce`, `spec`, `wsi`, `scalar`, `rec_inline`); unset means all on.
+- `SPROUT_OPT_OFF=spec,bce` — comma list of passes to **disable** (`bce`, `spec`, `wsi`, `scalar`, `rec_inline`, `fnspec`); unset means all on.
   Two warnings guard the misdiagnosis this knob invites: an unrecognised name
   ("no such pass") and a name that is declared but not yet implemented — `cse`
   and `licm` today ("not implemented yet … nothing was disabled"). Neither can
-  silently "fix" the bug you are chasing.
-- `SPROUT_OPT_ON=fnspec` — comma list of **default-off** passes to enable (`fnspec`, function
-  specialisation, [closure-specialisation-v0.md](closure-specialisation-v0.md), is the only one).
-  `SPROUT_OPT_OFF` wins when both name a pass; an unknown name warns, naming the variable. `just
-  refresh-seed` and `just verify-bootstrap-fixed-point` refuse to run while either variable is set.
+  silently "fix" the bug you are chasing. A third warns that `SPROUT_OPT_ON`, the old
+  switch for default-off passes, was removed; a non-empty value is ignored.
+- `SPROUT_OPT_OFF=fnspec` — turns function specialisation
+  ([closure-specialisation-v0.md](closure-specialisation-v0.md)) off. `just refresh-seed` and
+  `just verify-bootstrap-fixed-point` refuse to run while `SPROUT_OPT_OFF` is set.
 - `SPROUT_TRACE_FNSPEC=1` — with `fnspec` on, a stderr line per call admitted
   (`[fnspec] site <g> at L:C in <holder>`), per copy made (`[fnspec] copy <copy> for the call at
   L:C in <holder>`) and per argument declined beyond the census verdicts
@@ -219,8 +219,9 @@ counts the whole prelude.
 ## What would a copy per function argument reach? (`--phase fn-census`, `--phase fn-keys`)
 
 The S1 census of `docs/closure-specialisation-v0.md` §6. It runs on the program the pass will see
-(§4.1): the resolved program after `specialise.run`, prelude and stdlib included, so a lambda in a
-dictionary copy (`f$spec_Int`) carries concrete evidence. It rewrites nothing. The verdicts are
+(§4.1): the resolved program after `specialise` and `scalar_copies`, prelude and stdlib included, so
+a lambda in a dictionary copy (`f$spec_Int`) carries concrete evidence and a function value at a
+scalar names its scalar copy (`vec_from_list$Int`). It rewrites nothing. The verdicts are
 `fn_admit`'s, the rules the pass will admit calls by (§4.2), so the numbers are the pass's:
 
 ```

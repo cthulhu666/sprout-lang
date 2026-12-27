@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Optimisation-pass A/B harness (docs/opt-passes-v0.md §M0).
 #
-# One compiler build. Each program is compiled twice — every pass ON (a default-off pass
-# via SPROUT_OPT_ON), then the pass under test OFF via SPROUT_OPT_OFF — so an A/B costs
-# two compiles instead of two bootstraps, which is what lets it run in CI at all.
+# One compiler build. Each program is compiled twice — every pass ON (the default), then the
+# pass under test OFF via SPROUT_OPT_OFF — so an A/B costs two compiles instead of two
+# bootstraps, which is what lets it run in CI at all.
 #
 # Usage: bench/optpasses/bench.sh [pass]        (default: spec)
 set -uo pipefail
@@ -56,13 +56,22 @@ min_elapsed() {
   echo "${best:-n/a}"
 }
 
+# `fnspec` is off in both builds unless it is the pass under test, so the A/B prices that pass alone.
+off_list() {  # off_list [pass-to-disable]
+  local p="${1:-}"
+  if [[ "$PASS" == fnspec ]]; then echo "$p"
+  elif [[ -n "$p" ]]; then echo "fnspec,$p"
+  else echo "fnspec"
+  fi
+}
+
 emit() {  # emit <src> <out.ll> <err> [pass-to-disable]
-  local src="$1" out="$2" err="$3" off="${4:-}"
+  local src="$1" out="$2" err="$3" off
+  off="$(off_list "${4:-}")"
   if [[ -n "$off" ]]; then
     SPROUT_OPT_STATS=1 SPROUT_OPT_OFF="$off" "$CC" --emit-ir stdlib "$src" > "$out" 2> "$err"
   else
-    # ON also names the pass, so a default-off pass is actually on; a no-op for the rest.
-    SPROUT_OPT_STATS=1 SPROUT_OPT_ON="$PASS" "$CC" --emit-ir stdlib "$src" > "$out" 2> "$err"
+    SPROUT_OPT_STATS=1 "$CC" --emit-ir stdlib "$src" > "$out" 2> "$err"
   fi
 }
 
@@ -119,8 +128,8 @@ for entry in "${CORPUS[@]}"; do
 
   # Compile time: the pass's own cost, which is the half a runtime benchmark
   # cannot see when the pass turns out to change nothing.
-  cc_on=$(min_elapsed env "SPROUT_OPT_ON=$PASS" "$CC" --emit-ir stdlib "$src")
-  cc_off=$(min_elapsed env "SPROUT_OPT_OFF=$PASS" "$CC" --emit-ir stdlib "$src")
+  cc_on=$(min_elapsed env "SPROUT_OPT_OFF=$(off_list)" "$CC" --emit-ir stdlib "$src")
+  cc_off=$(min_elapsed env "SPROUT_OPT_OFF=$(off_list "$PASS")" "$CC" --emit-ir stdlib "$src")
 
   on_t="-"; off_t="-"
   if [[ "$runnable" == "yes" ]]; then

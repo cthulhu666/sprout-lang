@@ -651,9 +651,9 @@ fn lower_passes(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> 
   do
     cfg <- opt_config.from_env()
     specialised <- specialise_checked(cfg, prog, env)
-    fnspecd <- typed_then(specialised, fnspec_checked(cfg, _, _))
-    scalared <- typed_then(fnspecd, scalar_checked(cfg, _, _))
-    typed_then(scalared, lower_resolved(_, _))
+    scalared <- typed_then(specialised, scalar_checked(cfg, _, _))
+    fnspecd <- typed_then(scalared, fnspec_checked(cfg, _, _))
+    typed_then(fnspecd, lower_resolved(_, _))
 
 fn lower_resolved(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedResult =
   typed_ast.TypedOk(lowering.lower_program(prog, env), env)
@@ -701,8 +701,9 @@ fn noted_finding(found: Maybe (String, source.SourcePos, String), note_of: Strin
       | Nothing -> Just((pos, msg))
       | Just note -> Just((pos, `${msg} (${note})`))
 
-# Function specialisation (docs/closure-specialisation-v0.md §4), after `specialise` so its
-# copies are candidates too. Default-off.
+# Function specialisation (docs/closure-specialisation-v0.md §4), after `specialise` and
+# `scalar_copies`: a function value at a scalar type is already its scalar copy, so the copy
+# binds a concrete creator. On unless `SPROUT_OPT_OFF=fnspec`.
 fn fnspec_checked(cfg: opt_config.OptConfig, prog: typed_ast.TypedProgram,
                   env: Dict String types.Scheme) -> typed_ast.TypedResult !{IO} =
   copying_checked(cfg, opt_config.FnSpec, "SPROUT_TRACE_FNSPEC", fnspec_run(env, _), prog, env)

@@ -1,0 +1,18 @@
+module main
+
+# Function-specialisation fixture (scripts/spec_gate.sh fnspec): `vec_from_list` and a generic
+# creator `build` are passed at Int to `list_map`, so each is first retargeted to its scalar
+# copy (`vec_from_list$Int`, `main.build$Int`) and the copy binds that. `build_Int` is a user
+# function whose sanitised name equals the scalar copy `main.build$Int`'s, so the call that
+# passes it is declined (`name`): one copy name never holds two bodies.
+fn build(xs: List a) -> Vec a = vec_from_list(xs)
+
+fn build_Int(xs: List Int) -> Vec Int = vec_from_list(xs ++ [0])
+
+fn lens(vs: List (Vec Int)) -> List Int = list_map(vec_length, vs)
+
+fn main() -> Unit !{IO} =
+  do
+    _ <- print(lens(list_map(vec_from_list, [[1, 2], [3]])))
+    _ <- print(lens(list_map(build, [[1, 2], [3]])))
+    print(lens(list_map(build_Int, [[1, 2], [3]])))

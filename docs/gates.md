@@ -506,7 +506,9 @@ under `SPROUT_GC_STRESS=1` (`STRESS_FILES`).
 Two more fixtures cover the scalar copies (§4.3); both read each function's own IR:
 - `fixture_noscan_copies.spr` (no `main`, so dce drops nothing): a call to `vec_map`,
   `mutvec_new`, `mutvec_empty`, `vec_from_list` or a generic helper at `Int`/`Double` calls the
-  `$Int`/`$Double` copy, and so does a value reference (`list_map(vec_from_list, xss)`). Each copy
+  `$Int`/`$Double` copy, and so does a value reference (`list_map(vec_from_list, xss)`; `fnspec`
+  runs after the copies, so the reference sits in a `list_map$fn_0_vec_from_list_Int` copy, and
+  the gate follows calls into `$fn_` copies to find the creator). Each copy
   has the header `or` after its creating call, and `vec_map$Int` reaches `vec_from_list$Int`
   through its helper's copy. `Vec String` and an unannotated helper keep the original and are not
   flagged; no `$String` copy is defined. The instance method at `Int` of a class whose method
@@ -720,8 +722,9 @@ the `macos` CI job after `extern-abi-e2e`.
 
 ## Specialisation — `just spec-gate`
 
-Compiles each `tests/spec_fixtures/<name>.spr` twice, by default and with
-`SPROUT_OPT_OFF=spec`, and runs both. They must print the same text and exit with the same
+Compiles each `tests/spec_fixtures/<name>.spr` twice, with `SPROUT_OPT_OFF=fnspec` and with
+`SPROUT_OPT_OFF=spec,fnspec`, and runs both. `fnspec` is off in both: it copies a `$spec_` copy
+that is handed a lambda, and the copy the sidecar names is then gone (`modes`). They must print the same text and exit with the same
 status, and both must equal `tests/spec_fixtures/expected/<name>.out`. The sidecar
 `tests/spec_fixtures/<name>.ir` holds fixed-string assertions on the emitted IR (`on|off has`,
 `lacks`, `count`, `on trace has` on the pass-on compile's `SPROUT_TRACE_SPEC=1` stderr, and
@@ -733,7 +736,8 @@ the pass-off build; read the diff before staging it. Wired into `just ci-fast-ga
 `spec-gate`.
 
 `just spec-corpus-check` runs the pass over the golden IR corpus (`examples/`, `tests/smoke_shapes/`),
-on and off. Check A: the off output equals the golden at `--off-golden-ref <ref>`, so the change
+on and off, with `fnspec` off in both builds (its budget reacts to the copies `spec` adds, so a
+function it copied away can stay defined, and check B would flag a define that is not `spec`'s). Check A: the off output equals the golden at `--off-golden-ref <ref>`, so the change
 that turns the pass on can show it left the off path alone. Check B: every added define is a
 `$spec_` clone of an off define, a lifted `__sprout_ir_*` function (one counter numbers them
 all), or a CPR worker `X_worker` (a clone's worker tail-calls `X`, and CPR follows tail calls) where `X` is defined off and on and
@@ -757,14 +761,15 @@ CI runs it nightly (`spec-off-nightly`, ~2 min), beside the conformance suite wi
 `SPROUT_OPT_OFF=spec`, so the escape hatch from a miscompiling pass keeps working.
 
 `just fnspec-corpus-check` (`spec-corpus-check --pass fnspec`) is the same check for `fnspec`: on
-is `SPROUT_OPT_ON=fnspec`, off is the default, and the sentinel is some `$fn_` define. In
-`just gate`.
+is the default, off is `SPROUT_OPT_OFF=fnspec`, and the sentinel is some `$fn_` define. In
+`just gate`. `spec-off-nightly` runs it too, beside the conformance suite with
+`SPROUT_OPT_OFF=fnspec`.
 
 ## Function specialisation — `just fnspec-gate`
 
-`fnspec` is default-off (`SPROUT_OPT_ON=fnspec`; [debugging.md](debugging.md)). `just fnspec-gate`
-is `scripts/spec_gate.sh fnspec`: each `tests/fnspec_fixtures/<name>.spr` is compiled with
-`SPROUT_OPT_ON=fnspec` and by default, and both builds run. The checks, the sidecar format and
+`fnspec` is on by default and `SPROUT_OPT_OFF=fnspec` turns it off ([debugging.md](debugging.md)).
+`just fnspec-gate` is `scripts/spec_gate.sh fnspec`: each `tests/fnspec_fixtures/<name>.spr` is
+compiled by default and with `SPROUT_OPT_OFF=fnspec`, and both builds run. The checks, the sidecar format and
 `--snapshot` are those of `spec-gate`; `on trace has` reads `SPROUT_TRACE_FNSPEC` stderr.
 `agree` is the pass's own: `--phase fn-keys` and the trace must name the same sites (every live
 `ok` census row has a `site` or `declined` line), and with no declined line the census key count
@@ -1317,6 +1322,17 @@ between them reversed the list back and forth. A `wrap` makes the compiler enfor
 asked for — and the whole conversion is verified by emitting byte-identical IR for all 73 compilable
 fixtures under `examples/`, `tests/smoke_shapes/` and `tests/cost/`.
 
+### `fnspec` was a fourth
+
+With `fnspec` on, the growth arm read 140/100 (limit 105): objects per element 1565 over 60 to 120
+elements and 2377 over 120 to 240, against 703 and 707 with the pass off. The fixtures hold no
+site, so it was analysis. `fn_admit` numbered each lambda by counting the lambdas in the callee and
+the earlier arguments at every call, a walk of each subtree. A list literal is a chain of nested
+calls, so each element was counted by every call above it. The walk now reads the count off its
+own traversal, and a unit test (`tests/stdlib/compiler/test_fn_admit_sites.spr`) pins the labels
+and the order of the sites on chains 300 deep. Per element 770 then 774 (off: 703, 707), growth
+101/100. The emitted IR, the trace and the census are byte-identical before and after.
+
 ### The push-count arm reads what the pass emits
 
 Every arm above prices the compiler, on one block, where "pushes per block" and "pushes per
@@ -1429,15 +1445,34 @@ after (2026-10-05). Growth read only 109/100 and 108/100 — the environment is 
 constant — so the ceilings caught it, not the growth arm. Annotated, so the fixture keeps pricing
 alias resolution if unannotated lambdas ever skip it.
 
-**The arities alternate 1, 2, 1, 2.** Phase A still runs one search per same-arity tail edge, which
-is quadratic on a same-arity chain (BACKLOG). Alternating keeps Phase A out of the measurement, so a
-red here means Phase B or something new, not the known debt.
+**`fnspec` is on in the numbers.** Each link's lambda is a call that passes a function, so the
+pass copies `apply1` for it until the program budget `B_p` is spent and declines the rest
+(`budget_p`): 33 copies and 12 declines at 40 links, 34 and 51 at 80, 40 and 125 at 160, 76 and 569
+at 640. The pass's own analysis and admission cost about 550 objects per link at every size
+(measured with the pass stopped before `build`).
+
+The may-trigger summary used to cost more per link as the copies grew. It moved one call edge per
+round (`fixpoint_iterate`), so a chain of k non-allocating functions took k rounds, and the admitted
+copies make the chain long. Per link it read 7181, 7834, 8416 and 9827 objects at chains of 40 to
+80, 80 to 160, 160 to 320 and 320 to 640 links (growth 109/100, against a limit of 110; 337,648
+arena bytes per link at 40 to 80), and
+`fixpoint_iterate` held 179 of 903 samples at 640 links with the pass on and 4 of 342 off. It is now
+one reverse-edge walk from each local trigger (`ir_rooting.solve_may`, O(N + E)). Stage-2,
+2026-12-27: 5951, 6065, 6151 and 6252 objects (off: 5373, 5390, 5464, 5550), growth 101/100 on
+both counters. The gate's own run, between 40 and 80 links: 5970 objects and 278,370 arena bytes
+per link with the pass on, 5392 and 252,691 off. Ceilings at twice the observation, floors at half, as for the other
+families: 11,900 objects and 557,000 bytes, floors 2975 and 139,000.
+
+**The arities alternate 1, 2, 1, 2.** Phase A once ran one search per same-arity tail edge, quadratic
+on a same-arity chain, and alternating kept it out of the measurement. Phase A now reads the SCCs
+(`ast_to_ir.mutual_scc_ids`), and the alternation no longer keeps anything out.
 
 **A second family prices initialisation order** (`tests/cost/let_chain_{small,large,huge}.sprout`,
 the same 40, 80 and 160 links). Link `i` is `let v_i = link_i(1)`, written above `fn link_i`,
 which reads `v_(i+1)` and calls a class method: every `let` waits on a later one, so
 `init_order.order_lets` walks the whole chain and permutes every `let` slot. Per link, stage-2
-(2026-12-02): 3253 objects and 218,754 arena bytes, growth 100/100 and 103/100. A graph pass
+(2026-12-27, `fnspec` on, after `scalar_copies`): 5532 objects and 257,535 arena bytes, growth
+103/100 and 103/100 (`SPROUT_OPT_OFF=fnspec`: 5504 and 256,228). A graph pass
 that rebuilt a whole-program table per node, or re-searched per `let`, shows in the growth arm.
 The pass costs about 3% of the objects of a compile.
 
@@ -1445,8 +1480,9 @@ The pass costs about 3% of the objects of a compile.
 `tests/cost/effect_rows_fn_*` and `effect_rows_group_*`, 20, 40 and 80 links). Each link of the
 first calls through a `let` local, an `if`-joined local and a parameter; the second is one group of
 unannotated mutually recursive members that fold a list, so every call may walk 3N roots. Per link,
-stage-2 (2026-12-02): 4294 objects and 201,056 bytes (growth 102/100, 103/100), and 5023 objects
-and 305,989 bytes (100/100, 100/100). The walk allocates nothing per root, so these arms see what
+stage-2 (2026-12-27, `fnspec` on): 5716 objects and 231,839 bytes (growth 103/100, 103/100), and
+7284 objects and 346,318 bytes (104/100, 103/100); with `SPROUT_OPT_OFF=fnspec`, 4937 and 196,836,
+and 6350 and 302,570. The walk allocates nothing per root, so these arms see what
 it or the rows it leaves make grow.
 
 `ci-fast-gates` runs it in one `just` call with `rooting-cost-gate`: both depend on `build-stage2`,

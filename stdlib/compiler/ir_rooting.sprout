@@ -1,5 +1,7 @@
 module stdlib.compiler.ir_rooting
 import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.linvec (LinVec)
+import stdlib.linvec as linvec
 
 # ---------------------------------------------------------------------------
 # IR rooting pass (Milestone 2, PR 2.2 — Model C plan).
@@ -1761,46 +1763,96 @@ fn extract_raw_summaries(fns: List sprout_ir.IRFunction,
       | sprout_ir.IRFunction name _ _ _ ->
           extract_raw_summaries(rest, Cons((name, fn_raw_summary(f)), acc))
 
-fn lookup_may(name: String, cur: Dict String Bool) -> Bool =
-  match dict_get(name, cur) with
-  | Just b -> b
-  | Nothing -> false
-
-# True if any callee currently may-trigger.
-fn any_callee_may(callees: List String, cur: Dict String Bool) -> Bool =
-  match callees with
-  | Nil -> false
-  | Cons g rest -> if lookup_may(g, cur) then true else any_callee_may(rest, cur)
-
-# One fixpoint round: recompute may[F] = local_trigger[F] OR any callee may.
-# Returns (new map, its true-count) so convergence is a single Int compare — no
-# separate O(N) walk per round.
-fn fixpoint_round(entries: List (String, (Bool, List String)), cur: Dict String Bool,
-                  acc: Dict String Bool, tcount: Int) -> (Dict String Bool, Int) =
+# The least fixpoint of may[F] = local_trigger[F] OR any callee may: F may trigger iff
+# it reaches a local trigger.  Each entry gets its list position; the caller edges are
+# reversed once into a vector indexed by position and walked from each trigger, so the
+# work is O(N + E) however deep the call chain.  A repeated name is one node (its first
+# position): the callees and triggers of all its entries land there, so it may trigger
+# if any entry does.
+fn index_names(entries: List (String, (Bool, List String)), i: Int,
+               ids: Dict String Int) -> Dict String Int =
   match entries with
-  | Nil -> (acc, tcount)
-  | Cons (name, (lt, callees)) rest ->
-      match lt || any_callee_may(callees, cur) with
-      | v -> fixpoint_round(rest, cur, dict_set(name, v, acc),
-                            if v then tcount + 1 else tcount)
+  | Nil -> ids
+  | Cons (name, _) rest ->
+      index_names(rest, i + 1, if dict_member(name, ids) then ids else dict_set(name, i, ids))
 
-# Iterate rounds until the true-count is stable — a monotone least fixpoint (`true`
-# is absorbing, start all-false), so a round that flips nothing new is the exact
-# fixed point.  prev_count is the true-count of `cur` (0 for the empty seed).
-fn fixpoint_iterate(entries: List (String, (Bool, List String)),
-                    prev_count: Int, cur: Dict String Bool) -> Dict String Bool =
-  match fixpoint_round(entries, cur, dict_empty(), 0) with
-  | (next, next_count) ->
-      if next_count == prev_count
-      then next
-      else fixpoint_iterate(entries, next_count, next)
+# The node of `name`; every entry's name is in `ids`, so `i` is a fallback only.
+fn node_of(name: String, i: Int, ids: Dict String Int) -> Int =
+  let Just j = dict_get(name, ids) else i
+  in j
+
+fn callers_of(i: Int, rev: borrowing LinVec (List Int)) -> List Int =
+  let Just cs = linvec.get(i, rev) else Nil
+  in cs
+
+fn is_hit(i: Int, hit: borrowing LinVec Bool) -> Bool =
+  let Just b = linvec.get(i, hit) else false
+  in b
+
+# A callee outside `ids` cannot occur: `resolve_entry` keeps only names in the set.
+fn add_caller(caller: Int, callees: List String, ids: Dict String Int,
+              rev: LinVec (List Int)) -> LinVec (List Int) =
+  match callees with
+  | Nil -> rev
+  | Cons g rest ->
+      match dict_get(g, ids) with
+      | Nothing -> add_caller(caller, rest, ids, rev)
+      | Just j ->
+          let cs = callers_of(j, rev)
+          in add_caller(caller, rest, ids, linvec.set(j, Cons(caller, cs), rev))
+
+fn build_rev(entries: List (String, (Bool, List String)), i: Int, ids: Dict String Int,
+             rev: LinVec (List Int)) -> LinVec (List Int) =
+  match entries with
+  | Nil -> rev
+  | Cons (name, (_, callees)) rest ->
+      build_rev(rest, i + 1, ids, add_caller(node_of(name, i, ids), callees, ids, rev))
+
+# Nodes of the functions that trigger on their own.
+fn seed_positions(entries: List (String, (Bool, List String)), i: Int, ids: Dict String Int,
+                  acc: List Int) -> List Int =
+  match entries with
+  | Nil -> acc
+  | Cons (name, (lt, _)) rest ->
+      seed_positions(rest, i + 1, ids, if lt then Cons(node_of(name, i, ids), acc) else acc)
+
+fn push_callers(callers: List Int, work: List Int) -> List Int =
+  match callers with
+  | Nil -> work
+  | Cons c rest -> push_callers(rest, Cons(c, work))
+
+# Flags every position that reaches one on `work`; a flagged position is expanded once.
+fn mark_callers(work: List Int, rev: borrowing LinVec (List Int), hit: LinVec Bool) -> LinVec Bool =
+  match work with
+  | Nil -> hit
+  | Cons n rest ->
+      if is_hit(n, hit)
+      then mark_callers(rest, rev, hit)
+      else mark_callers(push_callers(callers_of(n, rev), rest), rev, linvec.set(n, true, hit))
+
+fn flags_to_dict(entries: List (String, (Bool, List String)), i: Int, ids: Dict String Int,
+                 hit: borrowing LinVec Bool, acc: Dict String Bool) -> Dict String Bool =
+  match entries with
+  | Nil -> acc
+  | Cons (name, _) rest ->
+      flags_to_dict(rest, i + 1, ids, hit, dict_set(name, is_hit(node_of(name, i, ids), hit), acc))
+
+fn solve_may(entries: List (String, (Bool, List String))) -> Dict String Bool =
+  let n = list_length(entries)
+      ids = index_names(entries, 0, dict_empty())
+      rev = build_rev(entries, 0, ids, linvec.new(n, Nil))
+      hit = mark_callers(seed_positions(entries, 0, ids, Nil), rev, linvec.new(n, false))
+      out = flags_to_dict(entries, 0, ids, hit, dict_empty())
+      _ = linvec.drop(rev)
+      _ = linvec.drop(hit)
+  in out
 
 # Public (streaming path): build the summary from raw per-function entries the
 # pre-pass collected one function at a time.  Names for callee resolution are the
 # raw entries' own names.
 export fn summary_from_raw(raw: List (String, RawSummary)) -> Dict String Bool =
   match resolve_all(raw, raw_names_loop(raw, set_empty()), Nil) with
-  | resolved -> fixpoint_iterate(resolved, 0, dict_empty())
+  | resolved -> solve_may(resolved)
 
 # Public (batch path): build the summary directly from the whole function list.
 export fn compute_alloc_summary(fns: List sprout_ir.IRFunction) -> Dict String Bool =

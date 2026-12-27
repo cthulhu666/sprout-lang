@@ -1,0 +1,15 @@
+# `vec_from_list` and `main.build` at Int are retargeted to their scalar copies first, so the
+# copies bind `vec_from_list$Int` and `main.build$Int`. The copy of the call that passes
+# `main.build$Int` is named `..._main_build_Int`, as is the one for the user's `main.build_Int`:
+# the later call is declined (`name`) and keeps its closure, so no name holds two bodies.
+stress
+agree
+on trace has copy list_map$fn_0_vec_from_list_Int for the call at 16:29
+on trace has copy list_map$fn_0_main_build_Int for the call at 17:29
+on trace has declined list_map at 18:24 in $entry.main: name
+on count 1 define i64 @list_map$fn_0_main_build_Int(
+on count 1 define i64 @list_map_go$fn_0_main_build_Int(
+on body list_map_go$fn_0_vec_from_list_Int has call i64 @vec_from_list$Int(
+on body list_map_go$fn_0_main_build_Int has call i64 @main.build$Int(
+off lacks $fn_
+off lacks $lam
