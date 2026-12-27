@@ -1959,6 +1959,20 @@ fails there. Do not drop the case.
 has no `__sanitizer_start_switch_fiber` / `__sanitizer_finish_switch_fiber` annotations. If CI
 shows ASan false positives in those tests, annotate `sprout_ctx_switch`; do not skip the tests.
 
+## TSan gate — `just c-runtime-test-tsan`
+
+`tests/c_runtime/listeners.c` (the C listener queues, `docs/c-listeners-v0.md`) is the one runtime
+test with several threads on one structure: eight threads post while the runtime thread takes, stops
+and closes. `c-runtime-test-tsan` builds it with `-fsanitize=thread` and runs its `queue` mode through
+`tests/c_runtime/run.sh` (`SPROUT_C_RUNTIME_ONLY=listeners`, flags from `SPROUT_C_RUNTIME_SAN_FLAGS`).
+It is in `dod` and `gate`, and CI runs it in `asan-core-1`, which already installs the sanitizer
+runtime. The same case runs plain and under ASan in `c-runtime-test` and `c-runtime-test-asan`, with
+its `park` mode, a task switching stacks, which TSan does not follow.
+
+Every count is exact (a post is taken, refused, late, dropped at close or unheard), so a lost or
+doubled call fails the plain run too; TSan adds the unlocked access no count shows. Checked once by
+deleting the lock in `sprout_listener_post`: TSan reports the race.
+
 ## `just linux-smoke`
 
 Every other local gate runs the kqueue backend; CI runs epoll + timerfd, and the two diverge in ways

@@ -107,8 +107,10 @@ static int cloexec_accept(int fd) {
 #endif
 }
 
-/* On failure both ends are -1, so a caller that closes what it holds closes nothing twice. */
-static int cloexec_pipe(int fds[2]) {
+/* On failure both ends are -1, so a caller that closes what it holds closes nothing twice. Not
+ * static: the listener queues in sprout_scheduler.c make their pipe with it (declared in
+ * sprout_scheduler.h). */
+int cloexec_pipe(int fds[2]) {
 #if defined(__linux__)
   if (pipe2(fds, O_CLOEXEC) == 0) return 0;
 #else
@@ -9889,7 +9891,8 @@ static int async_resolve(const char* host, const char* port,
     req->write_fd = -1;
     if (req->host != NULL && req->port != NULL &&
         atomic_load(&g_dns_threads_inflight) < SPROUT_DNS_THREAD_CAP) {
-      /* This pipe, and the completion pipe of proc_run_raw, are the two places the runtime parks
+      /* This pipe, the completion pipe of proc_run_raw and the wake pipe of a C listener
+       * (sprout_listener_open, sprout_scheduler.c) are the three places the runtime parks
        * a green task on something that is not a socket, and no Windows readiness poller can watch
        * one — neither WSAPoll nor AFD, which sits beneath Winsock and is equally socket-only. A
        * Windows port replaces each

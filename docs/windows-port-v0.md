@@ -241,10 +241,13 @@ unreachable-but-honoured rather than leaving the contract undefined.
 
 **Sockets only — the limitation that bites, and it is not `WSAPoll`-specific.** `WSAPoll` accepts
 only sockets, where epoll and kqueue accept any descriptor. Sprout depends on that generality in
-exactly two places: **async DNS parks a green task on a `pipe()` read end**
+exactly three places: **async DNS parks a green task on a `pipe()` read end**
 (`async_resolve` in `sprout_runtime.c`), used as the completion signal from the detached
-`getaddrinfo` thread, and **`proc_run_raw` does the same** with its helper thread, which drains the
-child's output and reaps it (docs/process-run-v0.md). The process helper also waits on the child
+`getaddrinfo` thread, **`proc_run_raw` does the same** with its helper thread, which drains the
+child's output and reaps it (docs/process-run-v0.md), and **a C listener's wake pipe**
+(`sprout_listener_open` in `sprout_scheduler.c`, docs/c-listeners-v0.md), written by any foreign
+thread that posts a call and read by the runtime thread (it holds at most one byte, so the loopback
+pair serves it too, with an `SRWLOCK` for its mutex). The process helper also waits on the child
 (`waitid`) and polls the child's output pipes, so a Windows port of it is a `CreateProcess` rewrite
 (BACKLOG), and only its completion pipe is the loopback-pair swap described here.
 No readiness backend on Windows can poll a pipe.

@@ -56,6 +56,35 @@ compile_sanitized() {
   fi
 }
 
+# C listener queues (docs/c-listeners-v0.md): threads post, the runtime thread takes. listeners.c
+# includes sprout_scheduler.c to read the state block, so the runtime and the poller link around it.
+# Its `park` mode runs a task, and ThreadSanitizer does not follow a stack switch, so a TSan run
+# (`just c-runtime-test-tsan`) covers the `queue` mode only.
+run_listeners() {
+  echo "==> c runtime: C listener queues (docs/c-listeners-v0.md): post from any thread, take, stop, close"
+  local L="$TMP_DIR/listeners" modes=(queue park)
+  clang "$ROOT/tests/c_runtime/listeners.c" "$ROOT/runtime/sprout_runtime.c" "$ROOT/runtime/sprout_poll.c" \
+    "${CLANG_EXTRA[@]}" -O1 -g ${SAN[@]+"${SAN[@]}"} -o "$L"
+  if [[ "${SPROUT_C_RUNTIME_SAN_FLAGS:-}" == *thread* ]]; then modes=(queue); fi
+  local mode
+  for mode in "${modes[@]}"; do
+    "$L" "$mode" > "$TMP_DIR/listeners.out" 2> "$TMP_DIR/listeners.err" || {
+      echo "  listeners ($mode) failed:" >&2
+      cat "$TMP_DIR/listeners.out" "$TMP_DIR/listeners.err" >&2
+      exit 1
+    }
+    test "$(cat "$TMP_DIR/listeners.out")" = "listeners-$mode"
+  done
+}
+
+# SPROUT_C_RUNTIME_ONLY=listeners runs that case alone (the TSan recipe).
+if [[ "${SPROUT_C_RUNTIME_ONLY:-}" == listeners ]]; then
+  export TSAN_OPTIONS="${TSAN_OPTIONS:-halt_on_error=1:second_deadlock_stack=1}"
+  run_listeners
+  echo "==> c runtime tests passed (listeners only)"
+  exit 0
+fi
+
 echo "==> c runtime: fs_read_bytes keeps Ok payload alive under stress GC"
 printf "abcdef" > "$TMP_DIR/input.txt"
 compile_sanitized fs_read_bytes_gc.c "$TMP_DIR/fs_read_bytes_gc"
@@ -800,6 +829,8 @@ grep -q "runtime error: bytes_alloc_zeroed" "$TMP_DIR/bz_neg.err" || {
   cat "$TMP_DIR/bz_neg.err" >&2
   exit 1
 }
+
+run_listeners
 
 if [[ "${SPROUT_C_RUNTIME_SANITIZE:-}" == 1 ]]; then
   echo "==> c runtime: the sanitizer is live (a headerless String read by str_eq is reported)"

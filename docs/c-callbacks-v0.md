@@ -67,7 +67,9 @@ Non-goals (stage 1):
 5. **Sprout runs on one OS thread.** Tasks are stackful green threads on it (`SPROUT_TASK_STACK_BYTES`,
    1 MiB, and `SPROUT_TASK_ROOT_SLOTS`, 16384 root slots, per task). The runtime's helper pthreads
    (`proc_helper_thread`, `dns_resolver_thread`) never run Sprout. Runtime state has no
-   `thread_local`.
+   `thread_local`. A foreign thread may post a call to a C listener (`docs/c-listeners-v0.md`):
+   it copies arguments into a queue under a mutex and never touches the GC or a task, and the
+   runtime thread runs the call later. It still never runs Sprout.
 6. **A callback runs on the calling task's stack.** No user C is called from the pump, the poller or
    the GC; the runtime has no finalizers. So C runs only inside a foreign call a task made, and a
    callback arrives on that task's green stack with its roots current.

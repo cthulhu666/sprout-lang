@@ -31,7 +31,7 @@
  * The asymmetry that shapes this backend: kqueue and epoll each expose a timer AS A
  * POLLABLE OBJECT (EVFILT_TIMER, timerfd), so on those platforms one kernel wait covers
  * both readiness and deadlines. Windows has no timerfd equivalent, so deadlines live in
- * a min-heap here and the nearest one becomes the wait's timeout. Two consequences the
+ * a min-heap here and the nearest one becomes the wait's timeout. Three consequences the
  * POSIX arms never face:
  *
  *   1. A wait whose parked set is ENTIRELY timers has no socket to pass. WSAPoll cannot
@@ -42,6 +42,9 @@
  *   2. Arming a timer allocates no descriptor, so sprout_poll_add_timer's documented
  *      "could not arm, returns 0" path — a real failure under `ulimit -n` on epoll — is
  *      unreachable here short of the heap's realloc failing.
+ *   3. Sockets only. The runtime's three non-socket parks (async_resolve's completion pipe,
+ *      proc_run_raw's, and a C listener's wake pipe, sprout_listener_open) each become a
+ *      self-connected loopback socket pair; docs/windows-port-v0.md §4.3.
  *
  * OS floor is Windows 10 version 2004, set by WSAPoll's history rather than its presence:
  * only from that version does a TCP socket that FAILS to connect report
