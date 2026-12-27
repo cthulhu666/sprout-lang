@@ -10,8 +10,8 @@ table.
 
 * `Table.WF tab`: the table `checkTypes` builds is well formed. Every field of every constructor
   is a `Ty.Field`, a type with `gen`s below the type's parameter count and nothing else open:
-  no metavariable, no `.named`, no mergeable arrow (`Ty.Canon`), no skolem (`Ty.Field.ok`: such a
-  type is `Ty.ok` at the parameter count). A constructor's type is
+  no metavariable, no `.named`, no mergeable arrow (`Ty.Canon`), no skolem. `Ty.Field.ok` states
+  the whole field type is `Ty.ok` at the parameter count. A constructor's type is
   declared with its parameter count and lists the constructor; a declared type's constructors
   resolve to constructors of it. `checkTypes_wf` and `Table.WF.covariant` (`checkProgram` reads
   the covariant table when `Rules.variance` is off).

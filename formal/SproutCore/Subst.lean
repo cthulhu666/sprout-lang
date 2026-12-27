@@ -16,7 +16,7 @@ types the expression. This file is the substitution layer under it.
   Unbound metavariables may be grounded to any solved type.
 * `Ext s s'` (`CheckWF.lean`): the state only grows. Its size does not shrink, no binding is changed
   or removed, and a named-free substitution stays so. `Solves θ s' → Ext s s' → Solves θ s`.
-* `Ty.inst_ok`, `Ty.inst_solved`: a scheme body instantiated at solved types is solved
+* `Ty.inst_ok`: a scheme body instantiated at solved types is solved
   (`Ty.inst_of_ok`: instantiating a solved type changes nothing). `Ty.ok_of_parts`: a range-checked,
   named-free, canonical type is `Ty.ok`.
 
@@ -340,11 +340,6 @@ theorem Ty.instList_ok {n : Nat} {ts : List Ty} (hl : ts.length = n)
     simp only [Ty.instList, Ty.okList, Bool.and_eq_true]
     exact ⟨Ty.inst_ok hl hts u h.1, Ty.instList_ok hl hts us h.2⟩
 end
-
-/-- An instance of a scheme at solved types is solved. -/
-theorem Ty.inst_solved {n : Nat} {t : Ty} {ts : List Ty} (ht : t.ok n = true)
-    (hl : ts.length = n) (hts : ∀ u ∈ ts, u.Solved) : (t.inst ts).Solved :=
-  Ty.inst_ok hl hts t ht
 
 mutual
 /-- A range-checked, named-free, canonical type is `ok`. -/

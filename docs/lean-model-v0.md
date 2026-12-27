@@ -577,9 +577,11 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          through a flow (`Peel.of_flows`; both types `Solved`, `b` for the `rest` case's `mkArr`),
          and `Ty.skSubst`, which keeps a type `Solved` and preserves `Flows` and `Peel`.
        - ~~**2d-4b: run-time judgment.**~~ Landed (`RtTyping.lean`). `HasTypeR` is `HasType`
-         without `ArityOk`, `covers` and `unreachableAt`, plus a subsumption rule; `HasType.toR`
-         embeds the source judgment. Contexts compare by `LookupLe Γ Γ' x y`: every instance of
-         `Γ`'s binding of `x` is one of `Γ'`'s binding of `y`. `HasTypeR.rename` types `e.subst σ`
+         without `ArityOk`, `covers` and `unreachableAt`, plus `sub`: any term (not only a value)
+         may be used at a wider type and a larger effect, since a reduct is typed at its own,
+         narrower type. `HasType.toR` embeds the source judgment. Contexts compare by
+         `LookupLe Γ Γ' x y`: every instance of `Γ`'s binding of `x` is one of `Γ'`'s binding of
+         `y`. `HasTypeR.rename` types `e.subst σ`
          for a `σ` that only renames, under `Expr.BindOk P`: every binder satisfies `P` and every
          target of `σ` fails it, so no binder captures a target. `HasTypeR.weaken` is the case
          `σ = []`, with no condition on binders. `HasTypeR.resolve` is the case `Expr.resolve`
@@ -588,9 +590,14 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `Expr.NoAt`. Regularity, `HasTypeR.solved`, takes `T.WF` (`checkTypes_wf`) and `CtxOk Γ`
          (every binding of the context solved); that a program's top-level context is `CtxOk` is
          left to 2d-5.
-       - **2d-4c:** value and skolem substitution for `HasTypeR`, under `Program.NoAt` (a value
-         inserted under a binder `@g` is captured without it).
-     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts.
+       - **2d-4c:** value and skolem substitution for `HasTypeR`. Resolved terms hold `@g`
+         variables and fail `Expr.NoAt`, so the premise on run-time terms is `Expr.BindNoAt`
+         (binders only; a value inserted under a binder `@g` is captured without it).
+         `Program.NoAt` provides it at the source.
+     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts. Also owes
+       from 2d-4b: `RenOk gs bd Γ Γ'` for a program's source and run-time contexts (group members
+       through `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
+       top-level names from 2d-3), and `CtxOk` of the run-time context.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
