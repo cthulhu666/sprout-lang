@@ -1,0 +1,24 @@
+module main
+
+# A lambda parameter's written mode is valid where a `fn` parameter's would be:
+# `borrowing` on a linear type and `once` on a function. (A type variable cannot
+# be written in a lambda parameter annotation at all, so no `where linear` case.)
+
+type linear File = File Int
+
+fn peek(f: borrowing File) -> Int = 0
+
+fn release(f: consuming File) -> Int = match f with | File n -> n
+
+fn with_file(n: Int, work: (borrowing File) -> Int) -> Int =
+  do
+    let f = File(n)
+    let r = work(f)
+    r + release(f)
+
+fn on_linear(n: Int) -> Int = with_file(n, \ (c: borrowing File) -> peek(c))
+
+fn on_function(n: Int) -> Int = (\ (g: once Int -> Int) -> g(n))(\k -> k + 1)
+
+fn main() -> Unit !{IO} =
+  print(to_string(on_linear(1) + on_function(1)))

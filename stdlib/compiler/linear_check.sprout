@@ -509,23 +509,27 @@ fn bad_modifier_message(b: BadModifier) -> String =
 
 
 
+# A lambda's pattern slot has no name the author wrote, so it is not printed.
+fn modifier_subject(name: String) -> String =
+  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else "parameter '" ++ name ++ "'"
+
 fn tyvar_modifier_msg(name: String) -> String =
-  "`borrowing`/`consuming` on a type variable needs `where linear` on it (parameter '" ++ name ++ "'): without the bound the variable is never linear, so the modifier means nothing"
+  "`borrowing`/`consuming` on a type variable needs `where linear` on it (" ++ modifier_subject(name) ++ "): without the bound the variable is never linear, so the modifier means nothing"
 
 fn bad_modifier_msg(name: String) -> String =
-  "`borrowing`/`consuming` is only allowed on a parameter of a linear type (parameter '" ++ name ++ "')"
+  "`borrowing`/`consuming` is only allowed on a parameter of a linear type (" ++ modifier_subject(name) ++ ")"
 
 fn once_modifier_msg(name: String) -> String =
-  "`once` applies only to a function-typed parameter (parameter '" ++ name ++ "'): it bounds how many times the callee may invoke it"
+  "`once` applies only to a function-typed parameter (" ++ modifier_subject(name) ++ "): it bounds how many times the callee may invoke it"
 
 fn once_tyvar_msg(name: String) -> String =
-  "`once` cannot be used on a type variable (parameter '" ++ name ++ "'): the promise is that the callee INVOKES this parameter at most once, which it cannot do when the type is not known to be a function — while a caller could still move a linear value in and get it back out"
+  "`once` cannot be used on a type variable (" ++ modifier_subject(name) ++ "): the promise is that the callee INVOKES this parameter at most once, which it cannot do when the type is not known to be a function — while a caller could still move a linear value in and get it back out"
 
 fn local_modifier_msg(name: String) -> String =
-  "`local` applies only to a function-typed parameter (parameter '" ++ name ++ "'): it promises the callee does not keep the closure past the call"
+  "`local` applies only to a function-typed parameter (" ++ modifier_subject(name) ++ "): it promises the callee does not keep the closure past the call"
 
 fn local_tyvar_msg(name: String) -> String =
-  "`local` cannot be used on a type variable (parameter '" ++ name ++ "'): the promise is that the callee does not keep this parameter past the call, which cannot be held when the type is not known to be a function — a value of unknown type can be returned"
+  "`local` cannot be used on a type variable (" ++ modifier_subject(name) ++ "): the promise is that the callee does not keep this parameter past the call, which cannot be held when the type is not known to be a function — a value of unknown type can be returned"
 
 # A borrow lasts the whole call, and arguments are evaluated before the callee
 # runs the closure, so a consume in a sibling argument would release it first.
@@ -2052,12 +2056,21 @@ fn lin_lambda(params: List ast.Param, body: typed_ast.TypedExpr, lam_type: types
   lin_lambda_params(params, body, lam_type, p, env,
     \ (origin, borrowed) -> lin_lambda_body(body, p, params, borrowed, sc, env, origin))
 
-# The parameter step both lambda walks share: an owned linear parameter is
-# rejected, the borrowing ones go to `walk` as names, and the result is held to
-# the lambda's own `once` parameters.
+# The parameter step both lambda walks share. A lambda's written modes are held to
+# a `fn` parameter's rules first, so a mode that means nothing is reported as
+# that, not as a later ownership fault.
 fn lin_lambda_params(params: List ast.Param, body: typed_ast.TypedExpr, lam_type: types.Type,
                      p: source.SourcePos, env: LinEnv,
                      walk: LambdaOrigin -> List String -> LinRes) -> LinRes =
+  match first_bad_modifier(params, Nothing, lam_type, env) with
+  | Just bad -> LinErr(p, bad_modifier_message(bad))
+  | Nothing -> lin_lambda_params_valid(params, body, lam_type, p, env, walk)
+
+# An owned linear parameter is rejected, the borrowing ones go to `walk` as
+# names, and the result is held to the lambda's own `once` parameters.
+fn lin_lambda_params_valid(params: List ast.Param, body: typed_ast.TypedExpr, lam_type: types.Type,
+                           p: source.SourcePos, env: LinEnv,
+                           walk: LambdaOrigin -> List String -> LinRes) -> LinRes =
   let origin = lambda_origin(params)
       written = drop_comp_acc_params(params)
       written_type = drop_comp_acc_type(params, lam_type)
@@ -2197,6 +2210,13 @@ export fn any_param_mode_written(params: List ast.Param) -> Bool =
   | Cons prm rest ->
       if mode_is_written(ast.param_mode_of(prm)) || type_expr_writes_mode(param_type_expr(prm)) then true
       else any_param_mode_written(rest)
+
+# True when a lambda anywhere under `e` writes a mode on a parameter. The same
+# gate widening for lambda parameters, which `any_param_mode_written` cannot see.
+export fn body_writes_lambda_mode(e: typed_ast.TypedExpr) -> Bool =
+  match e with
+  | typed_ast.TLambda params body _ _ -> any_param_mode_written(params) || body_writes_lambda_mode(body)
+  | _ -> any(body_writes_lambda_mode, typed_ast.children(e))
 
 # A mode written inside an ARROW counts too. The gate asked only about declared
 # parameters, so `fn apply(g: (borrowing Int) -> Int)` in a module with no linear

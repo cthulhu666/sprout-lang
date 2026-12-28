@@ -1,0 +1,8 @@
+module main
+
+# `once` bounds how often a parameter is INVOKED, so a lambda parameter that is
+# not a function cannot carry it.
+
+fn main() -> Unit !{IO} =
+  print(to_string((\ (a: once Int) -> a)(1)))
+  #~^ ERROR

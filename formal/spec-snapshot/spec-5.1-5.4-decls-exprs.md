@@ -539,9 +539,8 @@ Lambda expressions are anonymous functions.
       rejected, and `list_map(\ ((_, n)) -> n, pairs)` is the fix;
     - its result is neither a type variable nor a function type: no hint, since no `n`-ary
       lambda can have the slot's type;
-    - otherwise: `\a -> \b -> …` if the lambda should return a function, and a `let` binding of
-      the lambda if the callee only stores it; when the parameter is still a type variable,
-      the unpacking comes first.
+    - otherwise: `\a -> \b -> …`, which takes one argument per call; when the parameter is
+      still a type variable, the unpacking comes first.
 
     When another argument fails to match, the slot does not resolve, and that call mismatch
     is reported instead. A `_`-hole lambda (`add(_, _)`) is reported as a partial application
@@ -552,22 +551,27 @@ Lambda expressions are anonymous functions.
     `\x -> \((a, b)) -> …`. Only names, `_`, `()` and tuples of those print; annotations and
     modes are not reprinted. When a slot is any other pattern (a constructor, a literal, a list),
     the rewrites keep their lead-in and show the shape, `\((…, …)) -> …` and
-    `\(…) -> \(…) -> …`, with `…` for each slot. The advice to bind the lambda with `let` is
-    unchanged. A printed rewrite can still fail to type-check when a slot's pattern does not fit
-    the element type of the slot.
+    `\(…) -> \(…) -> …`, with `…` for each slot. A printed rewrite can still fail to
+    type-check when a slot's pattern does not fit the element type of the slot.
   - A bare function name, or a constructor named as a value, of declared arity `m ≥ 2` is
     rejected: `list_map(add, xs)` with `add(a, b)` fails with `'add' takes 2 arguments, but
-    'list_map' calls it with one. To pass it one argument, fill the others with _; if
-    'list_map' only stores it, bind it with let first`. The last hint is left out when the
-    slot's result is neither a type variable nor a function type; when the slot's parameter is
-    an `m`-tuple, the message says so and suggests unpacking it. This check runs after the
-    call's other arguments are inferred, so their own errors come first.
+    'list_map' calls it with one. To pass it one argument, fill the others with _`. When the
+    slot's parameter is an `m`-tuple, the message says so and suggests unpacking it. This
+    check runs after the call's other arguments are inferred, so their own errors come first.
 
   Names print as the compiler resolves them: `'main.add'` in `module main`,
   `'stdlib.string.join'` for an imported function. The unpacking hint calls the function by the
   short name (`add(a, b)`) only when this module can write it: its own function, a prelude
   function or a local. For an imported one it says `f`, "where `f` is this argument". A fold step `\ (acc, x) -> …` is not rejected
   even when `acc` is a pair: its slot has two arrows, and so does `list_fold(add, 0, xs)`.
+
+  The rule covers a lambda written at the call and a bare function or constructor name; any
+  other function value, such as a `let`-bound lambda, keeps the run-time check. The callee can
+  apply a parameter of one arrow to one argument only: a written result variable is rigid
+  (§7 rule 15), and an inferred slot applied to two arguments would have two arrows. So
+  `\a -> \b -> …` is always right for the callee, and its result is applied one argument per
+  call. An n-parameter function is right only when the callee never applies it and code outside
+  the callee applies it to all n.
 
   A constructor callee stores its argument, so it is exempt unless the slot's result, after the
   call's other arguments are matched, is neither a type variable nor a function type:

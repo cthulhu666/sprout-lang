@@ -25,9 +25,10 @@ let pairs = [("a", 1), ("b", 2)]
 If nothing later forces the type, the program compiles and **aborts at run time**:
 `list_map` applies the lambda to one argument, and a function value's argument count is
 checked when it is applied (§5.3, "Applying a function-typed value is checked at run
-time"): `runtime error: this function value expects 2 arguments, got 1 — if it returns a
-function, apply the rest in a separate call, as f(…)(…)`. Its hint points the wrong way for
-this mistake. Either way the report is far from the lambda.
+time"): `runtime error: this function value expects 2 arguments, got 1 — it takes them all
+in one call. Fix the call: …. Or fix the function: …` (it once said "apply the rest in a
+separate call", the wrong way for this mistake; §16). Either way the report is far from the
+lambda.
 
 Today's workaround binds a name and destructures it in the body:
 
@@ -322,7 +323,7 @@ built diagnostic, each reproduced:
   only when it is a known n-tuple. Not for constructor callees, unless the slot's result is
   rigid: a constructor stores its argument, and `Box(\ (x, y) -> x + y)` then `f(1, 2)` runs
   correctly. The non-tuple message names both ways out: `\x -> \y -> …`, or bind the lambda
-  with `let` first.~~ Landed (0a); spec §5.3.
+  with `let` first.~~ Landed (0a); spec §5.3. The `let` way out is false; §16 drops it.
 - ~~The same check for a bare function name of declared arity ≥ 2 in a k = 1 slot.~~ Landed (0a).
 - ~~Stage 0b: a unifier hint for an n-arrow function against a one-arrow function over an
   n-tuple, only when the parameters unify pairwise with the elements; and the tuple arm at
@@ -431,7 +432,7 @@ rewrites that list the slots: `\((x, y)) -> …` and `\x -> \y -> …`. A patter
 of its own (`$lp_i` must never print). Printing it as `_` lost the binders it names
 (`\(x, (a, b))` became `\((x, _)) -> …`). Leaving the rewrites out left, in two arms, only "if
 X only stores it, bind the lambda with let first", which for a callee that applies the argument
-compiles into the abort of §1.
+compiles into the abort of §1 (§16 drops the clause).
 
 **Decision (2026-12-27).** One printer for syntactically irrefutable patterns.
 - `pattern_text` in `ast.sprout`, beside `pattern_irrefutable`: a name, `_`, `()`, and tuples of
@@ -464,6 +465,55 @@ compiles into the abort of §1.
   many arrows for a slot of fewer. A fixture pins the message the applied rewrite then gets.
 - Annotations and modes are not reprinted, as for name slots.
 - A `.fixed.spr` does not test a printed hint; a unit test parses the printed text back.
-- The store clause leads to the abort for name slots too; that is a separate change.
+- The store clause leads to the abort for name slots too; §16 drops it.
 - Prior art: rustc prints `_` for a tuple-pattern closure argument in the same suggestion;
   GHC prints the lambda and offers no rewrite. Neither does what is proposed here.
+
+## 16. The "bind the lambda with let first" clause
+
+Context. Stage 0's arity hints end, for an unresolved or non-tuple slot, with "if X only stores
+it, bind the lambda with let first". Following it compiles and aborts whenever the callee
+applies the function: `let f = \ (x, y) -> x + y in list_map(f, [1, 2, 3])`. All six `.err`
+files that pin the clause name `list_map`, whose slot is `local` (§5.8 forbids storing it), so
+the clause is never true there. It is also false at non-local callees that apply: `map`,
+`rcompose`, `pipe_apply` all abort the same way. A callee can apply a one-arrow parameter to
+one argument only (a written result variable is rigid, §7 rule 15; an inferred slot applied to
+two would have two arrows), so `\a -> \b -> …` is right for every callee; an n-parameter
+function is right only when the callee never applies it and code outside applies it to all n.
+`keep(\a -> \b -> a * b)` applied as `h(3)(4)` runs today.
+
+The run-time message has the mirror fault. `sprout_closure_arity_check` says "if it returns a
+function, apply the rest in a separate call" in both directions. For a missing argument that is
+the wrong fix, and for a surplus it is wrong when the call sits inside a library function the
+user cannot edit: `list_fold(\acc -> \x -> acc + x, 0, xs)` aborts with "expects 1 arguments,
+got 2" inside `list_fold`.
+
+Options, in their improved forms:
+- **Drop the clause, state the rule's limit, fix the run-time text. Decision 2026-12-28: chosen.**
+  Both builders lose the clause (`named_arity_slot_msg` loses its dead `rigid` parameter). The
+  curried hint gains "which takes one argument per call". Spec §5.3 replaces its three mentions
+  with the condition above and says a function value reached any other way keeps the run-time
+  check. The run-time message keeps its prefix and names both fixes per direction: fewer
+  arguments — fix the call (pass all, or fill the rest with `_`) or the function (`\a -> \b ->
+  …`, or a tuple pattern); more — today's call fix, or the function (`\ (a, b) -> …`). Buffer
+  grows from 224 bytes; `closure-arity-smoke` greps each direction. A run fixture pins
+  `keep(\a -> \b -> …)` applied as `h(3)(4)`, not the let route, which arity-aware types would
+  reject.
+- **The same without the run-time change, which follows as its own PR.** Same compile side; the
+  let route still ends in a wrong-way message until then.
+- **Drop the clause only.** No bad advice; the spec says nothing on what still works.
+- **Keep the clause at non-`local` slots.** Fails at `map`, `rcompose`, `pipe_apply`; a type
+  cannot tell a storing callee from a decorator (`fn logged(f: a -> b) -> a -> b = \x -> f(x)`).
+- **Also reject a let-bound n-parameter lambda at a `local` slot.** A second, name-keyed arity
+  channel; one already leaked (`bind_local_scheme`); an alias bypasses it; misses `map`.
+- **Reword the clause.** Still unsatisfiable at every pinned site.
+- **Read the callee's body.** Duplicates `local`; contradicts §5.3's declared-type rule; a body
+  edit would break callers.
+- **Arity-aware types or generic apply.** The root fixes (BACKLOG); too large here. The chosen
+  text stays right under both.
+
+Consequences: a written lambda at a storing callee gets no in-message escape except the curried
+form, so that callee's later calls become `f(a)(b)`. A let-bound n-parameter lambda passed to an
+applying callee still aborts; only arity-aware types make that a compile error. A callee that
+only stores a function can type the slot as a bare variable (`fn keep(f: a) -> a`), which the
+rule does not check.

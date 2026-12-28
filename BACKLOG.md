@@ -2446,18 +2446,6 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   fails with an ownership mismatch, while the annotated `\(c: borrowing File) -> …` compiles. The
   fix is to propagate an expected type into a `let` right-hand side generally, which is wider than
   linearity. Limit recorded at `type_error/lambda_borrow_mode_needs_call_position`.
-- [ ] `P3` **The arity hint's "bind the lambda with let first" can lead to an abort.** Stage 0
-  (`lambda_arity_slot_msg`, spec §5.3) adds "if X only stores it, bind the lambda with let first"
-  for an unresolved or non-tuple slot. For a callee that applies the argument, following it
-  compiles and aborts: `let f = \(x, y) -> x + y in list_map(f, [1, 2, 3])` fails at run time with
-  "expects 2 arguments, got 1". Reword so it cannot read as a general escape, or drop it where the
-  callee is known to apply the slot; ~8 `.err` files pin today's text.
-- [ ] `P3` **A lambda parameter's mode is never validated.** `\(a: borrowing Int) -> a + 1`
-  compiles: the `BadModifier` checks (`borrowing`/`consuming` on a non-linear type, `once` or
-  `local` on a non-function) run only on `fn` parameters (`linear_check.sprout`). A lambda slot
-  pattern annotated `: borrowing T` is accepted the same way. Run the check on lambda parameters;
-  its messages then need `this lambda's pattern parameter` for a `$lp_` name, as
-  `lambda_param_subject` already does.
 - [~] `P3` **Containment virality — binder half LANDED (concrete fields included); type half open.**
   Decision (Kuba): **Option 1** — containment decides which *bindings* carry the obligation, while
   linearity stays per-declaration as a property of *types*, so a record containing a linear field is

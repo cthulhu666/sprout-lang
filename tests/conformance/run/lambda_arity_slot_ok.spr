@@ -32,6 +32,13 @@ fn applied() -> Int =
   | [f | _] -> f(5)
   | [] -> 0
 
+fn keep(f: a -> b) -> a -> b = f
+
+# A callee that returns its slot's function: the curried lambda is applied one argument per call.
+fn kept() -> Int =
+  let h = keep(\a -> \b -> a * b)
+  in h(3)(4)
+
 fn main() -> Unit !{IO} =
   do
     print(to_string(boxed()))
@@ -39,3 +46,4 @@ fn main() -> Unit !{IO} =
     print(to_string(stepped()))
     print(to_string(folded([1, 2, 3])))
     print(to_string(applied()))
+    print(to_string(kept()))

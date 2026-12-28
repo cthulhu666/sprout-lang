@@ -1,0 +1,8 @@
+module main
+
+# A lambda parameter's written mode is validated like a `fn` parameter's:
+# `borrowing` on a type that is not linear carries no meaning, so it is refused.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_map(\ (a: borrowing Int) -> a + 1, [1, 2])))
+  #~^ ERROR

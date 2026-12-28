@@ -1,0 +1,6 @@
+module main
+
+# `lambda_mode_borrowing_non_linear.spr` with the modifier dropped.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_map(\ (a: Int) -> a + 1, [1, 2])))
