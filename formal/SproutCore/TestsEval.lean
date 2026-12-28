@@ -288,6 +288,22 @@ private def atCapture : Program := ⟨[
     stuck, notStuck, capture, captureLet, useLet, letLam, userPrint, userPrintLet, printValue,
     order, dupWild].all Program.NoAt
 
+/-! ### T1 (`runProgram_safe`, T1.lean) on the corpus -/
+
+-- the programs that declare their own `print_str`, which T1 excludes
+#guard userPrint.declaresPrint && userPrintLet.declaresPrint
+#guard !(Program.mk [mainU (ps "x")]).declaresPrint
+#guard [showProg, iteProg, tooMany, tooFew, exact, exactPair, curried, ctorFew, ctorExact,
+    stuck, notStuck, capture, captureLet, useLet, letLam, printValue, order,
+    dupWild].all fun p => !p.declaresPrint
+
+-- an accepted program with no `@` name and no `print_str` of its own never ends `wrong`: it ends
+-- in a value, or (`tooMany`, `tooFew`, `ctorFew`, `stuck`) stuck, which T1 allows
+#guard [showProg, iteProg, tooMany, tooFew, exact, exactPair, curried, ctorFew, ctorExact,
+    stuck, notStuck, capture, captureLet, useLet, letLam, userPrint, userPrintLet, printValue,
+    order, dupWild, atCapture].all fun p =>
+  !(accepts p && p.NoAt && !p.declaresPrint) || (runProgram p fuel).1 != .wrong
+
 /-! ### Pieces -/
 
 #guard (Pat.bind (.ctor "Cons" [.var "a", .var "b"]) (.app (.ctor "Cons") [.int 1, .ctor "Nil"]))

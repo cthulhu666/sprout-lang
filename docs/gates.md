@@ -2064,7 +2064,8 @@ PATH. It installs on first use, so nothing changes for a contributor who never t
   renaming and regularity in `RtTyping.lean`, value and skolem substitution in
   `RtSubst.lean`, and the term-level lemmas for progress and preservation (inversion, canonical
   forms, values are pure, `match` binding) in `RtInversion.lean`, and progress and preservation
-  under the invariant `RtEnv.Ok`, with typed runs, in `RtSafety.lean`), then fails on a `sorry` in
+  under the invariant `RtEnv.Ok`, with typed runs, in `RtSafety.lean`, and T1 for a program the
+  checker accepts, `runProgram_safe`, in `T1.lean`), then fails on a `sorry` in
   `formal/SproutCore`, then runs the axiom check, and first fails on a stale spec snapshot
   (below). The axiom check, `formal/AxiomCheck.lean` (`lake exe axiom-check --src formal`), imports
   `SproutCore` (constants only, `loadExts := false`: no imported `initialize` runs, which needs

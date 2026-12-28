@@ -390,6 +390,15 @@ def Program.NoAt (p : Program) : Bool :=
     | .mainFn _ b => b.NoAt
     | .typeD .. => true
 
+/-- The program declares a `fn` or a top-level `let` named `print_str`. T1 excludes it: the checker
+does not reserve the name, and the run follows the user's declaration, which the source types
+against the prelude's (`docs/lean-model-v0.md` §5). -/
+def Program.declaresPrint (p : Program) : Bool :=
+  p.decls.any fun
+    | .fn n .. => n == "print_str"
+    | .letD n .. => n == "print_str"
+    | _ => false
+
 /-! ### Pattern binding -/
 
 mutual

@@ -159,7 +159,11 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
 - **T1 Type safety.** A well-typed closed program either steps, is a value, is stuck on a
   non-exhaustive match (the `sprout_abort_match` v0 codegen emits), or is stuck on a call of a
   function value with a count other than its arity (spec §5.3: types do not carry arity, so
-  the compiler checks it at run time). Progress and preservation.
+  the compiler checks it at run time). Progress and preservation. Proved (`runProgram_safe`,
+  `T1.lean`) for a program `checkProgram {}` accepts, with surface terms (`Program.Surf`), no `@`
+  names (`Program.NoAt`) and no `fn` or `let` named `print_str` of its own
+  (`Program.declaresPrint`): its run never ends `wrong`. A user `print_str` is excluded; see §9
+  2d-5c.
 - **T2 Inference soundness.** If the model's algorithm returns a type, the declarative judgment
   derives it. The judgment encodes rules 15 and 16, which the spec states as an algorithm ("first
   use commits"); writing them declaratively is part of the work and may show gaps in the text.
@@ -606,8 +610,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `HasTypeR.substParams` is a call of a `fn` (last name wins on both sides). Resolved
          terms hold `@g` variables and fail `Expr.NoAt`, so the premise on run-time terms is
          `Expr.BindNoAt`; `Program.NoAt` provides it at the source.
-     - **2d-5: progress and preservation**, and T1 for a program `checkProgram` accepts, in three
-       PRs:
+     - ~~**2d-5: progress and preservation, and T1 for a program.**~~ Landed, in three PRs:
        - ~~**2d-5a: term-level lemmas.**~~ Landed (`RtInversion.lean`). `Expr.step_val_iff`: a
          step is `val` exactly on `Expr.isVal` terms. One inversion lemma per rule through a chain
          of `sub` (`HasTypeR.inv_var`, `inv_app`, …), and `inv_ctorApp` for a constructor applied
@@ -636,19 +639,24 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          is typed at the term's type and effect; 2d-5c stores a `let`'s value with it.
          `RtEnv.Ok.cons_val` and `RtEnv.Ok.append_fns` extend the invariant as `runLets` and
          `GroupTy.fnG` extend `E` and `Γ`. One fixed state: how it grows is 2d-5c.
-       - **2d-5c: T1 for a program.** The run-time context after each group, `RenOk gs bd Γ Γ'`
-         for a program's source and run-time contexts (group members through
-         `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
-         top-level names from 2d-3), `CtxOk` of it, and `RtEnv.Ok` after each group of
-         `runLets`, from `RtEnv.Ok.cons_val` (a `let`) and `RtEnv.Ok.append_fns` (a `fn` group:
-         fresh `@` names, each body typed in the extended context). Open: a user `print_str`
-         shadows the prelude's (`RtEnv.isPrint`), so a term typed against the prelude's would run
-         the user's; only the checker's dependency order of groups (`orderGroups`) prevents it,
-         and `Plan.Inv` does not state that order. T1 either excludes a user `print_str`, which
-         keeps the prelude entry in every `Γ`, or proves the order. The order costs a run-time
-         context without the prelude entry when the user declares `print_str` (`Γ` is a parameter
-         of `RtEnv.Ok`, so the invariant fits both), and `RenOk` and `weaken` relative to the free
-         variables of a term, not to the whole context.
+       - ~~**2d-5c: T1 for a program.**~~ Landed (`T1.lean`). `runProgram_safe`: if
+         `checkProgram {}` accepts `p`, `p.Surf`, `p.NoAt` and `p.declaresPrint = false`, then
+         `(runProgram p fuel).1 ≠ .wrong` for every fuel. It follows the run: `RunInv pl T Γ E
+         done` is the state after some groups, `RtEnv.Ok T Γ.at E` (`Ctx.at` reads every key as
+         `@key`) with the keys of `Γ` (`print_str`, the nodes already run) and the computed
+         `let`s. `FnWit.bodyOk` types a member's resolved body from `MemberOk`
+         (`HasTypeR.resolve_params`; the monomorphic entries are covered by the generalised ones,
+         `LookupLe.map_append`), `RunInv.fnGroup` extends the state by `RtEnv.Ok.append_fns`,
+         `RunInv.letGroup` by `run_typed` and `RtEnv.Ok.cons_val`, `runLets_groups` follows the
+         groups by induction (`GroupTy` inverted: a `let` group is one node, a `fn` group is
+         `fn` nodes, which `runLets` skips), and `RunInv.main` runs `main`. Unique names
+         (`names_nodup`) give the run-time `fn` lookup and fresh keys. A kernel-checked example
+         closes the `Bool` premises with `decide +kernel`.
+         Not covered: a user `print_str` shadows the prelude's (`RtEnv.isPrint`), so a term typed
+         against the prelude's would run the user's; only the checker's dependency order
+         (`orderGroups`) prevents it, and `Plan.Inv` does not state that order. T1 excludes it by
+         `declaresPrint = false`, which keeps the prelude entry in every `Γ`. Lifting it needs the
+         order in `Plan.Inv` and `RenOk`/`weaken` relative to a term's free variables (BACKLOG).
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
