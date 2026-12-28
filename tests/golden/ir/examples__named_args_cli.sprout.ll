@@ -1588,7 +1588,7 @@ entry:
   %t$1 = alloca i64
   store i64 %p$raw, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @stdlib.bytes.to_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_to_utf8(i64 %p$raw)
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }
@@ -1660,7 +1660,7 @@ entry:
 then_3:
   br label %join_3
 else_3:
-  %t$5 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$5 = call i64 @str_len(i64 %p$raw)
   %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$5, i64 %p$$l_count)
   %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
   %t$6$ovf = extractvalue { i64, i1 } %t$6$agg, 1
@@ -1748,7 +1748,7 @@ then_1:
   %t$10 = alloca i64
   store i64 %p$prefix, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$3 = call i64 @stdlib.string.length(i64 %p$prefix)
+  %t$3 = call i64 @str_len(i64 %p$prefix)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4 = call i64 @stdlib.string.drop(i64 %t$3, i64 %p$raw)
   %t$13 = alloca i64
@@ -1805,7 +1805,7 @@ body_1_6:
   %t$13 = call i64 @stdlib.string.take(i64 %t$5, i64 %p$raw)
   %t$22$2 = getelementptr i64, ptr %t$22, i64 2
   store i64 %t$13, ptr %t$22$2
-  %t$14 = call i64 @stdlib.string.length(i64 %p$sep)
+  %t$14 = call i64 @str_len(i64 %p$sep)
   %t$15$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$5, i64 %t$14)
   %t$15 = extractvalue { i64, i1 } %t$15$agg, 0
   %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
@@ -2077,7 +2077,7 @@ arm_0_0:
   %t$6 = alloca i64
   store i64 %t$2, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$3 = call i64 @dict_get$spec_String(i64 %p$key, i64 %t$2)
+  %t$3 = call i64 @dtree_get$spec_String(i64 %p$key, i64 %t$2)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 2)
   br label %join_0
 arm_1_0:
@@ -2636,7 +2636,7 @@ body_1_1:
   %t$11$fptr = inttoptr i64 %p$m to ptr
   %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 4
   %t$11 = load i64, ptr %t$11$fgep
-  %t$12 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$8)
+  %t$12 = call i64 @str_compare(i64 %p$key, i64 %t$8)
   br label %arm_0_13
 arm_0_13:
   %t$15 = add i64 0, 0
@@ -2765,7 +2765,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$64$5 = getelementptr i64, ptr %t$64, i64 5
   store i64 %t$16, ptr %t$64$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -3508,7 +3508,7 @@ body_1_1:
   %t$11$fptr = inttoptr i64 %p$m to ptr
   %t$11$fgep = getelementptr inbounds i64, ptr %t$11$fptr, i64 4
   %t$11 = load i64, ptr %t$11$fgep
-  %t$12 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$8)
+  %t$12 = call i64 @str_compare(i64 %p$key, i64 %t$8)
   br label %arm_0_13
 arm_0_13:
   %t$15 = add i64 0, 0
@@ -3613,7 +3613,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$85$5 = getelementptr i64, ptr %t$85, i64 5
   store i64 %t$16, ptr %t$85$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -3958,7 +3958,7 @@ entry:
   %t$1 = alloca i64
   store i64 %p$raw, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @stdlib.bytes.to_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_to_utf8(i64 %p$raw)
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }
@@ -4027,7 +4027,7 @@ then_1:
   %t$8 = alloca i64
   store i64 %p$prefix, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @stdlib.string.length(i64 %p$prefix)
+  %t$2 = call i64 @str_len(i64 %p$prefix)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$3 = call i64 @stdlib.string.drop(i64 %t$2, i64 %p$raw)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)

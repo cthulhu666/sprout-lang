@@ -1013,7 +1013,7 @@ tco_loop:
   %t$23 = trunc i64 %t$1 to i1
   br i1 %t$23, label %then_2, label %else_2
 then_2:
-  %t$4 = call i64 @stdlib.linvec.set(i64 %p$j, i64 %p$x, i64 %p$v)
+  %t$4 = call i64 @stdlib.linvec.linvec_set(i64 %p$j, i64 %p$x, i64 %p$v)
   br label %join_2
 else_2:
   %t$5 = add i64 0, 1
@@ -1050,7 +1050,7 @@ ovfpanic_16:
   call i64 @panic(i64 %t$18)
   unreachable
 ovfok_16:
-  %t$19 = call i64 @stdlib.linvec.set(i64 %p$j, i64 %t$9, i64 %p$v)
+  %t$19 = call i64 @stdlib.linvec.linvec_set(i64 %p$j, i64 %t$9, i64 %p$v)
   %t$32 = getelementptr i64, ptr %t$30, i64 3
   call void @llvm.memset.p0.i64(ptr %t$32, i8 0, i64 8, i1 false)
   store i64 %p$less, ptr %t$24
@@ -1060,7 +1060,7 @@ ovfok_16:
   store i64 %t$19, ptr %t$28
   br label %tco_loop
 else_13:
-  %t$21 = call i64 @stdlib.linvec.set(i64 %p$j, i64 %p$x, i64 %p$v)
+  %t$21 = call i64 @stdlib.linvec.linvec_set(i64 %p$j, i64 %p$x, i64 %p$v)
   br label %join_13
 join_13:
   %t$14 = phi i64 [%t$21, %else_13]
@@ -1263,7 +1263,7 @@ ovfpanic_9:
   unreachable
 ovfok_9:
   %t$12 = call i64 @stdlib.sort.read(i64 %p$i, i64 %p$src)
-  %t$13 = call i64 @stdlib.linvec.set(i64 %p$k, i64 %t$12, i64 %p$dst)
+  %t$13 = call i64 @stdlib.linvec.linvec_set(i64 %p$k, i64 %t$12, i64 %p$dst)
   store i64 %p$src, ptr %t$16
   store i64 %t$5, ptr %t$17
   store i64 %p$stop, ptr %t$18
@@ -1395,7 +1395,7 @@ else_37:
   br label %join_37
 join_37:
   %t$38 = phi i64 [%t$13, %then_37], [%t$10, %else_37]
-  %t$40 = call i64 @stdlib.linvec.set(i64 %p$k, i64 %t$38, i64 %p$dst)
+  %t$40 = call i64 @stdlib.linvec.linvec_set(i64 %p$k, i64 %t$38, i64 %p$dst)
   %t$55 = getelementptr i64, ptr %t$53, i64 3
   call void @llvm.memset.p0.i64(ptr %t$55, i8 0, i64 16, i1 false)
   store i64 %p$less, ptr %t$44
@@ -1618,7 +1618,7 @@ arm_0_14:
   %t$25 = alloca i64
   store i64 %t$13, ptr %t$25
   %t$26 = call i64 @sprout_gc_push_i64_root(ptr %t$25)
-  %t$17 = call i64 @stdlib.linvec.new(i64 %t$0, i64 %t$13)
+  %t$17 = call i64 @vec_make_filled(i64 %t$0, i64 %t$13)
   %t$27 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$28 = alloca i64
   store i64 %t$17, ptr %t$28
@@ -1710,7 +1710,7 @@ ovfok_8:
   %t$12$s1 = getelementptr i64, ptr %t$12$ptr, i64 1
   store i64 %t$4, ptr %t$12$s1
   %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$13 = call i64 @stdlib.linvec.set(i64 %p$i, i64 %t$12, i64 %p$v)
+  %t$13 = call i64 @stdlib.linvec.linvec_set(i64 %p$i, i64 %t$12, i64 %p$v)
   %t$27 = getelementptr i64, ptr %t$22, i64 3
   call void @llvm.memset.p0.i64(ptr %t$27, i8 0, i64 8, i1 false)
   store i64 %p$key, ptr %t$16
@@ -1781,7 +1781,7 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$15 = call i64 @stdlib.linvec.set(i64 %p$i, i64 %t$10, i64 %p$out)
+  %t$15 = call i64 @stdlib.linvec.linvec_set(i64 %p$i, i64 %t$10, i64 %p$out)
   store i64 %p$pairs, ptr %t$18
   store i64 %t$12, ptr %t$19
   store i64 %p$n, ptr %t$20
@@ -1954,7 +1954,7 @@ entry:
   %t$122 = alloca i64
   store i64 %t$9, ptr %t$122
   %t$123 = call i64 @sprout_gc_push_i64_root(ptr %t$122)
-  %t$10 = call i64 @examples.wrap_sorted_vec.sort_of$spec_Int(i64 %t$9)
+  %t$10 = call i64 @stdlib.sort.sort$spec_Vec_Int(i64 %t$9)
   %t$124 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$11 = add i64 0, 8
   %t$12 = add i64 0, 4
@@ -2001,7 +2001,7 @@ entry:
   %t$139 = alloca i64
   store i64 %t$18, ptr %t$139
   %t$140 = call i64 @sprout_gc_push_i64_root(ptr %t$139)
-  %t$19 = call i64 @examples.wrap_sorted_vec.sort_of$spec_Int(i64 %t$18)
+  %t$19 = call i64 @stdlib.sort.sort$spec_Vec_Int(i64 %t$18)
   %t$141 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$142 = alloca i64
   store i64 %t$19, ptr %t$142
@@ -3164,7 +3164,7 @@ arm_0_14:
   %t$33 = alloca i64
   store i64 %t$16, ptr %t$33
   %t$34 = call i64 @sprout_gc_push_i64_root(ptr %t$33)
-  %t$18 = call i64 @stdlib.linvec.new(i64 %t$0, i64 %t$13)
+  %t$18 = call i64 @vec_make_filled(i64 %t$0, i64 %t$13)
   %t$35 = alloca i64
   store i64 %t$18, ptr %t$35
   %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
@@ -3180,7 +3180,7 @@ arm_0_14:
   br label %arm_0_21
 arm_0_21:
   %t$23 = add i64 0, 0
-  %t$24 = call i64 @stdlib.linvec.new(i64 %t$0, i64 %t$9)
+  %t$24 = call i64 @vec_make_filled(i64 %t$0, i64 %t$9)
   %t$41 = alloca i64
   store i64 %t$24, ptr %t$41
   %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)

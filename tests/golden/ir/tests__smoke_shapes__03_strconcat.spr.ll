@@ -162,7 +162,7 @@ entry:
   %t$8 = alloca i64
   store i64 %t$3, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @$entry.cat(i64 %t$1, i64 %t$3)
+  %t$4 = call i64 @__tc_Semigroup_String_append(i64 %t$1, i64 %t$3)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$5 = call i64 @print$spec_String(i64 %t$4)
   ret i64 %t$5

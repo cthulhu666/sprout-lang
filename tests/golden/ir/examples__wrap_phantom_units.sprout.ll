@@ -678,7 +678,8 @@ entry:
   %t$48 = alloca i64
   store i64 %t$5, ptr %t$48
   %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
-  %t$8 = call i64 @__tc_ToString_Double_to_string(i64 %t$7)
+  %t$8$a0 = bitcast i64 %t$7 to double
+  %t$8 = call i64 @double_to_string(double %t$8$a0)
   %t$9 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.1, i64 0, i32 1, i64 0
   %t$10 = ptrtoint ptr %t$9 to i64
   %t$50 = alloca i64
@@ -736,7 +737,8 @@ entry:
   %t$69 = alloca i64
   store i64 %t$18, ptr %t$69
   %t$70 = call i64 @sprout_gc_push_i64_root(ptr %t$69)
-  %t$21 = call i64 @__tc_ToString_Double_to_string(i64 %t$20)
+  %t$21$a0 = bitcast i64 %t$20 to double
+  %t$21 = call i64 @double_to_string(double %t$21$a0)
   %t$22 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.3, i64 0, i32 1, i64 0
   %t$23 = ptrtoint ptr %t$22 to i64
   %t$71 = alloca i64
@@ -796,7 +798,8 @@ entry:
   %t$90 = alloca i64
   store i64 %t$31, ptr %t$90
   %t$91 = call i64 @sprout_gc_push_i64_root(ptr %t$90)
-  %t$36 = call i64 @__tc_ToString_Double_to_string(i64 %t$35)
+  %t$36$a0 = bitcast i64 %t$35 to double
+  %t$36 = call i64 @double_to_string(double %t$36$a0)
   %t$37 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.5, i64 0, i32 1, i64 0
   %t$38 = ptrtoint ptr %t$37 to i64
   %t$92 = alloca i64

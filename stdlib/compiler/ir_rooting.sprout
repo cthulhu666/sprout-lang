@@ -1659,7 +1659,7 @@ fn calls_nonallocating_extern(op: sprout_ir.IROp) -> Bool =
 # The IR also has two ops that lower to a noreturn call plus `unreachable`: IRPanic
 # (`@panic`) and IRAbortMatch (`@sprout_abort_match`, noreturn in C and declared so).
 # `sprout_fail` and `sprout_abort_match` are never the name of an IRCall.
-fn is_noreturn_extern(fname: String) -> Bool =
+export fn is_noreturn_extern(fname: String) -> Bool =
   fname == "panic"
 
 fn op_never_returns(op: sprout_ir.IROp) -> Bool =

@@ -2015,7 +2015,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$63$5 = getelementptr i64, ptr %t$63, i64 5
   store i64 %t$16, ptr %t$63$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -2225,7 +2225,7 @@ body_1_1:
   %t$10$fptr = inttoptr i64 %p$pairs to ptr
   %t$10$fgep = getelementptr inbounds i64, ptr %t$10$fptr, i64 1
   %t$10 = load i64, ptr %t$10$fgep
-  %t$11 = call i64 @stdlib.json.encode$spec_stdlib_json_Json(i64 %t$9)
+  %t$11 = call i64 @__tc_stdlib.json.JsonEncode_stdlib_json_Json_encode_json(i64 %t$9)
   %t$17 = alloca i64
   store i64 %p$obj, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
@@ -2360,7 +2360,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$84$5 = getelementptr i64, ptr %t$84, i64 5
   store i64 %t$16, ptr %t$84$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0

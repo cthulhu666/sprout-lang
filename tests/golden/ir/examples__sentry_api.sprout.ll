@@ -11134,7 +11134,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$1, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$2 = call i64 @list_fold(i64 %t$0, i64 %t$1, i64 %p$xs)
+  %t$2 = call i64 @list_fold_go(i64 %t$0, i64 %t$1, i64 %p$xs)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$2
 }
@@ -11325,7 +11325,7 @@ entry:
   %t$6 = alloca i64
   store i64 %p$__tc_Zip_0_zip_with_values, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$1 = call i64 @zip_with(i64 %t$0, i64 %p$xs, i64 %p$ys, i64 %p$__tc_Zip_0_zip_with_values)
+  %t$1 = call i64 @__cm_Zip_zip_with_values(i64 %t$0, i64 %p$xs, i64 %p$ys, i64 %p$__tc_Zip_0_zip_with_values)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$1
 }
@@ -11446,7 +11446,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$0, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$3 = call i64 @fold_while(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$3 = call i64 @__cm_Foldable_fold_while_values(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 5)
   ret i64 %t$3
 }
@@ -11495,7 +11495,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$0, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$3 = call i64 @fold_while(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$3 = call i64 @__cm_Foldable_fold_while_values(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 5)
   ret i64 %t$3
 }
@@ -11585,7 +11585,7 @@ entry:
   %t$14 = alloca i64
   store i64 %t$2, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$3 = call i64 @fold_while(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$3 = call i64 @__cm_Foldable_fold_while_values(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$16 = call i64 @sprout_gc_pop_roots(i64 6)
   ret i64 %t$3
 }
@@ -11718,7 +11718,7 @@ entry:
   %t$26 = alloca i64
   store i64 %p$__tc_Foldable_0_fold_values, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$2 = call i64 @fold_while(i64 %p$step, i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$2 = call i64 @__cm_Foldable_fold_while_values(i64 %p$step, i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$28 = call i64 @sprout_gc_pop_roots(i64 4)
   br label %arm_0_3
 arm_0_3:
@@ -11946,7 +11946,7 @@ entry:
   %t$14 = alloca i64
   store i64 %t$2, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$3 = call i64 @fold_while(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$3 = call i64 @__cm_Foldable_fold_while_values(i64 %t$0, i64 %t$1, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$16 = call i64 @sprout_gc_pop_roots(i64 6)
   ret i64 %t$3
 }
@@ -12011,7 +12011,7 @@ entry:
   %t$11 = alloca i64
   store i64 %t$0, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$2 = call i64 @fold(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$2 = call i64 @__cm_Foldable_fold_values(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$13 = call i64 @sprout_gc_pop_roots(i64 5)
   ret i64 %t$2
 }
@@ -12153,7 +12153,7 @@ entry:
   %t$19 = alloca i64
   store i64 %t$2, ptr %t$19
   %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$3 = call i64 @fold(i64 %t$0, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$3 = call i64 @__cm_Foldable_fold_values(i64 %t$0, i64 %t$2, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$21 = call i64 @sprout_gc_pop_roots(i64 7)
   br label %arm_0_4
 arm_0_4:
@@ -12494,7 +12494,7 @@ entry:
   %t$19 = alloca i64
   store i64 %t$1, ptr %t$19
   %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$2 = call i64 @fold(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$2 = call i64 @__cm_Foldable_fold_values(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$21 = call i64 @sprout_gc_pop_roots(i64 7)
   %t$22 = alloca i64
   store i64 %t$2, ptr %t$22
@@ -12572,7 +12572,7 @@ entry:
   %t$19 = alloca i64
   store i64 %t$1, ptr %t$19
   %t$20 = call i64 @sprout_gc_push_i64_root(ptr %t$19)
-  %t$2 = call i64 @fold(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$2 = call i64 @__cm_Foldable_fold_values(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$21 = call i64 @sprout_gc_pop_roots(i64 7)
   %t$22 = alloca i64
   store i64 %t$2, ptr %t$22
@@ -12748,7 +12748,7 @@ entry:
   %t$16 = alloca i64
   store i64 %p$__tc_Foldable_1_fold_values, ptr %t$16
   %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$0 = call i64 @map(i64 %p$f, i64 %p$xs, i64 %p$__tc_Functor_0_fmap)
+  %t$0 = call i64 @__cm_Functor_fmap(i64 %p$f, i64 %p$xs, i64 %p$__tc_Functor_0_fmap)
   %t$18 = alloca i64
   store i64 %t$0, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
@@ -14802,7 +14802,7 @@ entry:
   %t$11 = alloca i64
   store i64 %t$1, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$2 = call i64 @fold(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$2 = call i64 @__cm_Foldable_fold_values(i64 %t$0, i64 %t$1, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$13 = call i64 @sprout_gc_pop_roots(i64 4)
   %t$14 = alloca i64
   store i64 %t$2, ptr %t$14
@@ -18133,7 +18133,7 @@ then_3:
   %t$5 = call i64 @stdlib.bytes.empty()
   br label %join_3
 else_3:
-  %t$6 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$6 = call i64 @bytes_length(i64 %p$value)
   %t$7 = icmp sge i64 %p$$l_count, %t$6
   %t$8 = zext i1 %t$7 to i64
   %t$13 = trunc i64 %t$8 to i1
@@ -18142,7 +18142,7 @@ then_9:
   br label %join_9
 else_9:
   %t$11 = add i64 0, 0
-  %t$12 = call i64 @stdlib.bytes.slice(i64 %t$11, i64 %p$$l_count, i64 %p$value)
+  %t$12 = call i64 @bytes_slice(i64 %p$value, i64 %t$11, i64 %p$$l_count)
   br label %join_9
 join_9:
   %t$10 = phi i64 [%p$value, %then_9], [%t$12, %else_9]
@@ -18168,7 +18168,7 @@ entry:
 then_3:
   br label %join_3
 else_3:
-  %t$5 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$5 = call i64 @bytes_length(i64 %p$value)
   %t$6 = icmp sge i64 %p$$l_count, %t$5
   %t$7 = zext i1 %t$6 to i64
   %t$16 = trunc i64 %t$7 to i1
@@ -18177,7 +18177,7 @@ then_8:
   %t$10 = call i64 @stdlib.bytes.empty()
   br label %join_8
 else_8:
-  %t$11 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$11 = call i64 @bytes_length(i64 %p$value)
   %t$12$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$11, i64 %p$$l_count)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -18188,7 +18188,7 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$15 = call i64 @stdlib.bytes.slice(i64 %p$$l_count, i64 %t$12, i64 %p$value)
+  %t$15 = call i64 @bytes_slice(i64 %p$value, i64 %p$$l_count, i64 %t$12)
   br label %join_8
 join_8:
   %t$9 = phi i64 [%t$10, %then_8], [%t$15, %ovfok_12]
@@ -18228,7 +18228,7 @@ ovfok_9:
   %t$13 = alloca i64
   store i64 %p$value, ptr %t$13
   %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$12 = call i64 @stdlib.bytes.slice(i64 %t$4, i64 %t$9, i64 %p$value)
+  %t$12 = call i64 @bytes_slice(i64 %p$value, i64 %t$4, i64 %t$9)
   %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_7
 arm_1_7:
@@ -18255,7 +18255,7 @@ then_3:
   %t$5 = call i64 @stdlib.bytes.empty()
   br label %join_3
 else_3:
-  %t$6 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$6 = call i64 @bytes_length(i64 %p$value)
   %t$7 = icmp sge i64 %p$$l_count, %t$6
   %t$8 = zext i1 %t$7 to i64
   %t$16 = trunc i64 %t$8 to i1
@@ -18263,7 +18263,7 @@ else_3:
 then_9:
   br label %join_9
 else_9:
-  %t$11 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$11 = call i64 @bytes_length(i64 %p$value)
   %t$12$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$11, i64 %p$$l_count)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
   %t$12$ovf = extractvalue { i64, i1 } %t$12$agg, 1
@@ -18274,7 +18274,7 @@ ovfpanic_12:
   call i64 @panic(i64 %t$14)
   unreachable
 ovfok_12:
-  %t$15 = call i64 @stdlib.bytes.slice(i64 %t$12, i64 %p$$l_count, i64 %p$value)
+  %t$15 = call i64 @bytes_slice(i64 %p$value, i64 %t$12, i64 %p$$l_count)
   br label %join_9
 join_9:
   %t$10 = phi i64 [%p$value, %then_9], [%t$15, %ovfok_12]
@@ -18300,7 +18300,7 @@ entry:
 then_3:
   br label %join_3
 else_3:
-  %t$5 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$5 = call i64 @bytes_length(i64 %p$value)
   %t$6 = icmp sge i64 %p$$l_count, %t$5
   %t$7 = zext i1 %t$6 to i64
   %t$17 = trunc i64 %t$7 to i1
@@ -18310,7 +18310,7 @@ then_8:
   br label %join_8
 else_8:
   %t$11 = add i64 0, 0
-  %t$12 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$12 = call i64 @bytes_length(i64 %p$value)
   %t$13$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$12, i64 %p$$l_count)
   %t$13 = extractvalue { i64, i1 } %t$13$agg, 0
   %t$13$ovf = extractvalue { i64, i1 } %t$13$agg, 1
@@ -18321,7 +18321,7 @@ ovfpanic_13:
   call i64 @panic(i64 %t$15)
   unreachable
 ovfok_13:
-  %t$16 = call i64 @stdlib.bytes.slice(i64 %t$11, i64 %t$13, i64 %p$value)
+  %t$16 = call i64 @bytes_slice(i64 %p$value, i64 %t$11, i64 %t$13)
   br label %join_8
 join_8:
   %t$9 = phi i64 [%t$10, %then_8], [%t$16, %ovfok_13]
@@ -18432,11 +18432,11 @@ entry:
 
 define i64 @stdlib.bytes.builder_byte(i64 %p$value) {
 entry:
-  %t$0 = call i64 @stdlib.bytes.singleton(i64 %p$value)
+  %t$0 = call i64 @bytes_singleton(i64 %p$value)
   %t$2 = alloca i64
   store i64 %t$0, ptr %t$2
   %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$1 = call i64 @stdlib.bytes.builder_bytes(i64 %t$0)
+  %t$1 = call i64 @bytes_builder_bytes(i64 %t$0)
   %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$1
 }
@@ -18581,7 +18581,7 @@ ntest_6:
   %t$34 = alloca i64
   store i64 %t$11, ptr %t$34
   %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
-  %t$12 = call i64 @stdlib.bytes.builder_append(i64 %t$5, i64 %t$10)
+  %t$12 = call i64 @bytes_builder_append(i64 %t$5, i64 %t$10)
   %t$36 = alloca i64
   store i64 %t$12, ptr %t$36
   %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
@@ -18712,16 +18712,16 @@ divovfpanic_1:
 divok_1:
   %t$8 = sdiv i64 %p$value, %t$0
   %t$9 = call i64 @stdlib.bytes.mod_256(i64 %t$8)
-  %t$10 = call i64 @stdlib.bytes.singleton(i64 %t$9)
+  %t$10 = call i64 @bytes_singleton(i64 %t$9)
   %t$11 = call i64 @stdlib.bytes.mod_256(i64 %p$value)
   %t$14 = alloca i64
   store i64 %t$10, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$12 = call i64 @stdlib.bytes.singleton(i64 %t$11)
+  %t$12 = call i64 @bytes_singleton(i64 %t$11)
   %t$16 = alloca i64
   store i64 %t$12, ptr %t$16
   %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
-  %t$13 = call i64 @stdlib.bytes.append(i64 %t$10, i64 %t$12)
+  %t$13 = call i64 @bytes_append(i64 %t$10, i64 %t$12)
   %t$18 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$13
 }
@@ -18753,7 +18753,7 @@ divovfpanic_1:
 divok_1:
   %t$8 = sdiv i64 %p$value, %t$0
   %t$9 = call i64 @stdlib.bytes.mod_256(i64 %t$8)
-  %t$10 = call i64 @stdlib.bytes.singleton(i64 %t$9)
+  %t$10 = call i64 @bytes_singleton(i64 %t$9)
   %t$38$0 = getelementptr i64, ptr %t$38, i64 0
   store i64 %t$10, ptr %t$38$0
   %t$11 = add i64 0, 65536
@@ -18778,7 +18778,7 @@ divovfpanic_12:
 divok_12:
   %t$19 = sdiv i64 %p$value, %t$11
   %t$20 = call i64 @stdlib.bytes.mod_256(i64 %t$19)
-  %t$21 = call i64 @stdlib.bytes.singleton(i64 %t$20)
+  %t$21 = call i64 @bytes_singleton(i64 %t$20)
   %t$38$1 = getelementptr i64, ptr %t$38, i64 1
   store i64 %t$21, ptr %t$38$1
   %t$22 = add i64 0, 256
@@ -18803,26 +18803,26 @@ divovfpanic_23:
 divok_23:
   %t$30 = sdiv i64 %p$value, %t$22
   %t$31 = call i64 @stdlib.bytes.mod_256(i64 %t$30)
-  %t$32 = call i64 @stdlib.bytes.singleton(i64 %t$31)
+  %t$32 = call i64 @bytes_singleton(i64 %t$31)
   %t$33 = call i64 @stdlib.bytes.mod_256(i64 %p$value)
   %t$40 = alloca i64
   store i64 %t$32, ptr %t$40
   %t$41 = call i64 @sprout_gc_push_i64_root(ptr %t$40)
-  %t$34 = call i64 @stdlib.bytes.singleton(i64 %t$33)
+  %t$34 = call i64 @bytes_singleton(i64 %t$33)
   %t$42 = alloca i64
   store i64 %t$34, ptr %t$42
   %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
-  %t$35 = call i64 @stdlib.bytes.append(i64 %t$32, i64 %t$34)
+  %t$35 = call i64 @bytes_append(i64 %t$32, i64 %t$34)
   %t$44 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$45 = alloca i64
   store i64 %t$35, ptr %t$45
   %t$46 = call i64 @sprout_gc_push_i64_root(ptr %t$45)
-  %t$36 = call i64 @stdlib.bytes.append(i64 %t$21, i64 %t$35)
+  %t$36 = call i64 @bytes_append(i64 %t$21, i64 %t$35)
   %t$47 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$48 = alloca i64
   store i64 %t$36, ptr %t$48
   %t$49 = call i64 @sprout_gc_push_i64_root(ptr %t$48)
-  %t$37 = call i64 @stdlib.bytes.append(i64 %t$10, i64 %t$36)
+  %t$37 = call i64 @bytes_append(i64 %t$10, i64 %t$36)
   %t$50 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$37
@@ -19200,7 +19200,7 @@ entry:
   store i64 %p$needle, ptr %t$15$0
   %t$15$1 = getelementptr i64, ptr %t$15, i64 1
   store i64 %p$haystack, ptr %t$15$1
-  %t$0 = call i64 @stdlib.bytes.length(i64 %p$needle)
+  %t$0 = call i64 @bytes_length(i64 %p$needle)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
@@ -19215,7 +19215,7 @@ else_6:
   br label %join_6
 join_6:
   %t$7 = phi i64 [%t$8, %then_6], [%p$start, %else_6]
-  %t$10 = call i64 @stdlib.bytes.length(i64 %p$haystack)
+  %t$10 = call i64 @bytes_length(i64 %p$haystack)
   %t$11$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$10, i64 %t$0)
   %t$11 = extractvalue { i64, i1 } %t$11$agg, 0
   %t$11$ovf = extractvalue { i64, i1 } %t$11$agg, 1
@@ -19319,7 +19319,7 @@ entry:
   store i64 %p$hit, ptr %t$20$0
   %t$20$1 = getelementptr i64, ptr %t$20, i64 1
   store i64 %p$value, ptr %t$20$1
-  %t$0 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$0 = call i64 @bytes_length(i64 %p$value)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
@@ -19486,17 +19486,17 @@ entry:
   %t$4 = alloca i64
   store i64 %p$raw, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$1 = add i64 0, 0
   %t$7 = alloca i64
   store i64 %t$0, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$2 = call i64 @stdlib.bytes.singleton(i64 %t$1)
+  %t$2 = call i64 @bytes_singleton(i64 %t$1)
   %t$9 = alloca i64
   store i64 %t$2, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$3 = call i64 @stdlib.bytes.append(i64 %t$0, i64 %t$2)
+  %t$3 = call i64 @bytes_append(i64 %t$0, i64 %t$2)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$3
 }
@@ -19508,14 +19508,14 @@ entry:
   %t$6 = alloca i64
   store i64 %p$value, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$2 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$2 = call i64 @bytes_length(i64 %p$value)
   %t$3 = call i64 @stdlib.bytes.c_string_len_from(i64 %p$value, i64 %t$1, i64 %t$2)
-  %t$4 = call i64 @stdlib.bytes.slice(i64 %t$0, i64 %t$3, i64 %p$value)
+  %t$4 = call i64 @bytes_slice(i64 %p$value, i64 %t$0, i64 %t$3)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$9 = alloca i64
   store i64 %t$4, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$5 = call i64 @stdlib.bytes.to_string(i64 %t$4)
+  %t$5 = call i64 @bytes_to_utf8(i64 %t$4)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$5
 }
@@ -19989,14 +19989,14 @@ entry:
   %t$10 = alloca i64
   store i64 %p$s, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$s)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$s)
   %t$8$0 = getelementptr i64, ptr %t$8, i64 0
   store i64 %t$0, ptr %t$8$0
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
-  %t$4 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$4 = call i64 @bytes_length(i64 %t$0)
   %t$5 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$13 = alloca i64
   store i64 %t$5, ptr %t$13
@@ -20070,7 +20070,7 @@ entry:
   %t$9 = call i64 @sprout_gc_push_scan_root(ptr %t$8, i64 8)
   %t$8$0 = getelementptr i64, ptr %t$8, i64 0
   store i64 %p$b, ptr %t$8$0
-  %t$0 = call i64 @stdlib.unicode.utf8.seq_length(i64 %p$b0) noinline
+  %t$0 = call i64 @utf8_lead_width(i64 %p$b0) noinline
   %t$1$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$0)
   %t$1 = extractvalue { i64, i1 } %t$1$agg, 0
   %t$1$ovf = extractvalue { i64, i1 } %t$1$agg, 1
@@ -20545,7 +20545,7 @@ else_15:
   %t$19 = call i64 @stdlib.string.slice(i64 %t$18, i64 %t$0, i64 %p$raw)
   %t$29$2 = getelementptr i64, ptr %t$29, i64 2
   store i64 %t$19, ptr %t$29$2
-  %t$20 = call i64 @stdlib.string.length(i64 %p$sep)
+  %t$20 = call i64 @str_len(i64 %p$sep)
   %t$21$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$0, i64 %t$20)
   %t$21 = extractvalue { i64, i1 } %t$21$agg, 0
   %t$21$ovf = extractvalue { i64, i1 } %t$21$agg, 1
@@ -20798,7 +20798,7 @@ entry:
 then_3:
   br label %join_3
 else_3:
-  %t$5 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$5 = call i64 @str_len(i64 %p$raw)
   %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$5, i64 %p$$l_count)
   %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
   %t$6$ovf = extractvalue { i64, i1 } %t$6$agg, 1
@@ -20874,7 +20874,7 @@ then_3:
   %t$6 = ptrtoint ptr %t$5 to i64
   br label %join_3
 else_3:
-  %t$7 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$7 = call i64 @str_len(i64 %p$raw)
   %t$8$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$7, i64 %p$$l_count)
   %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
   %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
@@ -20909,7 +20909,7 @@ then_3:
   br label %join_3
 else_3:
   %t$5 = add i64 0, 0
-  %t$6 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$6 = call i64 @str_len(i64 %p$raw)
   %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$6, i64 %p$$l_count)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
@@ -21623,13 +21623,13 @@ entry:
   %t$11 = alloca i64
   store i64 %p$raw, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$9$0 = getelementptr i64, ptr %t$9, i64 0
   store i64 %t$0, ptr %t$9$0
   %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
-  %t$3 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$3 = call i64 @bytes_length(i64 %t$0)
   br label %arm_0_4
 arm_0_4:
   %t$6 = add i64 0, 0
@@ -21659,14 +21659,14 @@ entry:
   %t$17 = alloca i64
   store i64 %p$raw, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$15$0 = getelementptr i64, ptr %t$15, i64 0
   store i64 %t$0, ptr %t$15$0
   %t$19 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
-  %t$4 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$4 = call i64 @bytes_length(i64 %t$0)
   %t$5 = add i64 0, 1
   %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$4, i64 %t$5)
   %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
@@ -21709,13 +21709,13 @@ entry:
   %t$31 = alloca i64
   store i64 %p$raw, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$29$0 = getelementptr i64, ptr %t$29, i64 0
   store i64 %t$0, ptr %t$29$0
   %t$33 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
-  %t$3 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$3 = call i64 @bytes_length(i64 %t$0)
   br label %arm_0_4
 arm_0_4:
   %t$6 = add i64 0, 0
@@ -21831,12 +21831,12 @@ entry:
   %t$21 = call i64 @sprout_gc_push_scan_root(ptr %t$20, i64 16)
   %t$20$0 = getelementptr i64, ptr %t$20, i64 0
   store i64 %p$raw, ptr %t$20$0
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$20$1 = getelementptr i64, ptr %t$20, i64 1
   store i64 %t$0, ptr %t$20$1
   br label %arm_0_1
 arm_0_1:
-  %t$3 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$3 = call i64 @bytes_length(i64 %t$0)
   br label %arm_0_4
 arm_0_4:
   %t$6 = add i64 0, 0
@@ -22125,7 +22125,7 @@ ovfpanic_2:
   call i64 @panic(i64 %t$4)
   unreachable
 ovfok_2:
-  %t$5 = call i64 @stdlib.bytes.singleton(i64 %t$2)
+  %t$5 = call i64 @bytes_singleton(i64 %t$2)
   %t$6 = add i64 0, 0
   %t$7 = add i64 0, 1
   %t$9 = alloca i64
@@ -22161,7 +22161,7 @@ then_1:
   %t$10 = alloca i64
   store i64 %p$prefix, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$3 = call i64 @stdlib.string.length(i64 %p$prefix)
+  %t$3 = call i64 @str_len(i64 %p$prefix)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4 = call i64 @stdlib.string.drop(i64 %t$3, i64 %p$raw)
   %t$13 = alloca i64
@@ -22195,7 +22195,7 @@ entry:
   %t$7 = trunc i64 %t$0 to i1
   br i1 %t$7, label %then_1, label %else_1
 then_1:
-  %t$3 = call i64 @stdlib.string.length(i64 %p$suffix)
+  %t$3 = call i64 @str_len(i64 %p$suffix)
   %t$4 = call i64 @stdlib.string.drop_last(i64 %t$3, i64 %p$raw)
   %t$10 = alloca i64
   store i64 %t$4, ptr %t$10
@@ -22251,7 +22251,7 @@ body_1_6:
   %t$13 = call i64 @stdlib.string.take(i64 %t$5, i64 %p$raw)
   %t$22$2 = getelementptr i64, ptr %t$22, i64 2
   store i64 %t$13, ptr %t$22$2
-  %t$14 = call i64 @stdlib.string.length(i64 %p$sep)
+  %t$14 = call i64 @str_len(i64 %p$sep)
   %t$15$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$5, i64 %t$14)
   %t$15 = extractvalue { i64, i1 } %t$15$agg, 0
   %t$15$ovf = extractvalue { i64, i1 } %t$15$agg, 1
@@ -22627,7 +22627,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold(i64 %t$5, i64 %t$6, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$7 = call i64 @__cm_Foldable_fold_values(i64 %t$5, i64 %t$6, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -22657,7 +22657,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold(i64 %t$10, i64 %t$11, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
+  %t$12 = call i64 @__cm_Foldable_fold_values(i64 %t$10, i64 %t$11, i64 %p$xs, i64 %p$__tc_Foldable_0_fold_values, i64 %p$__tc_Foldable_0_fold_while_values)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -23078,14 +23078,14 @@ entry:
   %t$11 = alloca i64
   store i64 %p$raw, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$9$0 = getelementptr i64, ptr %t$9, i64 0
   store i64 %t$0, ptr %t$9$0
   %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
-  %t$4 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$4 = call i64 @bytes_length(i64 %t$0)
   %t$5 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$14 = alloca i64
   store i64 %t$5, ptr %t$14
@@ -23140,7 +23140,7 @@ then_2:
 else_2:
   %t$4 = add i64 0, 0
   %t$5 = call i64 @stdlib.bytes.get_or(i64 %p$i, i64 %t$4, i64 %p$b)
-  %t$6 = call i64 @stdlib.unicode.utf8.seq_length(i64 %t$5)
+  %t$6 = call i64 @utf8_lead_width(i64 %t$5)
   %t$7$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$i, i64 %t$6)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
@@ -23178,14 +23178,14 @@ entry:
   %t$11 = alloca i64
   store i64 %p$raw, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$9$0 = getelementptr i64, ptr %t$9, i64 0
   store i64 %t$0, ptr %t$9$0
   %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
-  %t$4 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$4 = call i64 @bytes_length(i64 %t$0)
   %t$5 = call i64 @sprout_alloc_obj(i64 5, i64 0)
   %t$14 = alloca i64
   store i64 %t$5, ptr %t$14
@@ -23583,7 +23583,7 @@ then_2:
   %t$9 = alloca i64
   store i64 %p$raw, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$5 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$5 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$12 = alloca i64
   store i64 %t$5, ptr %t$12
@@ -23646,12 +23646,12 @@ entry:
   %t$50 = call i64 @sprout_gc_push_scan_root(ptr %t$49, i64 16)
   %t$49$0 = getelementptr i64, ptr %t$49, i64 0
   store i64 %p$raw, ptr %t$49$0
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$49$1 = getelementptr i64, ptr %t$49, i64 1
   store i64 %t$0, ptr %t$49$1
   br label %arm_0_1
 arm_0_1:
-  %t$3 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$3 = call i64 @bytes_length(i64 %t$0)
   %t$4 = add i64 0, 8
   %t$5 = icmp eq i64 %t$3, %t$4
   %t$6 = zext i1 %t$5 to i64
@@ -23781,7 +23781,7 @@ join_1:
   br i1 %t$13, label %then_7, label %else_7
 then_7:
   %t$9 = ptrtoint ptr getelementptr inbounds (i8, ptr @__sprout_sclo.__sprout_ir_eta_stdlib.http.target_byte_35, i64 8) to i64
-  %t$10 = call i64 @stdlib.bytes.from_string(i64 %p$target)
+  %t$10 = call i64 @bytes_from_utf8(i64 %p$target)
   %t$28 = alloca i64
   store i64 %t$10, ptr %t$28
   %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
@@ -24791,7 +24791,7 @@ entry:
   %t$2 = alloca i64
   store i64 %t$0, ptr %t$2
   %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$1 = call i64 @stdlib.bytes.to_string(i64 %t$0)
+  %t$1 = call i64 @bytes_to_utf8(i64 %t$0)
   %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$1
 }
@@ -29680,7 +29680,7 @@ body_1_1:
   %t$24 = alloca i64
   store i64 %t$10, ptr %t$24
   %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
-  %t$11 = call i64 @stdlib.json.encode(i64 %t$9, i64 %p$__tc_stdlib.json.JsonEncode_0_encode_json)
+  %t$11 = call i64 @__cm_stdlib.json.JsonEncode_encode_json(i64 %t$9, i64 %p$__tc_stdlib.json.JsonEncode_0_encode_json)
   %t$26 = alloca i64
   store i64 %t$11, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
@@ -29806,7 +29806,7 @@ ovfok_16:
   %t$31 = alloca i64
   store i64 %t$14, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$19 = call i64 @stdlib.json.encode(i64 %t$14, i64 %p$__tc_stdlib.json.JsonEncode_0_encode_json)
+  %t$19 = call i64 @__cm_stdlib.json.JsonEncode_encode_json(i64 %t$14, i64 %p$__tc_stdlib.json.JsonEncode_0_encode_json)
   %t$33 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$34 = alloca i64
   store i64 %t$19, ptr %t$34
@@ -30314,7 +30314,7 @@ entry:
   %t$7 = alloca i64
   store i64 %p$url, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$1 = call i64 @stdlib.bytes.from_string(i64 %p$url)
+  %t$1 = call i64 @bytes_from_utf8(i64 %p$url)
   %t$9 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$10 = alloca i64
   store i64 %t$1, ptr %t$10
@@ -30477,7 +30477,7 @@ arm_0_4:
   %t$7 = icmp eq i64 %t$2, %t$6
   br i1 %t$7, label %body_0_4, label %arm_1_4
 body_0_4:
-  %t$8 = call i64 @stdlib.bytes.length(i64 %p$encoded)
+  %t$8 = call i64 @bytes_length(i64 %p$encoded)
   %t$9 = call i64 @stdlib.http_client.end_after_ows(i64 %p$encoded, i64 %t$8)
   %t$10 = call i64 @stdlib.bytes.slice_between(i64 %t$3, i64 %t$9, i64 %p$encoded)
   %t$23 = alloca i64
@@ -30534,7 +30534,7 @@ entry:
   %t$24 = alloca i64
   store i64 %p$value, ptr %t$24
   %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$value)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$value)
   %t$22$1 = getelementptr i64, ptr %t$22, i64 1
   store i64 %t$0, ptr %t$22$1
   %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
@@ -31586,7 +31586,7 @@ entry:
   %t$14 = call i64 @sprout_gc_push_scan_root(ptr %t$13, i64 8)
   %t$13$0 = getelementptr i64, ptr %t$13, i64 0
   store i64 %p$body, ptr %t$13$0
-  %t$0 = call i64 @stdlib.string.length(i64 %p$body)
+  %t$0 = call i64 @str_len(i64 %p$body)
   %t$1 = load i64, ptr @examples.sentry_api.preview_limit
   %t$2 = icmp sle i64 %t$0, %t$1
   %t$3 = zext i1 %t$2 to i64
@@ -32061,7 +32061,7 @@ entry:
   %t$9 = alloca i64
   store i64 %t$1, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$2 = call i64 @list_fold$fn_0_examples_sentry_api_decode_issue_array_lam0(i64 %t$0, i64 %t$1)
+  %t$2 = call i64 @list_fold_go$fn_0_examples_sentry_api_decode_issue_array_lam0(i64 %t$0, i64 %t$1)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 3)
   %t$12 = alloca i64
   store i64 %t$2, ptr %t$12
@@ -32521,7 +32521,7 @@ entry:
   %t$28 = alloca i64
   store i64 %t$6, ptr %t$28
   %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
-  %t$7 = call i64 @and_then$spec_Result_stdlib_http_HttpError(i64 %t$0, i64 %t$6)
+  %t$7 = call i64 @__tc_Monad_Result_e_flat_map(i64 %t$0, i64 %t$6)
   %t$30 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$7
 }
@@ -32553,7 +32553,7 @@ entry:
   %t$10 = alloca i64
   store i64 %t$1, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$2 = call i64 @map$spec_Result_stdlib_http_HttpError(i64 %t$0, i64 %t$1)
+  %t$2 = call i64 @__tc_Functor_Result_e_fmap(i64 %t$0, i64 %t$1)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -32600,7 +32600,7 @@ entry:
   %t$26 = alloca i64
   store i64 %t$6, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$7 = call i64 @and_then$spec_Result_stdlib_http_HttpError(i64 %t$0, i64 %t$6)
+  %t$7 = call i64 @__tc_Monad_Result_e_flat_map(i64 %t$0, i64 %t$6)
   %t$28 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$7
 }
@@ -32629,7 +32629,7 @@ entry:
   %t$8 = alloca i64
   store i64 %t$1, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @map$spec_Result_stdlib_http_HttpError(i64 %t$0, i64 %t$1)
+  %t$2 = call i64 @__tc_Functor_Result_e_fmap(i64 %t$0, i64 %t$1)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$2
 }
@@ -32819,7 +32819,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold$spec_List(i64 %t$5, i64 %t$6, i64 %p$xs)
+  %t$7 = call i64 @list_fold_go(i64 %t$5, i64 %t$6, i64 %p$xs)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -32849,7 +32849,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold$spec_List(i64 %t$10, i64 %t$11, i64 %p$xs)
+  %t$12 = call i64 @list_fold_go(i64 %t$10, i64 %t$11, i64 %p$xs)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -32926,7 +32926,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold$spec_Vec(i64 %t$5, i64 %t$6, i64 %p$xs)
+  %t$7 = call i64 @vec_fold(i64 %t$5, i64 %t$6, i64 %p$xs)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -32956,7 +32956,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold$spec_Vec(i64 %t$10, i64 %t$11, i64 %p$xs)
+  %t$12 = call i64 @vec_fold(i64 %t$10, i64 %t$11, i64 %p$xs)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -33128,7 +33128,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$63$5 = getelementptr i64, ptr %t$63, i64 5
   store i64 %t$16, ptr %t$63$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -33313,7 +33313,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -33329,7 +33329,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_Vec_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @vec_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -33552,7 +33552,7 @@ body_1_1:
   %t$17 = alloca i64
   store i64 %t$9, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
-  %t$10 = call i64 @examples.sentry_api.parse_json_text$lam0(i64 %p$$c0_body, i64 %t$9)
+  %t$10 = call i64 @examples.sentry_api.json_error_with_preview(i64 %p$$c0_body, i64 %t$9)
   %t$19 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$20 = alloca i64
   store i64 %t$10, ptr %t$20
@@ -33970,7 +33970,7 @@ body_1_1:
   %t$26 = alloca i64
   store i64 %t$10, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
-  %t$11 = call i64 @map2_list$lam0(i64 %p$$c0_g, i64 %p$$c0_ys, i64 %t$9)
+  %t$11 = call i64 @list_map$fn_0_map2_list_lam1(i64 %p$$c0_g, i64 %t$9, i64 %p$$c0_ys)
   %t$28 = alloca i64
   store i64 %t$11, ptr %t$28
   %t$29 = call i64 @sprout_gc_push_i64_root(ptr %t$28)
@@ -35377,7 +35377,7 @@ then_4:
   %t$18 = alloca i64
   store i64 %t$7, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$8 = call i64 @__tc_Eq_List_a_eq(i64 %t$6, i64 %t$7, i64 %p$__tc_Eq_0_eq)
+  %t$8 = call i64 @list_eq(i64 %t$6, i64 %t$7, i64 %p$__tc_Eq_0_eq)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 2)
   br label %join_4
 else_4:
@@ -36585,7 +36585,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -36698,7 +36698,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$g, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @map2_list(i64 %p$g, i64 %p$xs, i64 %p$ys)
+  %t$0 = call i64 @list_flat_map$fn_0_map2_list_lam0(i64 %p$g, i64 %p$ys, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -37380,7 +37380,7 @@ entry:
   %t$9 = alloca i64
   store i64 %t$1, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$2 = call i64 @__tc_Semigroup_Dict_k_v_append(i64 %p$acc, i64 %p$d, i64 %t$1, i64 %t$0)
+  %t$2 = call i64 @dtree_union(i64 %p$acc, i64 %p$d, i64 %t$1, i64 %t$0)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 4)
   ret i64 %t$2
 }
@@ -37411,7 +37411,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$1, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$2 = call i64 @list_fold(i64 %t$0, i64 %t$1, i64 %p$xs)
+  %t$2 = call i64 @list_fold_go(i64 %t$0, i64 %t$1, i64 %p$xs)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$2
 }
@@ -37492,7 +37492,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$1, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$2 = call i64 @list_fold(i64 %t$0, i64 %t$1, i64 %p$xs)
+  %t$2 = call i64 @list_fold_go(i64 %t$0, i64 %t$1, i64 %p$xs)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$2
 }
@@ -38312,8 +38312,8 @@ entry:
   store i64 %p$left, ptr %t$12$0
   %t$12$1 = getelementptr i64, ptr %t$12, i64 1
   store i64 %p$right, ptr %t$12$1
-  %t$0 = call i64 @stdlib.bytes.length(i64 %p$left)
-  %t$1 = call i64 @stdlib.bytes.length(i64 %p$right)
+  %t$0 = call i64 @bytes_length(i64 %p$left)
+  %t$1 = call i64 @bytes_length(i64 %p$right)
   %t$2 = icmp eq i64 %t$0, %t$1
   %t$3 = zext i1 %t$2 to i64
   %t$11 = trunc i64 %t$3 to i1
@@ -38321,7 +38321,7 @@ entry:
 then_4:
   %t$6 = add i64 0, 0
   %t$7 = add i64 0, 0
-  %t$8 = call i64 @stdlib.bytes.length(i64 %p$left)
+  %t$8 = call i64 @bytes_length(i64 %p$left)
   %t$9 = call i64 @stdlib.bytes.matches_at(i64 %p$left, i64 %p$right, i64 %t$6, i64 %t$7, i64 %t$8)
   br label %join_4
 else_4:
@@ -39932,7 +39932,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$84$5 = getelementptr i64, ptr %t$84, i64 5
   store i64 %t$16, ptr %t$84$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -41440,7 +41440,7 @@ entry:
   store i64 %p$hit, ptr %t$31$0
   %t$31$1 = getelementptr i64, ptr %t$31, i64 1
   store i64 %p$value, ptr %t$31$1
-  %t$0 = call i64 @stdlib.bytes.length(i64 %p$value)
+  %t$0 = call i64 @bytes_length(i64 %p$value)
   br label %arm_0_1
 arm_0_1:
   %t$3 = add i64 0, 0
@@ -41785,7 +41785,7 @@ entry:
   %t$9 = alloca i64
   store i64 %p$url, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$1 = call i64 @stdlib.bytes.from_string(i64 %p$url)
+  %t$1 = call i64 @bytes_from_utf8(i64 %p$url)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$12 = alloca i64
   store i64 %t$1, ptr %t$12
@@ -41823,7 +41823,7 @@ entry:
   %t$35 = alloca i64
   store i64 %p$value, ptr %t$35
   %t$36 = call i64 @sprout_gc_push_i64_root(ptr %t$35)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$value)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$value)
   %t$33$1 = getelementptr i64, ptr %t$33, i64 1
   store i64 %t$0, ptr %t$33$1
   %t$37 = call i64 @sprout_gc_pop_roots(i64 1)
@@ -42591,7 +42591,7 @@ body_1_0:
   %t$14 = alloca i64
   store i64 %p$$c0_body, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$7 = call i64 @examples.sentry_api.parse_json_text$lam0(i64 %p$$c0_body, i64 %p$r$val)
+  %t$7 = call i64 @examples.sentry_api.json_error_with_preview(i64 %p$$c0_body, i64 %p$r$val)
   %t$16 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$17 = alloca i64
   store i64 %t$7, ptr %t$17

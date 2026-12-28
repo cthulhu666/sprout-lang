@@ -134,8 +134,9 @@ pass `add` straight to `fold`, so removal is the expected outcome.
 **D4. `product_by` ships.** Demand is two sites, but it costs two lines and keeps the
 `sum`/`product` and `min_by`/`max_by` pairs complete.
 
-**D5. `vec_sum` / `vec_sum_by` stay until BACKLOG P2 _Pure forwarders pay GC rooting_ (or the
-broader _Calls to Sprout functions root their operands_) lands.** collections-surface §6 removes
+**D5. `vec_sum` / `vec_sum_by` stay until the `fwd` pass
+([forwarder-retarget-v0.md](forwarder-retarget-v0.md)) is re-measured against them, or the broader
+_Calls to Sprout functions root their operands_ lands.** collections-surface §6 removes
 them "after re-measure"; §6 below is that measurement for this row. `imath.sum` matches `vec_sum`
 per element but costs 4–8 ns more per call, so removing `vec_sum` now would slow short-vector
 callers, against that design's §2. When either entry lands, re-measure and remove both with no
@@ -195,8 +196,8 @@ table above):
 | `List Int` | 52.6 | 47.0 | 46.9 |
 | `Vec Int` | 40.7 | 34.4 | 33.6 |
 
-What is left, under 1 ns, is `sum`'s own frame. BACKLOG P2 _Pure forwarders pay GC rooting_ is
-the compiler change that does this.
+What is left, under 1 ns, is `sum`'s own frame. The `fwd` pass does this retargeting
+([forwarder-retarget-v0.md](forwarder-retarget-v0.md)).
 
 A call from inside a `where Foldable c` function is not a dictionary call: specialisation copies
 the calling function too (`main.generic_imath$spec_Vec`), so those rows match the `Vec Int`

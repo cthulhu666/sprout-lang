@@ -110,7 +110,7 @@ The last (lowering-discard) motivates the pending IR-level **phase 2b** (BACKLOG
 Bisect a miscompile against the Sprout-level passes without rebuilding the compiler
 (docs/opt-passes-v0.md §M0):
 
-- `SPROUT_OPT_OFF=spec,bce` — comma list of passes to **disable** (`bce`, `spec`, `wsi`, `scalar`, `rec_inline`, `fnspec`); unset means all on.
+- `SPROUT_OPT_OFF=spec,bce` — comma list of passes to **disable** (`bce`, `spec`, `wsi`, `scalar`, `rec_inline`, `fnspec`, `fwd`); unset means all on.
   Two warnings guard the misdiagnosis this knob invites: an unrecognised name
   ("no such pass") and a name that is declared but not yet implemented — `cse`
   and `licm` today ("not implemented yet … nothing was disabled"). Neither can
@@ -119,6 +119,8 @@ Bisect a miscompile against the Sprout-level passes without rebuilding the compi
 - `SPROUT_OPT_OFF=fnspec` — turns function specialisation
   ([closure-specialisation-v0.md](closure-specialisation-v0.md)) off. `just refresh-seed` and
   `just verify-bootstrap-fixed-point` refuse to run while `SPROUT_OPT_OFF` is set.
+- `SPROUT_OPT_OFF=fwd` — turns off the retargeting of calls past pure forwarders
+  ([forwarder-retarget-v0.md](forwarder-retarget-v0.md)). `just fwd-gate` checks the switch.
 - `SPROUT_TRACE_FNSPEC=1` — with `fnspec` on, a stderr line per call admitted
   (`[fnspec] site <g> at L:C in <holder>`), per copy made (`[fnspec] copy <copy> for the call at
   L:C in <holder>`) and per argument declined beyond the census verdicts

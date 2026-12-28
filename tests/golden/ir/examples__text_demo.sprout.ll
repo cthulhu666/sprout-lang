@@ -1590,7 +1590,7 @@ entry:
   %t$13 = alloca i64
   store i64 %t$3, ptr %t$13
   %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$4 = call i64 @list_fold$fn_0_examples_text_demo_initials_lam0(i64 %t$2, i64 %t$3)
+  %t$4 = call i64 @list_fold_go$fn_0_examples_text_demo_initials_lam0(i64 %t$2, i64 %t$3)
   %t$15 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$16 = alloca i64
   store i64 %t$4, ptr %t$16
@@ -1641,7 +1641,7 @@ entry:
   %t$46 = call i64 @sprout_gc_push_scan_root(ptr %t$45, i64 48)
   %t$45$0 = getelementptr i64, ptr %t$45, i64 0
   store i64 %p$raw, ptr %t$45$0
-  %t$0 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$0 = call i64 @str_len(i64 %p$raw)
   %t$1 = call i64 @__tc_ToString_Int_to_string(i64 %t$0)
   %t$45$1 = getelementptr i64, ptr %t$45, i64 1
   store i64 %t$1, ptr %t$45$1
@@ -1655,7 +1655,7 @@ arm_0_2:
   store i64 %t$7, ptr %t$45$2
   br label %arm_0_8
 arm_0_8:
-  %t$10 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$10 = call i64 @str_len(i64 %p$raw)
   %t$11 = add i64 0, 1
   %t$12$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$10, i64 %t$11)
   %t$12 = extractvalue { i64, i1 } %t$12$agg, 0
@@ -1918,7 +1918,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold$spec_List(i64 %t$5, i64 %t$6, i64 %p$xs)
+  %t$7 = call i64 @list_fold_go(i64 %t$5, i64 %t$6, i64 %p$xs)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -1948,7 +1948,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold$spec_List(i64 %t$10, i64 %t$11, i64 %p$xs)
+  %t$12 = call i64 @list_fold_go(i64 %t$10, i64 %t$11, i64 %p$xs)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -1978,7 +1978,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -2308,7 +2308,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }

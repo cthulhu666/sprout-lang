@@ -304,9 +304,9 @@ arm_0_0:
   %t$5$fptr = inttoptr i64 %p$b to ptr
   %t$5$fgep = getelementptr inbounds i64, ptr %t$5$fptr, i64 3
   %t$5 = load i64, ptr %t$5$fgep
-  %t$6 = call i64 @stdlib.linvec.set(i64 %p$c, i64 %p$x, i64 %t$3)
-  %t$7 = call i64 @stdlib.linvec.set(i64 %p$pd, i64 %p$x, i64 %t$4)
-  %t$8 = call i64 @stdlib.linvec.set(i64 %p$nd, i64 %p$x, i64 %t$5)
+  %t$6 = call i64 @stdlib.linvec.linvec_set(i64 %p$c, i64 %p$x, i64 %t$3)
+  %t$7 = call i64 @stdlib.linvec.linvec_set(i64 %p$pd, i64 %p$x, i64 %t$4)
+  %t$8 = call i64 @stdlib.linvec.linvec_set(i64 %p$nd, i64 %p$x, i64 %t$5)
   %t$9 = add i64 %p$b, 0
   %t$9$ptr = inttoptr i64 %t$9 to ptr
   %t$9$f0 = getelementptr i64, ptr %t$9$ptr, i64 0
@@ -877,7 +877,7 @@ entry:
   %t$23 = alloca [5 x i64]
   call void @llvm.memset.p0.i64(ptr %t$23, i8 0, i64 40, i1 false)
   %t$24 = call i64 @sprout_gc_push_scan_root(ptr %t$23, i64 40)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.21, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   %t$23$0 = getelementptr i64, ptr %t$23, i64 0
@@ -984,7 +984,7 @@ ovfok_9:
 
 define i64 @examples.nqueens_linvec.bench_n(i64 %p$n) {
 entry:
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = call i64 @examples.nqueens_linvec.count_solutions(i64 %p$n)
   %t$2 = call i64 @examples.nqueens_linvec.print_result(i64 %p$n, i64 %t$1, i64 %t$0)
   ret i64 %t$2

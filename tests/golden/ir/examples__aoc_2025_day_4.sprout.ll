@@ -1021,7 +1021,7 @@ ntest_6:
   %t$34 = alloca i64
   store i64 %t$11, ptr %t$34
   %t$35 = call i64 @sprout_gc_push_i64_root(ptr %t$34)
-  %t$12 = call i64 @stdlib.bytes.builder_append(i64 %t$5, i64 %t$10)
+  %t$12 = call i64 @bytes_builder_append(i64 %t$5, i64 %t$10)
   %t$36 = alloca i64
   store i64 %t$12, ptr %t$36
   %t$37 = call i64 @sprout_gc_push_i64_root(ptr %t$36)
@@ -1113,7 +1113,7 @@ then_3:
   br label %join_3
 else_3:
   %t$5 = add i64 0, 0
-  %t$6 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$6 = call i64 @str_len(i64 %p$raw)
   %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$6, i64 %p$$l_count)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
@@ -1704,7 +1704,7 @@ body_0_4:
   %t$30 = alloca i64
   store i64 %t$3, ptr %t$30
   %t$31 = call i64 @sprout_gc_push_i64_root(ptr %t$30)
-  %t$8 = call i64 @stdlib.bytes.builder_bytes(i64 %t$3)
+  %t$8 = call i64 @bytes_builder_bytes(i64 %t$3)
   %t$32 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$33 = alloca i64
   store i64 %t$8, ptr %t$33
@@ -1749,7 +1749,7 @@ body_3_4:
   %t$39 = alloca i64
   store i64 %t$20, ptr %t$39
   %t$40 = call i64 @sprout_gc_push_i64_root(ptr %t$39)
-  %t$21 = call i64 @stdlib.bytes.builder_build(i64 %t$20)
+  %t$21 = call i64 @bytes_builder_build(i64 %t$20)
   %t$41 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$42 = alloca i64
   store i64 %t$21, ptr %t$42
@@ -1798,12 +1798,12 @@ body_0_2:
   %t$11 = alloca i64
   store i64 %t$1, ptr %t$11
   %t$12 = call i64 @sprout_gc_push_i64_root(ptr %t$11)
-  %t$6 = call i64 @stdlib.bytes.to_string(i64 %t$1)
+  %t$6 = call i64 @bytes_to_utf8(i64 %t$1)
   %t$13 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$14 = alloca i64
   store i64 %t$6, ptr %t$14
   %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
-  %t$7 = call i64 @result_pipe_error$fn_0_stdlib_bytes_utf8_error_message(i64 %t$6)
+  %t$7 = call i64 @result_map_error$fn_0_stdlib_bytes_utf8_error_message(i64 %t$6)
   %t$16 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 arm_1_2:
@@ -1931,7 +1931,7 @@ entry:
   %t$2 = alloca i64
   store i64 %t$0, ptr %t$2
   %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$1 = call i64 @stdlib.string.length(i64 %t$0)
+  %t$1 = call i64 @str_len(i64 %t$0)
   %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$1
 }
@@ -2311,7 +2311,7 @@ entry:
   %t$4 = alloca i64
   store i64 %p$line, ptr %t$4
   %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
-  %t$0 = call i64 @stdlib.string.length(i64 %p$line)
+  %t$0 = call i64 @str_len(i64 %p$line)
   %t$6 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$1 = add i64 0, 0
   %t$2 = icmp ne i64 %t$0, %t$1
@@ -2496,7 +2496,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold$spec_List(i64 %t$5, i64 %t$6, i64 %p$xs)
+  %t$7 = call i64 @list_fold_go(i64 %t$5, i64 %t$6, i64 %p$xs)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -2526,7 +2526,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold$spec_List(i64 %t$10, i64 %t$11, i64 %p$xs)
+  %t$12 = call i64 @list_fold_go(i64 %t$10, i64 %t$11, i64 %p$xs)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -2556,7 +2556,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -2769,10 +2769,10 @@ else_1:
   %t$12 = trunc i64 %t$3 to i1
   br i1 %t$12, label %then_4, label %else_4
 then_4:
-  %t$6 = call i64 @examples.aoc_2025_day_4.count_accessible_in_row$lam0(i64 %p$$c4_grid, i64 %p$$c4_row, i64 %p$acc, i64 %p$current)
+  %t$6 = call i64 @examples.aoc_2025_day_4.add_if_accessible(i64 %p$$c4_grid, i64 %p$$c4_row, i64 %p$acc, i64 %p$current)
   br label %join_4
 else_4:
-  %t$7 = call i64 @examples.aoc_2025_day_4.count_accessible_in_row$lam0(i64 %p$$c4_grid, i64 %p$$c4_row, i64 %p$acc, i64 %p$current)
+  %t$7 = call i64 @examples.aoc_2025_day_4.add_if_accessible(i64 %p$$c4_grid, i64 %p$$c4_row, i64 %p$acc, i64 %p$current)
   %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
   %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
   %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1
@@ -2855,7 +2855,7 @@ arm_1_6:
   %t$11 = icmp eq i64 %t$4, %t$10
   br i1 %t$11, label %body_1_6, label %arm_2_6
 body_1_6:
-  %t$12 = call i64 @examples.aoc_2025_day_4.is_accessible$lam0(i64 %p$$c0_col, i64 %p$$c0_grid, i64 %p$$c0_row, i64 %t$5)
+  %t$12 = call i64 @examples.aoc_2025_day_4.neighbor_is_roll(i64 %p$$c0_grid, i64 %p$$c0_row, i64 %p$$c0_col, i64 %t$5)
   %t$29 = trunc i64 %t$12 to i1
   br i1 %t$29, label %then_13, label %else_13
 then_13:
@@ -2943,7 +2943,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -3129,7 +3129,7 @@ body_0_4:
   %t$41 = alloca i64
   store i64 %t$3, ptr %t$41
   %t$42 = call i64 @sprout_gc_push_i64_root(ptr %t$41)
-  %t$8 = call i64 @stdlib.bytes.builder_bytes(i64 %t$3)
+  %t$8 = call i64 @bytes_builder_bytes(i64 %t$3)
   %t$43 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$44 = alloca i64
   store i64 %t$8, ptr %t$44
@@ -3174,7 +3174,7 @@ body_3_4:
   %t$50 = alloca i64
   store i64 %t$20, ptr %t$50
   %t$51 = call i64 @sprout_gc_push_i64_root(ptr %t$50)
-  %t$21 = call i64 @stdlib.bytes.builder_build(i64 %t$20)
+  %t$21 = call i64 @bytes_builder_build(i64 %t$20)
   %t$52 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$53 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$37$lo = zext i64 7 to i128
@@ -3213,12 +3213,12 @@ body_0_2:
   %t$21 = alloca i64
   store i64 %t$1, ptr %t$21
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
-  %t$6 = call i64 @stdlib.bytes.to_string(i64 %t$1)
+  %t$6 = call i64 @bytes_to_utf8(i64 %t$1)
   %t$23 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$24 = alloca i64
   store i64 %t$6, ptr %t$24
   %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
-  %t$7 = call i64 @result_pipe_error$fn_0_stdlib_bytes_utf8_error_message(i64 %t$6)
+  %t$7 = call i64 @result_map_error$fn_0_stdlib_bytes_utf8_error_message(i64 %t$6)
   %t$26 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 arm_1_2:

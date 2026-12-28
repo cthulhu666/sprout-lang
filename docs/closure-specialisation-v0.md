@@ -298,7 +298,7 @@ Each stage is one PR, tests first. The acceptance numbers are fixed when this do
 |---|---|---|
 | Caller | Write direct recursion over `match`, as the 335 ms run did | Moves the cost to every user and contradicts `docs/idiomatic-sprout.md`, which recommends the combinators |
 | Function | Inline small combinators before CPR (`rec_inline`) | The `_go` helpers are recursive, so inlining the wrapper leaves `match f(x)` in place. `rec_inline` also refuses `local` parameters, generics and lambdas |
-| Function | Collapse pure forwarders (BACKLOG P2 "Pure forwarders pay GC rooting") | Removes the wrapper hop, not the closure call in `_go` |
+| Function | Collapse pure forwarders (`fwd`, [forwarder-retarget-v0.md](forwarder-retarget-v0.md)) | Removes the wrapper hop, not the closure call in `_go` |
 | Representation (R) | Give a closure whose result is a width-2 ADT a second, unboxed entry point, as handler frames have for effect operations (`IRPerformUnboxed2`) | It would cover non-literal function values with no copies. But every closure would need the second word or a header flag, along with closure creation, the static closures, the arity check and the GC walk; a closure built without the twin needs a fallback at every call. A handler frame knows its operation's result type when the frame is built; a closure parameter `local a -> Maybe b` does not know which closure arrives. Kept as the route for non-literal values if S1 shows they dominate |
 
 ## 8. Later

@@ -1,0 +1,156 @@
+module stdlib.compiler.ir_forward
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.compiler.ir_rooting as ir_rooting
+
+# Calling past pure forwarders (docs/forwarder-retarget-v0.md).
+#
+# A pure forwarder is `f(params) = g(args)`, every arg one of f's parameters: one block, ops
+# exactly `IRCall r k g args`, `IRRet r`. A direct call of f in another function becomes a call
+# of the end of f's chain, with the arguments mapped through each hop, so the hops' GC roots are
+# never emitted on that path. Runs on the pre-rooting IR of one function at a time.
+
+# `target` is g; `map` gives, for each argument of the call to g, the position of the parameter
+# passed; `arity` is the number of f's parameters.
+export type Forwarder (..) = (target: String, map: List Int, arity: Int)
+
+# --- Detection and the table ---
+
+export fn detect(f: sprout_ir.IRFunction) -> Maybe Forwarder =
+  match f with
+  | sprout_ir.IRFunction _ params _ [sprout_ir.IRBlock _ [sprout_ir.IRCall r _ g args, sprout_ir.IRRet r2]] ->
+      if r == r2 then forwarder_of(g, args, params) else Nothing
+  | _ -> Nothing
+
+fn forwarder_of(g: String, args: List String, params: List (String, sprout_ir.IRType)) -> Maybe Forwarder =
+  let Just map = traverse(position(_, names), args) else Nothing
+  in Just(Forwarder(target = g, map = map, arity = list_length(params)))
+where
+  names = list_map(param_value, params)
+
+fn param_value(p: (String, sprout_ir.IRType)) -> String =
+  match p with
+  | (name, _) -> sprout_ir.param_ssa(name)
+
+fn position(name: String, names: List String) -> Maybe Int =
+  position_from(name, names, 0)
+
+fn position_from(name: String, names: List String, i: Int) -> Maybe Int =
+  match names with
+  | [] -> Nothing
+  | [n | rest] -> if n == name then Just(i) else position_from(name, rest, i + 1)
+
+# Prepends f's record when f is a forwarder.
+export fn collect(f: sprout_ir.IRFunction, acc: List (String, Forwarder)) -> List (String, Forwarder) =
+  match detect(f) with
+  | Just fw -> Cons((sprout_ir.ir_fn_name(f), fw), acc)
+  | Nothing -> acc
+
+# `names` is every function of the program, so a name defined twice is known to be ambiguous
+# whichever definition is the forwarder. A forwarder to a call that never returns is left out:
+# retargeting would change which of the caller's blocks rooting treats as noreturn.
+export fn build_table(names: List String, found: List (String, Forwarder)) -> Dict String Forwarder =
+  list_fold(add_entry(repeated_names(names), _, _), dict_empty(), found)
+
+fn add_entry(repeated: Set String, acc: Dict String Forwarder, entry: (String, Forwarder)) ->
+    Dict String Forwarder =
+  match entry with
+  | (name, fw) ->
+      if !set_member(name, repeated) && !ir_rooting.is_noreturn_extern(fw.target)
+      then dict_set(name, fw, acc)
+      else acc
+
+# The names that occur more than once in `names`.
+fn repeated_names(names: List String) -> Set String =
+  match list_fold(note_name, (set_empty(), set_empty()), names) with
+  | (_, repeated) -> repeated
+
+fn note_name(acc: (Set String, Set String), name: String) -> (Set String, Set String) =
+  match acc with
+  | (seen, repeated) ->
+      if set_member(name, seen) then (seen, set_insert(name, repeated)) else (set_insert(name, seen), repeated)
+
+# --- The chain walk ---
+
+# A hop from a forwarder to its target is taken unless the target is the caller, whose direct
+# self-call would keep mutual TCO off it, or a function already on the chain (a cycle).
+fn can_hop(caller: String, seen: Set String, fw: Forwarder) -> Bool =
+  fw.target != caller && !set_member(fw.target, seen)
+
+# The end of the chain from `callee` and the arguments to pass it. A call whose argument count
+# is not the forwarder's arity is left alone.
+export fn resolve(table: Dict String Forwarder, caller: String, callee: String,
+                  args: List String) -> (String, List String) =
+  match dict_get(callee, table) with
+  | Nothing -> (callee, args)
+  | Just _ -> walk(table, caller, set_insert(callee, set_empty()), callee, args)
+
+fn walk(table: Dict String Forwarder, caller: String, seen: Set String, at: String,
+        args: List String) -> (String, List String) =
+  let Just fw = dict_get(at, table) else (at, args)
+  in if list_length(args) == fw.arity && can_hop(caller, seen, fw)
+     then match traverse(arg_at(args, _), fw.map) with
+          | Just next -> walk(table, caller, set_insert(fw.target, seen), fw.target, next)
+          | Nothing -> (at, args)
+     else (at, args)
+
+fn arg_at(args: List String, i: Int) -> Maybe String =
+  match args with
+  | [] -> Nothing
+  | [a | rest] -> if i == 0 then Just(a) else arg_at(rest, i - 1)
+
+# --- The rewrite ---
+
+export fn rewrite_fn(table: Dict String Forwarder, f: sprout_ir.IRFunction) -> sprout_ir.IRFunction =
+  match f with
+  | sprout_ir.IRFunction name params ret blocks ->
+      if sprout_ir.blocks_have_op(calls_forwarder(table, _), blocks)
+      then sprout_ir.IRFunction(name, params, ret, list_map(rewrite_block(table, name, _), blocks))
+      else f
+
+fn calls_forwarder(table: Dict String Forwarder, op: sprout_ir.IROp) -> Bool =
+  match op with
+  | sprout_ir.IRCall _ _ g _ -> dict_member(g, table)
+  | _ -> false
+
+fn rewrite_block(table: Dict String Forwarder, caller: String, b: sprout_ir.IRBlock) -> sprout_ir.IRBlock =
+  match b with
+  | sprout_ir.IRBlock label ops -> sprout_ir.IRBlock(label, list_map(rewrite_op(table, caller, _), ops))
+
+# Only a plain `IRCall`: the other call forms keep their callee.
+fn rewrite_op(table: Dict String Forwarder, caller: String, op: sprout_ir.IROp) -> sprout_ir.IROp =
+  match op with
+  | sprout_ir.IRCall r k g args ->
+      match resolve(table, caller, g, args) with
+      | (g2, args2) -> sprout_ir.IRCall(r, k, g2, args2)
+  | _ -> op
+
+# --- The mutual-TCO call graph ---
+
+# `edges` plus the end of each forwarder's chain, so a cycle through a forwarder is seen as the
+# cycle the rewritten call makes. The forwarder's own edge stays: a Phase B trampoline keeps its
+# place in its cycle, and with it its `musttail`. A call graph holds names only, so every hop is
+# taken as if the argument count matched.
+export fn retarget_edges(table: Dict String Forwarder, caller: String, edges: Set String) -> Set String =
+  list_fold(add_end(table, caller, _, _), edges, set_to_list(edges))
+
+fn add_end(table: Dict String Forwarder, caller: String, acc: Set String, callee: String) -> Set String =
+  set_insert(end_of(table, caller, callee), acc)
+
+fn end_of(table: Dict String Forwarder, caller: String, callee: String) -> String =
+  match dict_get(callee, table) with
+  | Nothing -> callee
+  | Just _ -> end_walk(table, caller, set_insert(callee, set_empty()), callee)
+
+fn end_walk(table: Dict String Forwarder, caller: String, seen: Set String, at: String) -> String =
+  let Just fw = dict_get(at, table) else at
+  in if can_hop(caller, seen, fw)
+     then end_walk(table, caller, set_insert(fw.target, seen), fw.target)
+     else at
+
+export fn retarget_graph(table: Dict String Forwarder, graph: List (String, (Bool, Set String))) ->
+    List(String, (Bool, Set String)) =
+  if dict_is_empty(table) then graph else list_map(retarget_entry(table, _), graph)
+
+fn retarget_entry(table: Dict String Forwarder, entry: (String, (Bool, Set String))) -> (String, (Bool, Set String)) =
+  match entry with
+  | (name, (local, edges)) -> (name, (local, retarget_edges(table, name, edges)))

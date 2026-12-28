@@ -863,7 +863,7 @@ arm_0_6:
   %t$10 = bitcast double %t$10$fr to i64
   br label %arm_0_11
 arm_0_11:
-  %t$13 = call i64 @stdlib.math.is_nan(i64 %p$x)
+  %t$13 = call i64 @double_is_nan(i64 %p$x)
   %t$50 = trunc i64 %t$13 to i1
   br i1 %t$50, label %then_14, label %else_14
 then_14:
@@ -1299,7 +1299,7 @@ join_0:
 
 define i64 @stdlib.math.ln(i64 %p$x) {
 entry:
-  %t$0 = call i64 @stdlib.math.is_nan(i64 %p$x)
+  %t$0 = call i64 @double_is_nan(i64 %p$x)
   %t$27 = trunc i64 %t$0 to i1
   br i1 %t$27, label %then_1, label %else_1
 then_1:
@@ -1551,7 +1551,7 @@ join_8:
 
 define i64 @stdlib.math.cbrt(i64 %p$x) {
 entry:
-  %t$0 = call i64 @stdlib.math.is_nan(i64 %p$x)
+  %t$0 = call i64 @double_is_nan(i64 %p$x)
   %t$28 = trunc i64 %t$0 to i1
   br i1 %t$28, label %then_1, label %else_1
 then_1:
@@ -1838,14 +1838,14 @@ then_9:
   %t$11 = bitcast double 1.0 to i64
   br label %join_9
 else_9:
-  %t$12 = call i64 @stdlib.math.is_nan(i64 %p$x)
+  %t$12 = call i64 @double_is_nan(i64 %p$x)
   %t$17 = trunc i64 %t$12 to i1
   br i1 %t$17, label %then_13, label %else_13
 then_13:
   %t$15 = add i64 0, 1
   br label %join_13
 else_13:
-  %t$16 = call i64 @stdlib.math.is_nan(i64 %p$y)
+  %t$16 = call i64 @double_is_nan(i64 %p$y)
   br label %join_13
 join_13:
   %t$14 = phi i64 [%t$15, %then_13], [%t$16, %else_13]
@@ -2236,7 +2236,8 @@ define i64 @__sprout_user_main() {
 entry:
   %t$0 = bitcast double 2.5 to i64
   %t$1 = call i64 @main.total(i64 %t$0)
-  %t$2 = call i64 @__tc_ToString_Double_to_string(i64 %t$1)
+  %t$2$a0 = bitcast i64 %t$1 to double
+  %t$2 = call i64 @double_to_string(double %t$2$a0)
   %t$3 = call i64 @print$spec_String(i64 %t$2)
   ret i64 %t$3
 }

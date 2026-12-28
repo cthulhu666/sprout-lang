@@ -1,0 +1,36 @@
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.string as string
+
+# A call retargeted past pure forwarders (docs/forwarder-retarget-v0.md) still roots its heap
+# operands. Run by `just test-stress` under SPROUT_GC_STRESS, where a missed root is a crash or
+# a wrong length rather than a lucky pass.
+#   - an allocating runtime builtin behind two forwarders, a heap operand used after the call.
+#   - a `Double` argument behind two forwarders, a heap value live across the call.
+
+fn push(v: Vector Int, x: Int) -> Vector Int = vector_append(v, x)
+
+fn push2(v: Vector Int, x: Int) -> Vector Int = push(v, x)
+
+fn grown(v: Vector Int) -> Int =
+  let w = push2(v, 7)
+  in vector_length(w) + vector_length(v)
+
+fn grown_loop(i: Int, v: Vector Int, acc: Int) -> Int =
+  if i <= 0 then acc else grown_loop(i - 1, push2(v, i), acc + grown(v))
+
+fn show_d(x: Double) -> String = double_to_string(x)
+
+fn show_d2(x: Double) -> String = show_d(x)
+
+fn labelled(s: String, x: Double) -> Int =
+  let d = show_d2(x)
+  in string.length(d) + string.length(s)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "heap operand used after the retargeted builtin call", grown(vector_append(vector_empty(), 1)), 3)
+    assert_eq(state, "the same, many allocations", grown_loop(1000, vector_empty(), 0), 1000000)
+    assert_eq(state, "a Double argument behind two forwarders", show_d2(2.5), "2.5")
+    assert_eq(state, "a heap value live across the retargeted Double call", labelled("abc", 2.5), 6)
+    summary(state)

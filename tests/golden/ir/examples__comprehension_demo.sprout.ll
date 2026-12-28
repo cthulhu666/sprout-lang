@@ -1358,7 +1358,7 @@ entry:
   %t$5 = alloca i64
   store i64 %t$0, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$1 = call i64 @list_fold$fn_0_examples_comprehension_demo_adults_lam0(i64 %t$0, i64 %p$people)
+  %t$1 = call i64 @list_fold_go$fn_0_examples_comprehension_demo_adults_lam0(i64 %t$0, i64 %p$people)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$8 = alloca i64
   store i64 %t$1, ptr %t$8
@@ -2040,7 +2040,7 @@ arm_0_16:
   %t$199 = alloca i64
   store i64 %t$65, ptr %t$199
   %t$200 = call i64 @sprout_gc_push_i64_root(ptr %t$199)
-  %t$66 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$65)
+  %t$66 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$65)
   %t$201 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$67 = getelementptr inbounds { i64, [21 x i8] }, ptr @.str.48, i64 0, i32 1, i64 0
   %t$68 = ptrtoint ptr %t$67 to i64

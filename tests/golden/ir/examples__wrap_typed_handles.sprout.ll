@@ -371,7 +371,8 @@ entry:
   %t$20 = alloca i64
   store i64 %t$5, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$6 = call i64 @__tc_ToString_Double_to_string(i64 %p$gain)
+  %t$6$a0 = bitcast i64 %p$gain to double
+  %t$6 = call i64 @double_to_string(double %t$6$a0)
   %t$7 = getelementptr inbounds { i64, [2 x i8] }, ptr @.str.6, i64 0, i32 1, i64 0
   %t$8 = ptrtoint ptr %t$7 to i64
   %t$22 = alloca i64

@@ -966,7 +966,7 @@ else_2:
   %t$9 = alloca i64
   store i64 %t$4, ptr %t$9
   %t$10 = call i64 @sprout_gc_push_i64_root(ptr %t$9)
-  %t$5 = call i64 @list_fold$fn_0_examples_sieve_cross_out_lam0(i64 %p$composite, i64 %t$4)
+  %t$5 = call i64 @list_fold_go$fn_0_examples_sieve_cross_out_lam0(i64 %p$composite, i64 %t$4)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_2
 join_2:
@@ -1011,7 +1011,7 @@ then_1:
   br label %join_1
 else_1:
   %t$4 = call i64 @examples.sieve.multiples(i64 %p$p, i64 %p$n)
-  %t$5 = call i64 @list_each$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$composite, i64 %t$4)
+  %t$5 = call i64 @list_each_go$fn_0_examples_sieve_cross_out_mut_lam0(i64 %p$composite, i64 %t$4)
   br label %join_1
 join_1:
   %t$2 = phi i64 [%t$3, %then_1], [%t$5, %else_1]
@@ -1072,7 +1072,7 @@ entry:
   %t$42 = alloca i64
   store i64 %p$label, ptr %t$42
   %t$43 = call i64 @sprout_gc_push_i64_root(ptr %t$42)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   call void @sprout_closure_arity_check(i64 %p$run, i64 1)
   %t$1$env_ptr = inttoptr i64 %p$run to ptr
   %t$1$code = load ptr, ptr %t$1$env_ptr
@@ -1080,7 +1080,7 @@ entry:
   %t$44 = alloca i64
   store i64 %t$1, ptr %t$44
   %t$45 = call i64 @sprout_gc_push_i64_root(ptr %t$44)
-  %t$2 = call i64 @stdlib.time.now_micros()
+  %t$2 = call i64 @time_now_micros()
   %t$3 = call i64 @__tc_ToString_String_to_string(i64 %p$label)
   %t$38$0 = getelementptr i64, ptr %t$38, i64 0
   store i64 %t$3, ptr %t$38$0
@@ -1264,7 +1264,7 @@ body_1_1:
   %t$8$fgep = getelementptr inbounds i64, ptr %t$8$fptr, i64 1
   %t$8 = load i64, ptr %t$8$fgep
   %t$9 = add i64 0, 1
-  %t$10 = call i64 @stdlib.linvec.set(i64 %t$7, i64 %t$9, i64 %p$composite)
+  %t$10 = call i64 @stdlib.linvec.linvec_set(i64 %t$7, i64 %t$9, i64 %p$composite)
   store i64 %t$8, ptr %t$12
   store i64 %t$10, ptr %t$13
   br label %tco_loop
@@ -2122,10 +2122,10 @@ else_1:
   %t$13 = trunc i64 %t$4 to i1
   br i1 %t$13, label %then_5, label %else_5
 then_5:
-  %t$7 = call i64 @examples.sieve.sieve_mutvec$lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %p$current)
+  %t$7 = call i64 @examples.sieve.cross_out_mut(i64 %p$$c0_n, i64 %p$$c0_composite, i64 %p$current)
   br label %join_5
 else_5:
-  %t$8 = call i64 @examples.sieve.sieve_mutvec$lam0(i64 %p$$c0_composite, i64 %p$$c0_n, i64 %p$current)
+  %t$8 = call i64 @examples.sieve.cross_out_mut(i64 %p$$c0_n, i64 %p$$c0_composite, i64 %p$current)
   %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
   %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
   %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
@@ -2197,14 +2197,14 @@ then_4:
   %t$20 = alloca i64
   store i64 %p$acc, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)
-  %t$6 = call i64 @examples.sieve.sieve_vec$lam0(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
+  %t$6 = call i64 @examples.sieve.cross_out(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
   %t$22 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_4
 else_4:
   %t$23 = alloca i64
   store i64 %p$acc, ptr %t$23
   %t$24 = call i64 @sprout_gc_push_i64_root(ptr %t$23)
-  %t$7 = call i64 @examples.sieve.sieve_vec$lam0(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
+  %t$7 = call i64 @examples.sieve.cross_out(i64 %p$$c4_n, i64 %p$acc, i64 %p$current)
   %t$25 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
   %t$8 = extractvalue { i64, i1 } %t$8$agg, 0

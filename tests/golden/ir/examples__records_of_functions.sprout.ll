@@ -216,7 +216,7 @@ entry:
 then_3:
   br label %join_3
 else_3:
-  %t$5 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$5 = call i64 @str_len(i64 %p$raw)
   %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$5, i64 %p$$l_count)
   %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
   %t$6$ovf = extractvalue { i64, i1 } %t$6$agg, 1
@@ -251,7 +251,7 @@ then_3:
   br label %join_3
 else_3:
   %t$5 = add i64 0, 0
-  %t$6 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$6 = call i64 @str_len(i64 %p$raw)
   %t$7$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$6, i64 %p$$l_count)
   %t$7 = extractvalue { i64, i1 } %t$7$agg, 0
   %t$7$ovf = extractvalue { i64, i1 } %t$7$agg, 1
@@ -337,7 +337,7 @@ then_1:
   %t$10 = alloca i64
   store i64 %p$prefix, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$3 = call i64 @stdlib.string.length(i64 %p$prefix)
+  %t$3 = call i64 @str_len(i64 %p$prefix)
   %t$12 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4 = call i64 @stdlib.string.drop(i64 %t$3, i64 %p$raw)
   %t$13 = alloca i64
@@ -371,7 +371,7 @@ entry:
   %t$7 = trunc i64 %t$0 to i1
   br i1 %t$7, label %then_1, label %else_1
 then_1:
-  %t$3 = call i64 @stdlib.string.length(i64 %p$suffix)
+  %t$3 = call i64 @str_len(i64 %p$suffix)
   %t$4 = call i64 @stdlib.string.drop_last(i64 %t$3, i64 %p$raw)
   %t$10 = alloca i64
   store i64 %t$4, ptr %t$10
@@ -999,7 +999,7 @@ entry:
   %t$2 = alloca i64
   store i64 %t$0, ptr %t$2
   %t$3 = call i64 @sprout_gc_push_i64_root(ptr %t$2)
-  %t$1 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$0)
+  %t$1 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$0)
   %t$4 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$1
 }
@@ -1126,7 +1126,7 @@ then_1:
   %t$8 = alloca i64
   store i64 %p$prefix, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @stdlib.string.length(i64 %p$prefix)
+  %t$2 = call i64 @str_len(i64 %p$prefix)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$3 = call i64 @stdlib.string.drop(i64 %t$2, i64 %p$raw)
   %t$11 = call i64 @sprout_gc_pop_roots(i64 1)
@@ -1157,7 +1157,7 @@ entry:
   %t$1 = trunc i64 %t$0 to i1
   br i1 %t$1, label %then_1, label %else_1
 then_1:
-  %t$2 = call i64 @stdlib.string.length(i64 %p$suffix)
+  %t$2 = call i64 @str_len(i64 %p$suffix)
   %t$3 = call i64 @stdlib.string.drop_last(i64 %t$2, i64 %p$raw)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$4$lo = zext i64 1 to i128

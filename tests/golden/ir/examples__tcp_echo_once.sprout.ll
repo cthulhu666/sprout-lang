@@ -490,7 +490,7 @@ join_3:
 
 define i64 @stdlib.net.read_avail_wait(i64 %p$fd, i64 %p$deadline_us) {
 entry:
-  %t$0 = call i64 @stdlib.time.now_micros() noinline
+  %t$0 = call i64 @time_now_micros() noinline
   %t$1 = load i64, ptr @stdlib.net.poll_read
   %t$2$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %p$deadline_us, i64 %t$0)
   %t$2 = extractvalue { i64, i1 } %t$2$agg, 0
@@ -573,7 +573,7 @@ entry:
   %t$10 = alloca i64
   store i64 %p$conn, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = call i64 @stdlib.net.tcp_connection_handle(i64 %p$conn)
   %t$2 = add i64 0, 1000
   %t$3$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %p$timeout_ms, i64 %t$2)
@@ -847,7 +847,8 @@ body_0_9:
   %t$78 = alloca i64
   store i64 %t$22, ptr %t$78
   %t$79 = call i64 @sprout_gc_push_i64_root(ptr %t$78)
-  %t$23 = call i64 @stdlib.terminal.write(i64 %t$22)
+  call void @term_write(i64 %t$22)
+  %t$23 = add i64 0, 0
   %t$80 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_9
 arm_1_9:
@@ -909,7 +910,8 @@ body_1_9:
   %t$99 = alloca i64
   store i64 %t$36, ptr %t$99
   %t$100 = call i64 @sprout_gc_push_i64_root(ptr %t$99)
-  %t$37 = call i64 @stdlib.terminal.write(i64 %t$36)
+  call void @term_write(i64 %t$36)
+  %t$37 = add i64 0, 0
   %t$101 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_9
 arm_2_9:
@@ -977,7 +979,8 @@ body_1_3:
   %t$120 = alloca i64
   store i64 %t$50, ptr %t$120
   %t$121 = call i64 @sprout_gc_push_i64_root(ptr %t$120)
-  %t$51 = call i64 @stdlib.terminal.write(i64 %t$50)
+  call void @term_write(i64 %t$50)
+  %t$51 = add i64 0, 0
   %t$122 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_3
 arm_2_3:
@@ -1130,7 +1133,8 @@ body_1_20:
   %t$79 = alloca i64
   store i64 %t$37, ptr %t$79
   %t$80 = call i64 @sprout_gc_push_i64_root(ptr %t$79)
-  %t$38 = call i64 @stdlib.terminal.write(i64 %t$37)
+  call void @term_write(i64 %t$37)
+  %t$38 = add i64 0, 0
   %t$81 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_20
 arm_2_20:
@@ -1344,7 +1348,7 @@ entry:
   %t$12 = alloca i64
   store i64 %p$conn, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = call i64 @stdlib.net.tcp_connection_handle(i64 %p$conn)
   %t$2 = add i64 0, 1000
   %t$3$agg = call { i64, i1 } @llvm.smul.with.overflow.i64(i64 %p$timeout_ms, i64 %t$2)

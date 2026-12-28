@@ -1,0 +1,20 @@
+module main
+
+# A call of a pure forwarder is retargeted to the extern at the end of its chain
+# (docs/forwarder-retarget-v0.md). The extern takes and returns a Double, so its call converts
+# through the extern's own ABI, not the i64 one of the forwarders.
+
+extern fn e2e_fwd_scale(x: Double, n: Int) -> Double
+
+fn scaled(n: Int, x: Double) -> Double = e2e_fwd_scale(x, n)
+
+fn scaled2(n: Int, x: Double) -> Double = scaled(n, x)
+
+fn shifted(x: Double) -> Double = scaled2(3, x) + 0.5
+
+fn show(x: Double) -> Unit !{IO} = print(double_to_string(x))
+
+fn main() -> Unit !{IO} =
+  do
+    show(shifted(1.5))
+    show(scaled2(2, 0.25))

@@ -232,6 +232,9 @@ At module scope (where all function bodies are available, before per-function lo
    `translate_user_fn`/`tco_rewrite`. Ineligible edges (mismatched prototype, non-`i64`, or
    acyclic) stay ordinary `IRCall`s — correct, merely unoptimized. Partial optimization of a
    cycle (some edges musttail, some not) is legal; only fully-musttail cycles achieve O(1).
+   The graph also holds the end of each pure forwarder chain (`ir_forward.retarget_edges`,
+   `docs/forwarder-retarget-v0.md` §4.4), since `fwd` retargets calls past forwarders before this
+   rewrite runs.
 
 Self-TCO is the degenerate case (a 1-node SCC with a self-edge) and keeps its existing
 alloca-slot path; `musttail` is used only for **inter-function** tail edges inside an SCC.

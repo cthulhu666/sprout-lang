@@ -260,7 +260,8 @@ arm_0_0:
   store i64 %t$8, ptr %t$24
   %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
   %t$9 = call i64 @__cm_examples.existential_shapes.Shape_area(i64 %t$2, i64 %t$3, i64 %t$4)
-  %t$10 = call i64 @__tc_ToString_Double_to_string(i64 %t$9)
+  %t$10$a0 = bitcast i64 %t$9 to double
+  %t$10 = call i64 @double_to_string(double %t$10$a0)
   %t$26 = alloca i64
   store i64 %t$10, ptr %t$26
   %t$27 = call i64 @sprout_gc_push_i64_root(ptr %t$26)
@@ -312,7 +313,7 @@ join_0:
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = load i64, ptr @examples.existential_shapes.scene
-  %t$1 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$0)
+  %t$1 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$0)
   ret i64 %t$1
 }
 

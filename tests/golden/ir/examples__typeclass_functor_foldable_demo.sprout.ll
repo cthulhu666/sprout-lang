@@ -706,9 +706,9 @@ entry:
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = load i64, ptr @examples.typeclass_functor_foldable_demo.sample_list
-  %t$1 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_list(i64 %t$0)
+  %t$1 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_List_List(i64 %t$0)
   %t$2 = load i64, ptr @examples.typeclass_functor_foldable_demo.sample_vec
-  %t$3 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum_vec(i64 %t$2)
+  %t$3 = call i64 @examples.typeclass_functor_foldable_demo.map_and_sum$spec_Vec_Vec(i64 %t$2)
   %t$4$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$1, i64 %t$3)
   %t$4 = extractvalue { i64, i1 } %t$4$agg, 0
   %t$4$ovf = extractvalue { i64, i1 } %t$4$agg, 1
@@ -743,12 +743,12 @@ entry:
   %t$5 = alloca i64
   store i64 %p$xs, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$3 = call i64 @map$spec_List(i64 %t$2, i64 %p$xs)
+  %t$3 = call i64 @list_map(i64 %t$2, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$8 = alloca i64
   store i64 %t$3, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @fold$spec_List(i64 %t$0, i64 %t$1, i64 %t$3)
+  %t$4 = call i64 @list_fold_go(i64 %t$0, i64 %t$1, i64 %t$3)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$4
 }
@@ -761,12 +761,12 @@ entry:
   %t$5 = alloca i64
   store i64 %p$xs, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$3 = call i64 @map$spec_Vec(i64 %t$2, i64 %p$xs)
+  %t$3 = call i64 @vec_map(i64 %t$2, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$8 = alloca i64
   store i64 %t$3, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$4 = call i64 @fold$spec_Vec(i64 %t$0, i64 %t$1, i64 %t$3)
+  %t$4 = call i64 @vec_fold(i64 %t$0, i64 %t$1, i64 %t$3)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$4
 }
@@ -790,7 +790,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -803,7 +803,7 @@ entry:
   %t$3 = alloca i64
   store i64 %p$f, ptr %t$3
   %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$0 = call i64 @__tc_Functor_List_fmap(i64 %p$f, i64 %p$xs)
+  %t$0 = call i64 @list_map(i64 %p$f, i64 %p$xs)
   %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
 }
@@ -819,7 +819,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_Vec_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @vec_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -832,7 +832,7 @@ entry:
   %t$3 = alloca i64
   store i64 %p$f, ptr %t$3
   %t$4 = call i64 @sprout_gc_push_i64_root(ptr %t$3)
-  %t$0 = call i64 @__tc_Functor_Vec_fmap(i64 %p$f, i64 %p$xs)
+  %t$0 = call i64 @vec_map(i64 %p$f, i64 %p$xs)
   %t$5 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$0
 }
@@ -890,7 +890,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }

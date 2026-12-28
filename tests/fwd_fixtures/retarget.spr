@@ -1,0 +1,29 @@
+import stdlib.string as string
+
+# IR shapes for the forwarder retarget (docs/forwarder-retarget-v0.md),
+# checked by scripts/check_fwd_retarget.sh on the emitted IR.
+#
+#   hop_a -> hop_b -> target   a chain of two forwarders
+#   direct_user                calls hop_a directly: calls `target` after the pass
+#   value_user                 calls hop_a through a closure: no direct call to rewrite
+#   len_user                  `string.length` forwards to the runtime `str_len`
+
+fn target(a: Int, b: Int) -> Int = a * 10 + b
+
+fn hop_b(a: Int, b: Int) -> Int = target(b, a)
+
+fn hop_a(a: Int, b: Int) -> Int = hop_b(a, b)
+
+fn other(a: Int, b: Int) -> Int = a + b
+
+fn direct_user(x: Int, y: Int) -> Int = hop_a(x, y) + 1
+
+fn chosen(flag: Bool) -> Int -> Int -> Int =
+  if flag then hop_a else other
+
+fn value_user(flag: Bool, x: Int, y: Int) -> Int = chosen(flag)(x, y) + 1
+
+fn len_user(s: String) -> Int = string.length(s) + 1
+
+fn main() -> Unit !{IO} =
+  print(int_to_string(direct_user(1, 2) + value_user(true, 3, 4) + len_user("abc")))

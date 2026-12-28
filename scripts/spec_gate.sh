@@ -4,12 +4,14 @@
 # Usage: spec_gate.sh [spec|fnspec] [--snapshot]    (the pass defaults to spec)
 #
 #   pass     fixtures                 on                     off                         trace
-#   spec     tests/spec_fixtures      SPROUT_OPT_OFF=fnspec  SPROUT_OPT_OFF=spec,fnspec  SPROUT_TRACE_SPEC
-#   fnspec   tests/fnspec_fixtures    the default            SPROUT_OPT_OFF=fnspec       SPROUT_TRACE_FNSPEC
+#   pass     fixtures                 on                         off                             trace
+#   spec     tests/spec_fixtures      SPROUT_OPT_OFF=fnspec,fwd  SPROUT_OPT_OFF=spec,fnspec,fwd  SPROUT_TRACE_SPEC
+#   fnspec   tests/fnspec_fixtures    SPROUT_OPT_OFF=fwd         SPROUT_OPT_OFF=fnspec,fwd       SPROUT_TRACE_FNSPEC
 #
 # The spec fixtures run with fnspec off in both builds: fnspec rewrites a call to a `$spec_` copy
 # that passes a lambda, so the copy the sidecar names is gone. fnspec's own fixtures run with spec
-# on, as the compiler does.
+# on, as the compiler does. `fwd` is off in every build: the sidecars name the callee each copy
+# calls, and `fwd` calls past a callee that only forwards (`just fwd-gate` checks it).
 #
 # Each fixture <dir>/<name>.spr is compiled twice, pass on and off, and both builds are linked
 # and run. Three things must hold:
@@ -75,17 +77,17 @@ build() { # <fixture> <on|off> -> $TMP/<fixture>.<mode>{,.ll}; returns 1 on fail
   local fx="$1" mode="$2" ll="$TMP/$1.$2.ll" ec
   if [ "$PASS" = fnspec ]; then
     if [ "$mode" = off ]; then
-      SPROUT_OPT_OFF=fnspec limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+      SPROUT_OPT_OFF=fnspec,fwd limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
         > "$ll" 2> "$TMP/$fx.$mode.err"
     else
-      SPROUT_TRACE_FNSPEC=1 limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+      SPROUT_OPT_OFF=fwd SPROUT_TRACE_FNSPEC=1 limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
         > "$ll" 2> "$TMP/$fx.$mode.err"
     fi
   elif [ "$mode" = off ]; then
-    SPROUT_OPT_OFF=spec,fnspec limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+    SPROUT_OPT_OFF=spec,fnspec,fwd limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
       > "$ll" 2> "$TMP/$fx.$mode.err"
   else
-    SPROUT_OPT_OFF=fnspec SPROUT_TRACE_SPEC=1 limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
+    SPROUT_OPT_OFF=fnspec,fwd SPROUT_TRACE_SPEC=1 limited "$COMPILE_LIMIT" "$STAGE1" --emit-ir stdlib "$FIX/$fx.spr" \
       > "$ll" 2> "$TMP/$fx.$mode.err"
   fi
   ec=$?

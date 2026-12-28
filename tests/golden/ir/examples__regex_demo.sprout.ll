@@ -534,7 +534,7 @@ ovfok_2:
   %t$30$4 = getelementptr i64, ptr %t$30, i64 4
   store i64 %t$15, ptr %t$30$4
   %t$49 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$16 = call i64 @stdlib.string.length(i64 %p$raw)
+  %t$16 = call i64 @str_len(i64 %p$raw)
   %t$17$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$16, i64 %p$end)
   %t$17 = extractvalue { i64, i1 } %t$17$agg, 0
   %t$17$ovf = extractvalue { i64, i1 } %t$17$agg, 1
@@ -626,7 +626,7 @@ body_0_2:
   %t$27 = alloca i64
   store i64 %t$13, ptr %t$27
   %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$14 = call i64 @stdlib.regex.escape(i64 %t$13)
+  %t$14 = call i64 @regex_escape(i64 %t$13)
   %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$30 = alloca i64
   store i64 %t$14, ptr %t$30

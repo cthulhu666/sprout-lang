@@ -278,7 +278,7 @@ entry:
   %t$8$f0 = getelementptr i64, ptr %t$8$ptr, i64 0
   store i64 %t$7, ptr %t$8$f0
   %t$36 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$9 = call i64 @examples.typeclass_collections_demo.sum_any$spec_examples_typeclass_collections_demo_IntVec(i64 %t$8)
+  %t$9 = call i64 @__tc_examples.typeclass_collections_demo.Summable_examples_typeclass_collections_demo_IntVec_sum_values(i64 %t$8)
   %t$10 = call i64 @print$spec_Int(i64 %t$9)
   %t$11 = add i64 0, 1
   %t$12 = add i64 0, 0
@@ -327,7 +327,7 @@ entry:
   %t$19$f0 = getelementptr i64, ptr %t$19$ptr, i64 0
   store i64 %t$18, ptr %t$19$f0
   %t$51 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$20 = call i64 @examples.typeclass_collections_demo.sum_any$spec_examples_typeclass_collections_demo_BoolVec(i64 %t$19)
+  %t$20 = call i64 @__tc_examples.typeclass_collections_demo.Summable_examples_typeclass_collections_demo_BoolVec_sum_values(i64 %t$19)
   %t$21 = call i64 @print$spec_Int(i64 %t$20)
   ret i64 %t$21
 }

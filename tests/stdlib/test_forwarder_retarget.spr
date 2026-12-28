@@ -1,0 +1,66 @@
+import stdlib.test (TestState, new_state, assert_eq, summary)
+
+# A direct call of a pure forwarder calls the end of its chain (docs/forwarder-retarget-v0.md).
+# The shapes below must keep running: a retarget must not turn a mutual tail call into a
+# self-call or lose a `musttail`. Rooting under GC stress: test_stress_forwarder_retarget.spr.
+#   - Phase B trampoline: the padded cycle walk/visit; `walk$u` calls the trampoline `walk`, a
+#     forwarder, and must keep doing so. Depth 3M.
+#   - user 2-cycle:  c -> f -> c  with f a forwarder, depth 10M.
+#   - user 3-cycle:  c -> f -> g -> c  with f a forwarder, depth 10M.
+#   - reordered, dropped and repeated parameters, composed through a chain.
+
+type Tree (..) =
+  | Leaf
+  | Node Tree Tree
+  | Wrap (List Tree)
+
+fn walk(t: Tree, acc: Int) -> Int =
+  match t with
+  | Leaf -> acc
+  | Node l r -> walk(r, walk(l, acc) + 1)
+  | Wrap xs -> visit(xs)
+
+fn visit(xs: List Tree) -> Int =
+  match xs with
+  | [] -> 7
+  | [x | rest] -> walk(Node(x, Wrap(rest)), 0)
+
+fn leaves(n: Int, acc: List Tree) -> List Tree =
+  if n <= 0 then acc else leaves(n - 1, Cons (Leaf, acc))
+
+fn bounce_c(i: Int, n: Int) -> Int =
+  if i >= n then i else bounce_f(i + 1, n)
+
+fn bounce_f(i: Int, n: Int) -> Int = bounce_c(i, n)
+
+fn tri_c(i: Int, n: Int) -> Int =
+  if i >= n then i else tri_f(i + 1, n)
+
+fn tri_f(i: Int, n: Int) -> Int = tri_g(i, n)
+
+fn tri_g(i: Int, n: Int) -> Int =
+  if i >= n then i else tri_c(i + 1, n)
+
+fn digits(a: Int, b: Int, c: Int) -> Int = a * 100 + b * 10 + c
+
+fn swapped(a: Int, b: Int, c: Int) -> Int = digits(c, b, a)
+
+fn rotated(a: Int, b: Int, c: Int) -> Int = swapped(b, c, a)
+
+fn doubled(x: Int, y: Int) -> Int = digits(x, x, y)
+
+fn last_two(a: Int, b: Int, c: Int) -> Int = pair(b, c)
+
+fn pair(x: Int, y: Int) -> Int = x * 10 + y
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "Phase B trampoline, depth 3M", walk(Wrap(leaves(3000000, Nil)), 0), 7)
+    assert_eq(state, "user 2-cycle through a forwarder, depth 10M", bounce_c(0, 10000000), 10000000)
+    assert_eq(state, "user 3-cycle through a forwarder, depth 10M", tri_c(0, 10000000), 10000000)
+    assert_eq(state, "reordered", swapped(1, 2, 3), 321)
+    assert_eq(state, "reordered, composed", rotated(1, 2, 3), 132)
+    assert_eq(state, "repeated", doubled(4, 5), 445)
+    assert_eq(state, "dropped", last_two(1, 2, 3), 23)
+    summary(state)
