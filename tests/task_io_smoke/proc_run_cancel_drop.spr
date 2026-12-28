@@ -15,8 +15,8 @@ import stdlib.terminal as terminal
 #     helper failed to close would run the table out part-way, and `proc_run` would then report a
 #     spawn error instead of the deadline winning.
 #   * One cancelled child that records its pid, which must be gone afterwards. `exec sleep 30`
-#     keeps the pid, so the file names the process the kill had to reach.
-let pidfile: String = "/tmp/sprout_proc_cancel_drop.pid"
+#     keeps the pid, so the file names the process the kill had to reach. The file lives in a
+#     directory of this run's own, so a run in another checkout cannot remove it.
 
 fn run_once(argv: List String) -> Unit !{IO} =
   match proc_run(argv) with
@@ -50,18 +50,44 @@ fn gone_within(pid: String, tries: Int) -> Bool !{IO} =
       gone_within(pid, tries - 1)
   else true
 
-fn pid_text() -> String !{IO} =
+fn pid_text(pidfile: String) -> String !{IO} =
   match fs.read_text(pidfile) with
   | Ok text -> string.trim(text)
   | Err _ -> ""
 
-fn check_child_dead() -> Unit !{IO} =
+# The deadline can land before `sh` has written its pid; that child is killed with nothing
+# to check, so try again. Returns the recorded pid, or "" once `tries` run out.
+fn cancel_recording_child(pidfile: String, tries: Int) -> String !{IO} =
+  if tries <= 0 then ""
+  else
+    do
+      let _ = fs.remove(pidfile)
+      cancelled <- attempt(["sh", "-c", `echo $$ > ${pidfile}; exec sleep 30`])
+      if cancelled then
+        do
+          let pid = pid_text(pidfile)
+          if pid == "" then cancel_recording_child(pidfile, tries - 1) else pid
+      else
+        do
+          terminal.write("MISMATCH: the pid-file child was not cancelled\n")
+          ""
+
+fn check_child_dead(pid: String) -> Unit !{IO} =
   do
-    let pid = pid_text()
     gone <- gone_within(pid, 20)
     if pid == "" then terminal.write("MISMATCH: the child wrote no pid\n")
     else if gone then terminal.write("child-dead\n")
     else terminal.write(`MISMATCH: child ${pid} still running after the cancel\n`)
+
+fn check_pid_child() -> Unit !{IO} =
+  match fs.make_temp_dir("sprout_proc_cancel_") with
+  | Err _ -> terminal.write("MISMATCH: no temp dir for the pid file\n")
+  | Ok dir ->
+      do
+        pid <- cancel_recording_child(`${dir}/pid`, 10)
+        check_child_dead(pid)
+        let _ = fs.remove_dir_all(dir)
+        ()
 
 # 40 cancellations against a 64-descriptor cap: a per-cancellation leak cannot survive the count.
 let expected: Int = 40
@@ -74,8 +100,5 @@ fn main() -> Unit !{IO} =
   do
     expired <- drive(expected, 0)
     report(expired)
-    let _ = fs.remove(pidfile)
-    cancelled <- attempt(["sh", "-c", `echo $$ > ${pidfile}; exec sleep 30`])
-    if cancelled then check_child_dead() else terminal.write("MISMATCH: the pid-file child was not cancelled\n")
-    let _ = fs.remove(pidfile)
+    check_pid_child()
     terminal.write("done\n")

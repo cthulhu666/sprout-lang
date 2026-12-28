@@ -1085,12 +1085,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   open question: an ECS whose `world_new(cap)` fixes every column's capacity only benefits if
   `world_spawn` can grow columns it does not own. Shrinking landed 2026-09-09
   (`docs/growable-mutvec-v0.md` §Shrinking).
-- [ ] `P3` **No `fst` / `snd` in the prelude.** `\ (a, b) -> …` is a **two-parameter** lambda in
-  Sprout, not tuple destructuring, so `count(\ (_, e) -> …, entries)` fails with
-  `Bool vs Entry -> Bool` and the workaround is a named function with a tuple pattern per
-  projection. Tuples are otherwise first-class, so the accessors are the gap, not the type. Decide
-  alongside it whether a destructuring lambda is wanted — note the syntax currently *parses* and
-  means something else, so that would be a change of meaning rather than new syntax.
+- [ ] `P3` **No `fst` / `snd` in the prelude.** A pair projection is written as a pattern slot,
+  `min_by(\ ((_, v)) -> v, xs)`, where `min_by(snd, xs)` would do. Private copies exist in
+  `stdlib/compiler/fnspec.sprout` and `tests/trace_dispatch/projection_sort.spr`. The prelude is
+  unconditional, so adding the names puts them in every module: decide whether two short names
+  are worth that, against the slot form (`docs/lambda-patterns-v0.md`).
 - [ ] `P3` **B5 — a half-open `[0, n)` iteration helper. DEMOTED TO SUGAR** —
   `docs/ranges-v0.md` made a backwards range empty, so `range_up(0, n - 1)` is correct at `n == 0`
   and the correctness half is gone. What remains is whether `[0, n)` deserves a name; two in-tree
