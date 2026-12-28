@@ -604,7 +604,7 @@ arm_0_0:
   %t$3$fgep = getelementptr inbounds i64, ptr %t$3$fptr, i64 1
   %t$3 = load i64, ptr %t$3$fgep
   %t$4 = add i64 0, 24
-  %t$5 = call i64 @stdlib.foreign.buffer_alloc(i64 %t$4)
+  %t$5 = call i64 @stdlib.foreign.fresh_bytes(i64 %t$4)
   %t$8 = alloca i64
   store i64 %t$5, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
@@ -741,7 +741,8 @@ entry:
   %t$15 = alloca i64
   store i64 %t$3, ptr %t$15
   %t$16 = call i64 @sprout_gc_push_i64_root(ptr %t$15)
-  %t$6 = call i64 @__tc_ToString_Double_to_string(i64 %t$5)
+  %t$6$a0 = bitcast i64 %t$5 to double
+  %t$6 = call i64 @double_to_string(double %t$6$a0)
   %t$17 = alloca i64
   store i64 %t$6, ptr %t$17
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)

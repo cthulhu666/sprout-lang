@@ -480,7 +480,7 @@ ovfpanic_1:
   call i64 @panic(i64 %t$3)
   unreachable
 ovfok_1:
-  %t$4 = call i64 @stdlib.math.int.abs(i64 %t$1)
+  %t$4 = call i64 @stdlib.math.int.int_abs(i64 %t$1)
   %t$5 = add i64 0, 99
   %t$6$agg = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %t$5, i64 %p$y)
   %t$6 = extractvalue { i64, i1 } %t$6$agg, 0
@@ -492,7 +492,7 @@ ovfpanic_6:
   call i64 @panic(i64 %t$8)
   unreachable
 ovfok_6:
-  %t$9 = call i64 @stdlib.math.int.abs(i64 %t$6)
+  %t$9 = call i64 @stdlib.math.int.int_abs(i64 %t$6)
   %t$10$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$4, i64 %t$9)
   %t$10 = extractvalue { i64, i1 } %t$10$agg, 0
   %t$10$ovf = extractvalue { i64, i1 } %t$10$agg, 1
@@ -1347,7 +1347,7 @@ entry:
   %t$53 = alloca [5 x i64]
   call void @llvm.memset.p0.i64(ptr %t$53, i8 0, i64 40, i1 false)
   %t$54 = call i64 @sprout_gc_push_scan_root(ptr %t$53, i64 40)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = getelementptr inbounds { i64, [13 x i8] }, ptr @.str.38, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   %t$53$0 = getelementptr i64, ptr %t$53, i64 0
@@ -1556,7 +1556,7 @@ divok_35:
 
 define i64 @__sprout_user_main() {
 entry:
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = add i64 0, 100
   %t$2 = add i64 0, 0
   %t$3 = call i64 @examples.astar.run_iters(i64 %t$1, i64 %t$2)

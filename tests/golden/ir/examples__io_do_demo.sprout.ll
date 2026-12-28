@@ -293,7 +293,7 @@ ovfok_9:
   %t$13 = alloca i64
   store i64 %p$value, ptr %t$13
   %t$14 = call i64 @sprout_gc_push_i64_root(ptr %t$13)
-  %t$12 = call i64 @stdlib.bytes.slice(i64 %t$4, i64 %t$9, i64 %p$value)
+  %t$12 = call i64 @bytes_slice(i64 %p$value, i64 %t$4, i64 %t$9)
   %t$15 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %join_7
 arm_1_7:
@@ -573,13 +573,13 @@ entry:
   %t$31 = alloca i64
   store i64 %p$raw, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
-  %t$0 = call i64 @stdlib.bytes.from_string(i64 %p$raw)
+  %t$0 = call i64 @bytes_from_utf8(i64 %p$raw)
   %t$29$0 = getelementptr i64, ptr %t$29, i64 0
   store i64 %t$0, ptr %t$29$0
   %t$33 = call i64 @sprout_gc_pop_roots(i64 1)
   br label %arm_0_1
 arm_0_1:
-  %t$3 = call i64 @stdlib.bytes.length(i64 %t$0)
+  %t$3 = call i64 @bytes_length(i64 %t$0)
   br label %arm_0_4
 arm_0_4:
   %t$6 = add i64 0, 0

@@ -519,7 +519,7 @@ entry:
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
   %t$5 = call i64 @list_reverse(i64 %t$4)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 1)
-  %t$6 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$5)
+  %t$6 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$5)
   ret i64 %t$6
 }
 
@@ -589,7 +589,7 @@ body_1_1:
   %t$9$fptr = inttoptr i64 %p$xs to ptr
   %t$9$fgep = getelementptr inbounds i64, ptr %t$9$fptr, i64 1
   %t$9 = load i64, ptr %t$9$fgep
-  %t$10 = call i64 @$entry.main$lam0(i64 %t$8)
+  %t$10 = call i64 @print$spec_String(i64 %t$8)
   store i64 %t$9, ptr %t$12
   br label %tco_loop
 arm_2_1:

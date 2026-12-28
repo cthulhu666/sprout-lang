@@ -735,7 +735,7 @@ entry:
   %t$27 = alloca i64
   store i64 %t$0, ptr %t$27
   %t$28 = call i64 @sprout_gc_push_i64_root(ptr %t$27)
-  %t$2 = call i64 @list_fold$fn_0_examples_tree_set_add(i64 %t$0, i64 %t$1)
+  %t$2 = call i64 @list_fold_go$fn_0_examples_tree_set_add(i64 %t$0, i64 %t$1)
   %t$29 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$30 = alloca i64
   store i64 %t$2, ptr %t$30
@@ -899,7 +899,7 @@ then_3:
   %t$18 = alloca i64
   store i64 %t$6, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$7 = call i64 @fold$spec_List(i64 %t$5, i64 %t$6, i64 %p$xs)
+  %t$7 = call i64 @list_fold_go(i64 %t$5, i64 %t$6, i64 %p$xs)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$21 = alloca i64
   store i64 %t$7, ptr %t$21
@@ -929,7 +929,7 @@ else_3:
   %t$32 = alloca i64
   store i64 %t$11, ptr %t$32
   %t$33 = call i64 @sprout_gc_push_i64_root(ptr %t$32)
-  %t$12 = call i64 @fold$spec_List(i64 %t$10, i64 %t$11, i64 %p$xs)
+  %t$12 = call i64 @list_fold_go(i64 %t$10, i64 %t$11, i64 %p$xs)
   %t$34 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$35 = alloca i64
   store i64 %t$12, ptr %t$35
@@ -959,7 +959,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -1016,7 +1016,7 @@ body_1_1:
   %t$18 = alloca i64
   store i64 %t$8, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$9 = call i64 @examples.tree_set.add(i64 %p$init, i64 %t$7)
+  %t$9 = call i64 @examples.tree_set.insert(i64 %t$7, i64 %p$init)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 3)
   store i64 %t$9, ptr %t$11
   store i64 %t$8, ptr %t$12
@@ -1052,7 +1052,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }

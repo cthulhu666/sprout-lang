@@ -224,7 +224,7 @@ body_0_9:
   %t$18 = alloca i64
   store i64 %t$8, ptr %t$18
   %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
-  %t$13 = call i64 @stdlib.bytes.length(i64 %t$8)
+  %t$13 = call i64 @bytes_length(i64 %t$8)
   %t$20 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$14 = call i64 @sprout_alloc_obj(i64 7, i64 1)
   %t$14$ptr = inttoptr i64 %t$14 to ptr
@@ -363,7 +363,7 @@ body_0_9:
   %t$29 = alloca i64
   store i64 %t$8, ptr %t$29
   %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
-  %t$13 = call i64 @stdlib.bytes.length(i64 %t$8)
+  %t$13 = call i64 @bytes_length(i64 %t$8)
   %t$31 = call i64 @sprout_gc_pop_roots(i64 1)
   %t$27$lo = zext i64 7 to i128
   %t$27$hw = zext i64 %t$13 to i128

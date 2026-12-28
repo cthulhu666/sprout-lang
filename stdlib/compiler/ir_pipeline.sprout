@@ -1,6 +1,7 @@
 module stdlib.compiler.ir_pipeline
 import stdlib.compiler.ast_to_ir as ast_to_ir
 import stdlib.compiler.ir_rooting as ir_rooting
+import stdlib.compiler.ir_forward as ir_forward
 import stdlib.compiler.ir_verify as ir_verify
 import stdlib.compiler.ir_lowering as ir_lowering
 import stdlib.compiler.sprout_ir as sprout_ir
@@ -52,14 +53,15 @@ import stdlib.compiler.switches as switches
 # from the same pre-pass — drives the mutual-TCO musttail rewrite in emit_one_fn),
 # static_closures (code fns whose static closure global is already emitted, program-wide),
 # roots_failed (true once SPROUT_VERIFY_ROOTS found a violation),
-# abis (each extern by name, for the IRCall arm; constant, set once at init).
+# abis (each extern by name, for the IRCall arm; constant, set once at init),
+# forwarders (pure forwarders by name, for `ir_forward.rewrite_fn`; constant, from the same
+# pre-pass, empty when the `fwd` pass is off).
 # All accumulator lists are in reverse emission order; reversed at assembly.
 # O(1) prepend per fn; single list_reverse + string_concat_many at the end.
 type StreamState (..) =
-  StreamState Int (Ref (List String)) (Ref (List String)) (Set String) Bool Bool (Dict String Bool) (Dict String (List (String, Int))) (Set String) (Ref Bool) (Dict String sprout_ir.ExternAbi)
+  StreamState Int (Ref (List String)) (Ref (List String)) (Set String) Bool Bool (Dict String Bool) (Dict String (List (String, Int))) (Set String) (Ref Bool) (Dict String sprout_ir.ExternAbi) (Dict String ir_forward.Forwarder)
 
 fn pair_first(p: (a, b)) -> a = match p with | (x, _) -> x
-fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
 
 # Emit one IRFunction: root it, collect string and static-closure globals, lower to text.
 # Prepends one chunk to each accumulator; threads next_str_idx.
@@ -67,16 +69,18 @@ fn pair_second(p: (a, b)) -> b = match p with | (_, y) -> y
 fn emit_one_fn(f: sprout_ir.IRFunction, idx_map: Dict String Int,
                state: StreamState) -> Result String StreamState !{IO} =
   match state with
-  | StreamState next_idx str_acc bodies_acc defined has_user_main main_returns_int summary eligible static_closures roots_failed abis ->
-      # Mutual-TCO runs PRE-rooting (like self-TCO): once an eligible cross-function
-      # tail call is an IRTailCall, ir_rooting emits no accumulating root for it.
-      let rooted = ir_rooting.rewrite_one_fn_with_summary(
-                     ast_to_ir.mutual_tco_rewrite_fn(f, ast_to_ir.mutual_eligible_for(sprout_ir.ir_fn_name(f), eligible)),
+  | StreamState next_idx str_acc bodies_acc defined has_user_main main_returns_int summary eligible static_closures roots_failed abis forwarders ->
+      # Calls past pure forwarders, then mutual-TCO, both PRE-rooting: a retargeted call has
+      # no hop to root around, and once an eligible cross-function tail call is an IRTailCall,
+      # ir_rooting emits no accumulating root for it (like self-TCO).
+      let called = ir_forward.rewrite_fn(forwarders, f)
+          rooted = ir_rooting.rewrite_one_fn_with_summary(
+                     ast_to_ir.mutual_tco_rewrite_fn(called, ast_to_ir.mutual_eligible_for(sprout_ir.ir_fn_name(f), eligible)),
                      idx_map, summary)
       in do
            verify_roots_if_enabled(rooted, summary, roots_failed)
            emit_one_fn_rooted(rooted, next_idx, str_acc, bodies_acc, defined, has_user_main,
-                              main_returns_int, summary, eligible, static_closures, roots_failed, abis)
+                              main_returns_int, summary, eligible, static_closures, roots_failed, abis, forwarders)
 
 # SPROUT_VERIFY_ROOTS=1: check the rooted function (ir_verify), print each violation
 # to stderr and mark the compile failed.  Unset: one env lookup, nothing else.
@@ -105,7 +109,8 @@ fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
                       str_acc: Ref (List String), bodies_acc: Ref (List String),
                       defined: Set String, has_user_main: Bool, main_returns_int: Bool, summary: Dict String Bool,
                       eligible: Dict String (List (String, Int)), static_closures: Set String,
-                      roots_failed: Ref Bool, abis: Dict String sprout_ir.ExternAbi) ->
+                      roots_failed: Ref Bool, abis: Dict String sprout_ir.ExternAbi,
+                      forwarders: Dict String ir_forward.Forwarder) ->
     Result String StreamState !{IO} =
   match ir_lowering.struct_call_error(rooted, abis) with
   | Just msg -> Err(msg)
@@ -124,7 +129,7 @@ fn emit_one_fn_rooted(rooted: sprout_ir.IRFunction, next_idx: Int,
             let new_defined = set_insert(fname, defined)
             let new_has_user_main = has_user_main || (fname == "__sprout_user_main") || (fname == "__sprout_user_main_int")
             let new_main_returns_int = main_returns_int || (fname == "__sprout_user_main_int")
-            Ok(StreamState(next_idx2, str_acc, bodies_acc, new_defined, new_has_user_main, new_main_returns_int, summary, eligible, static_closures2, roots_failed, abis))
+            Ok(StreamState(next_idx2, str_acc, bodies_acc, new_defined, new_has_user_main, new_main_returns_int, summary, eligible, static_closures2, roots_failed, abis, forwarders))
 
 # Emit all lifted lambdas (in list order) then the main fn for one decl.
 # lifted list is [lambda0, lambda1, ..., lambdaN]; emit in that order then f.
@@ -208,20 +213,29 @@ fn stream_workers(jobs: List ast_to_ir.WorkerJob, plan: ast_to_ir.WorkerPlan,
 # Correctness is independent of completeness: a function the pre-pass misses is simply
 # absent from the summary, so callers conservatively treat calls to it as GC triggers.
 
-fn summarize_one_fn(f: sprout_ir.IRFunction,
-                    acc: List (String, ir_rooting.RawSummary)) -> List (String, ir_rooting.RawSummary) =
+# What the pre-pass keeps of each function: its raw summary, and its forwarder record when it
+# is a pure forwarder (`ir_forward`).
+type Collected = (raw: List (String, ir_rooting.RawSummary), fwds: List (String, ir_forward.Forwarder))
+
+# What the emit pass reads: the may-trigger-GC summary, the mutual-TCO edges and the forwarder table.
+type Summaries =
+  (gc: Dict String Bool, eligible: Dict String (List (String, Int)), forwarders: Dict String ir_forward.Forwarder)
+
+fn summarize_one_fn(f: sprout_ir.IRFunction, acc: Collected) -> Collected =
   match f with
-  | sprout_ir.IRFunction name _ _ _ -> Cons((name, ir_rooting.fn_raw_summary(f)), acc)
+  | sprout_ir.IRFunction name _ _ _ ->
+      Collected(raw = Cons((name, ir_rooting.fn_raw_summary(f)), acc.raw),
+                fwds = ir_forward.collect(f, acc.fwds))
 
 fn summarize_lifted_then_fn(lifted: List sprout_ir.IRFunction, f: sprout_ir.IRFunction,
-                            acc: List (String, ir_rooting.RawSummary)) -> List (String, ir_rooting.RawSummary) =
+                            acc: Collected) -> Collected =
   match lifted with
   | Nil -> summarize_one_fn(f, acc)
   | Cons lf rest -> summarize_lifted_then_fn(rest, f, summarize_one_fn(lf, acc))
 
 fn summarize_decls(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgEnv,
-                   acc: List (String, ir_rooting.RawSummary)) ->
-    Result String (List (String, ir_rooting.RawSummary)) !{IO} =
+                   acc: Collected) ->
+    Result String Collected !{IO} =
   match decls with
   | Nil -> Ok(acc)
   | Cons d rest ->
@@ -236,8 +250,7 @@ fn summarize_decls(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgEnv,
                   summarize_decls(rest, penv, summarize_lifted_then_fn(lifted, f, acc))
 
 fn summarize_workers(jobs: List ast_to_ir.WorkerJob, plan: ast_to_ir.WorkerPlan, penv: ast_to_ir.ProgEnv,
-                     acc: List (String, ir_rooting.RawSummary)) ->
-    Result String (List (String, ir_rooting.RawSummary)) !{IO} =
+                     acc: Collected) -> Result String Collected !{IO} =
   match jobs with
   | Nil -> Ok(acc)
   | Cons job rest ->
@@ -251,44 +264,48 @@ fn summarize_workers(jobs: List ast_to_ir.WorkerJob, plan: ast_to_ir.WorkerPlan,
               | (wfn, _wnext, wlifted) ->
                   summarize_workers(rest, plan, penv, summarize_lifted_then_fn(wlifted, wfn, acc))
 
-# Combine the raw per-fn summary list into BOTH the may-trigger-GC summary and the
-# mutual-TCO eligible-edge map (same call graph, two consumers).
-fn finalize_summaries(raw: List (String, ir_rooting.RawSummary), arities: Dict String ast_to_ir.FnInfo,
-                      ret_i64: Dict String Bool) ->
-    (Dict String Bool, Dict String (List (String, Int))) =
-  (ir_rooting.summary_from_raw(raw),
-   ast_to_ir.mutual_build_eligible(ir_rooting.raw_call_graph(raw), arities, ret_i64))
+# Combine the per-fn records into the may-trigger-GC summary, the mutual-TCO eligible-edge map
+# (same call graph, two consumers) and the forwarder table. Only the mutual-TCO edges are
+# retargeted: a forwarder may trigger exactly when its target does, so the GC summary reads
+# the same either way. `fwd_on` false leaves the table empty.
+fn finalize_summaries(coll: Collected, arities: Dict String ast_to_ir.FnInfo,
+                      ret_i64: Dict String Bool, fwd_on: Bool) -> Summaries =
+  Summaries(gc = ir_rooting.summary_from_raw(coll.raw),
+            eligible = ast_to_ir.mutual_build_eligible(
+                         ir_forward.retarget_graph(table, ir_rooting.raw_call_graph(coll.raw)), arities, ret_i64),
+            forwarders = table)
+where
+  table = if fwd_on then ir_forward.build_table(list_map(pair_first, coll.raw), coll.fwds) else dict_empty()
 
 # Build the may-trigger-GC summary via the pre-pass.  Uses its own fresh Refs so it
 # does not perturb the emit pass's lambda/index state.
 fn build_alloc_summary(decls: List typed_ast.TypedDecl, emit_penv: ast_to_ir.ProgEnv,
                        plan: ast_to_ir.WorkerPlan, ret_i64: Dict String Bool,
-                       runtime_lets: List (source.GlobalName, typed_ast.TypedExpr)) ->
-    Result String (Dict String Bool, Dict String (List (String, Int))) !{IO} =
+                       runtime_lets: List (source.GlobalName, typed_ast.TypedExpr), fwd_on: Bool) ->
+    Result String Summaries !{IO} =
   do
     penv <- ast_to_ir.with_fresh_refs(emit_penv)
-    match summarize_decls(decls, penv, Nil) with
+    match summarize_decls(decls, penv, Collected(raw = Nil, fwds = Nil)) with
     | Err msg -> Err(msg)
     | Ok after_decls ->
         match summarize_workers(ast_to_ir.worker_jobs(plan), plan, penv, after_decls) with
         | Err msg -> Err(msg)
-        | Ok after_workers -> summarize_init_tail(runtime_lets, penv, after_workers, ret_i64)
+        | Ok after_workers -> summarize_init_tail(runtime_lets, penv, after_workers, ret_i64, fwd_on)
 
 # Init fn (if any) is emitted by the real pass but is a cold path; a missing entry
 # is conservative (its callers keep rooting).  Include it for completeness when
 # there are runtime lets.
 fn summarize_init_tail(runtime_lets: List (source.GlobalName, typed_ast.TypedExpr),
-                       penv: ast_to_ir.ProgEnv, after_workers: List (String, ir_rooting.RawSummary),
-                       ret_i64: Dict String Bool) ->
-    Result String (Dict String Bool, Dict String (List (String, Int))) !{IO} =
+                       penv: ast_to_ir.ProgEnv, after_workers: Collected,
+                       ret_i64: Dict String Bool, fwd_on: Bool) -> Result String Summaries !{IO} =
   match runtime_lets with
-  | Nil -> Ok(finalize_summaries(after_workers, penv.fn_arities, ret_i64))
+  | Nil -> Ok(finalize_summaries(after_workers, penv.fn_arities, ret_i64, fwd_on))
   | _ ->
       match ast_to_ir.synthesize_init_globals_fn(runtime_lets, penv) with
       | Err msg -> Err(msg)
       | Ok (init_fn, init_lifted, _init_idx) ->
           Ok(finalize_summaries(summarize_lifted_then_fn(init_lifted, init_fn, after_workers),
-                                penv.fn_arities, ret_i64))
+                                penv.fn_arities, ret_i64, fwd_on))
 
 # Never-failing wrapper: the summary is an OPTIONAL optimization, so a pre-pass
 # failure must NOT take down an otherwise-valid compile.  On error, fall back to
@@ -298,15 +315,15 @@ fn summarize_init_tail(runtime_lets: List (source.GlobalName, typed_ast.TypedExp
 # swallows no real diagnostics.
 fn alloc_summary_or_empty(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgEnv,
                           plan: ast_to_ir.WorkerPlan, ret_i64: Dict String Bool,
-                          runtime_lets: List (source.GlobalName, typed_ast.TypedExpr)) ->
-    (Dict String Bool, Dict String (List (String, Int))) !{IO} =
+                          runtime_lets: List (source.GlobalName, typed_ast.TypedExpr), fwd_on: Bool) ->
+    Summaries !{IO} =
   do
-    match build_alloc_summary(decls, penv, plan, ret_i64, runtime_lets) with
-    | Ok pair -> pair
+    match build_alloc_summary(decls, penv, plan, ret_i64, runtime_lets, fwd_on) with
+    | Ok summaries -> summaries
     | Err msg ->
         do
           _ <- eprint("warning: alloc-summary pre-pass failed (" ++ msg ++ "); using conservative rooting + no mutual-TCO")
-          (dict_empty(), dict_empty())
+          Summaries(gc = dict_empty(), eligible = dict_empty(), forwarders = dict_empty())
 
 # ---------------------------------------------------------------------------
 # Entry point: compile_program_streaming
@@ -414,14 +431,14 @@ fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dic
                       # fails the compile — a pre-pass error falls back to conservative
                       # rooting + no mutual-TCO.
                       let plan = penv.plan
-                      summaries <- alloc_summary_or_empty(decls, penv, plan, ret_i64, runtime_lets)
+                      fwd_on <- opt_config.pass_enabled(opt_config.Fwd)
+                      summaries <- alloc_summary_or_empty(decls, penv, plan, ret_i64, runtime_lets, fwd_on)
                       str_acc_ref <- ref_new(Nil)
                       bodies_acc_ref <- ref_new(Nil)
                       roots_failed <- ref_new(false)
-                      let alloc_summary = pair_first(summaries)
-                      let mutual_eligible = pair_second(summaries)
-                      let init_state = StreamState(0, str_acc_ref, bodies_acc_ref, set_empty(), false, false, alloc_summary, mutual_eligible, set_empty(), roots_failed,
-                                                     ir_lowering.extern_abi_table(externs, ast_to_ir.defined_fn_names(decls)))
+                      let init_state = StreamState(0, str_acc_ref, bodies_acc_ref, set_empty(), false, false, summaries.gc, summaries.eligible, set_empty(), roots_failed,
+                                                     ir_lowering.extern_abi_table(externs, ast_to_ir.defined_fn_names(decls)),
+                                                     summaries.forwarders)
                       match stream_decls(decls, penv, init_state) with
                       | Err msg -> Err(msg)
                       | Ok after_decls ->
@@ -429,7 +446,7 @@ fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dic
                         | Err msg -> Err(msg)
                         | Ok after_workers ->
                           match after_workers with
-                          | StreamState next_idx2 str_acc bodies_acc defined has_user_main main_returns_int summary2 eligible2 static_closures2 _ abis2 ->
+                          | StreamState next_idx2 str_acc bodies_acc defined has_user_main main_returns_int summary2 eligible2 static_closures2 _ abis2 forwarders2 ->
                               # Emit init fn last if there are runtime lets.
                               match runtime_lets with
                               | Nil ->
@@ -453,11 +470,11 @@ fn compile_reachable(tgt: target.TargetArg, roots: dce.ExternRoots, structs: Dic
                                         let init_idx_map = dict_set("__sprout_init_globals", init_idx, lifted_idx)
                                         match emit_lifted_then_fn(init_lifted, init_fn, init_idx_map,
                                                           StreamState(next_idx2, str_acc, bodies_acc,
-                                                                      defined, has_user_main, main_returns_int, summary2, eligible2, static_closures2, roots_failed, abis2)) with
+                                                                      defined, has_user_main, main_returns_int, summary2, eligible2, static_closures2, roots_failed, abis2, forwarders2)) with
                                         | Err msg -> Err(msg)
                                         | Ok final_state ->
                                             match final_state with
-                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ statics3 _ _ ->
+                                            | StreamState _ str_acc2 bodies_acc2 defined2 has_user_main2 main_returns_int2 _ _ statics3 _ _ _ ->
                                                 fail_if_roots_unverified(roots_failed,
                                                   assemble_result(str_acc2, bodies_acc2, defined2, has_user_main2, main_returns_int2,
                                                                   let_globals, ctor_regs, externs, marker,

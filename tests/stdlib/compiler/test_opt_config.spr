@@ -89,6 +89,15 @@ fn main() -> Unit !{IO} =
     check_true("pass_from_name fnspec", opt_config.pass_from_name("fnspec") == Just(opt_config.FnSpec)),
     check_eq("fnspec name round-trips", opt_config.pass_name(opt_config.FnSpec), "fnspec"),
     check_true("fnspec is implemented", opt_config.implemented(opt_config.FnSpec)),
+    # `Fwd` runs by default and `SPROUT_OPT_OFF=fwd` turns it off.
+    check_true("fwd on with no variables", opt_config.enabled(parsed(Nothing), opt_config.Fwd)),
+    check_false("OFF=fwd turns fwd off", opt_config.enabled(parsed(Just("fwd")), opt_config.Fwd)),
+    check_true("OFF=fnspec leaves fwd on", opt_config.enabled(parsed(Just("fnspec")), opt_config.Fwd)),
+    check_true("OFF=fwd leaves fnspec on", opt_config.enabled(parsed(Just("fwd")), opt_config.FnSpec)),
+    check_eq("fwd is a known name", unrecognised_of("fwd"), ""),
+    check_true("pass_from_name fwd", opt_config.pass_from_name("fwd") == Just(opt_config.Fwd)),
+    check_eq("fwd name round-trips", opt_config.pass_name(opt_config.Fwd), "fwd"),
+    check_true("fwd is implemented", opt_config.implemented(opt_config.Fwd)),
     # `SPROUT_OPT_ON` was removed; a set value earns one warning, empty or unset none.
     check_eq("OPT_ON set: warning", opt_config.removed_on_warning(Just("fnspec")),
              Just("[opt] warning: SPROUT_OPT_ON was removed; every pass runs unless SPROUT_OPT_OFF names it")),

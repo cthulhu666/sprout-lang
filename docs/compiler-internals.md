@@ -1011,6 +1011,27 @@ passes on, goes to a copy of the callee with that parameter bound. The closure i
 - **Debugging.** `SPROUT_OPT_OFF=fnspec` turns the pass off; `SPROUT_TRACE_FNSPEC=1` prints a line
   per admitted call, copy and decline (`docs/debugging.md`).
 
+## Calls past pure forwarders (`fwd`)
+
+Design: `docs/forwarder-retarget-v0.md`. A pure forwarder is a one-block function whose only op is
+an `IRCall` passing its own parameters, returned as is. `ir_forward.sprout` records each one in the
+alloc-summary pre-pass (`ir_pipeline.sprout`). `emit_one_fn` then rewrites each direct `IRCall` of a
+forwarder to the end of its chain, with the arguments mapped through each hop, before the
+mutual-TCO rewrite and rooting. The hops' roots are never pushed on that path. On by default;
+`SPROUT_OPT_OFF=fwd` turns it off.
+
+- **Stop rules.** A call stops at a function that is not a forwarder or whose arity differs, before
+  a hop whose target is the caller itself, at a noreturn target, and at a name already visited.
+  A name that occurs twice in the pre-pass is not a forwarder.
+- **Self calls.** A retargeted call into the caller would be a direct self-call, which makes
+  `mutual_tco_rewrite_fn` skip the caller; a Phase B trampoline is a forwarder and its callers
+  stay in `f$u` for that reason.
+- **Mutual-TCO edges.** `retarget_edges` adds the end of each chain to a function's edges and keeps
+  the original edge.
+- **GC summary.** Unchanged. A forwarder's block has no trigger but its call, so it triggers
+  exactly when its target does.
+- **Not rewritten.** Closure calls, CPR call forms, `IRTailCall`, and ops such as `IRStrConcat`.
+
 ## A function is live only if some `TVar` names it
 
 `dce.elim_unreachable` (`stdlib/compiler/dce.sprout`) drops every declaration the

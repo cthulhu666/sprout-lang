@@ -25,6 +25,7 @@ export type Pass (..) deriving (Eq, ToString) =
   | Scalar
   | RecInline
   | FnSpec
+  | Fwd
 
 export type OptConfig (..) =
   (disabled: List Pass, unrecognised: List String, stats: Bool)
@@ -39,6 +40,7 @@ export fn pass_name(p: Pass) -> String =
   | Scalar -> "scalar"
   | RecInline -> "rec_inline"
   | FnSpec -> "fnspec"
+  | Fwd -> "fwd"
 
 export fn pass_from_name(name: String) -> Maybe Pass =
   match name with
@@ -50,10 +52,11 @@ export fn pass_from_name(name: String) -> Maybe Pass =
   | "scalar" -> Just(Scalar)
   | "rec_inline" -> Just(RecInline)
   | "fnspec" -> Just(FnSpec)
+  | "fwd" -> Just(Fwd)
   | _ -> Nothing
 
 export let all_passes =
-  [Cse, Licm, Bce, Spec, Wsi, Scalar, RecInline, FnSpec]
+  [Cse, Licm, Bce, Spec, Wsi, Scalar, RecInline, FnSpec, Fwd]
 
 # Which of those the pipeline actually runs. `Cse`/`Licm` are named before they
 # exist because the switch's vocabulary is the roadmap — but disabling one must
@@ -70,6 +73,7 @@ export fn implemented(p: Pass) -> Bool =
   | Scalar -> true
   | RecInline -> true
   | FnSpec -> true
+  | Fwd -> true
 
 export fn parse(off: Maybe String, stats: Maybe String) -> OptConfig =
   OptConfig(

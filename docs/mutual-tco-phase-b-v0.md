@@ -153,6 +153,9 @@ decls are visible to Phase A's existing detection — see §5a), does:
   `mutual_build_eligible` + `mutual_tco_rewrite_fn` emit `musttail`** with zero new machinery.
   (Empirically confirmed on a hand-written unified pair: both cycle edges emit
   `musttail call i64 @…`, and the green-task repro of §2a completes.)
+- The trampoline `f(a…) = f_unified(a…, 0…)` is a pure forwarder. The `fwd` pass never retargets a
+  call into the caller itself, so `f_unified`'s calls to `f` stay and the trampoline keeps its
+  callers in `f$u` (`docs/forwarder-retarget-v0.md` §4.3, §4.4).
 
 **Rooting.** Unchanged — Phase A's `IRTailCall` is already a non-GC-trigger that exposes no
 operands; the `_unified` bodies root exactly as any function does. No new rooting rules.

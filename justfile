@@ -657,6 +657,12 @@ spec-gate: bootstrap-from-seed
 fnspec-gate: bootstrap-from-seed
   SPROUT_STAGE1="{{build_dir}}/compile_driver_bin_stage1" bash scripts/spec_gate.sh fnspec
 
+# Forwarder-retarget gate (docs/forwarder-retarget-v0.md §5): on emitted IR, direct calls of a pure
+# forwarder go to the end of its chain, closure calls do not, and SPROUT_OPT_OFF=fwd retargets nothing.
+[group('test')]
+fwd-gate: bootstrap-from-seed
+  bash scripts/check_fwd_retarget.sh "{{build_dir}}/compile_driver_bin_stage1"
+
 # Check the specialisation pass across the golden IR corpus: defines, and run output on vs off.
 # Usage: just spec-corpus-check [--pass spec|fnspec] [--off-golden-ref <ref>]. See scripts/spec_corpus_check.sh.
 [group('test')]
@@ -4614,7 +4620,7 @@ test-stress: bootstrap-from-seed
   # shows as a wrong result or a handler trap.
   # test_vec_noscan_copies: each creating stdlib function at Int and Double reads back after
   # collections, and a `Vec String` built through vec_map or a user generic builder keeps its strings.
-  STRESS_FILES="tests/stdlib/test_vec_noscan.spr tests/stdlib/test_vec_noscan_copies.spr tests/stdlib/test_frame_slot_rooting.spr tests/stdlib/test_linear_reuse.spr tests/stdlib/test_match_tuple_scrutinee.spr tests/stdlib/test_gc_vec_buffer_heap_elems.spr tests/stdlib/test_gc_freelist_reuse.spr tests/stdlib/test_ir_rooting.spr tests/stdlib/test_gc_phi_of_params.spr tests/stdlib/test_ir_codegen_ctors.spr tests/stdlib/test_ir_codegen_match.spr tests/stdlib/test_ir_codegen_closures.spr tests/stdlib/test_ir_codegen_char_rooting.spr tests/stdlib/test_stress_global_roots.spr tests/stdlib/test_stress_unboxed_maybe_heap_payload.spr tests/stdlib/test_stress_cpr_tier2_worker.spr tests/stdlib/test_cpr_worker_unboxed_exits.spr tests/stdlib/test_cpr_worker_tail_chain.spr tests/stdlib/test_cpr_argw_behaviour.spr tests/stdlib/test_stress_records_heap.spr tests/stdlib/test_stress_wrap_heap_roots.spr tests/stdlib/test_stress_wrap_cross_module.spr tests/stdlib/test_stress_wrap_vector_store.spr tests/stdlib/test_gc_shadowed_scalar_name.spr tests/stdlib/test_task_cooperative.spr tests/stdlib/test_task_nested_scope.spr tests/stdlib/test_gc_root_cross_task.spr tests/stdlib/test_chan.spr tests/stdlib/test_chan_close.spr tests/stdlib/test_chan_rendezvous.spr tests/stdlib/test_chan_select.spr tests/stdlib/test_dict_mutation.spr tests/stdlib/test_gc_dict_keys.spr tests/stdlib/test_effect_tasks.spr tests/stdlib/test_foreign_rooting.spr"
+  STRESS_FILES="tests/stdlib/test_vec_noscan.spr tests/stdlib/test_vec_noscan_copies.spr tests/stdlib/test_frame_slot_rooting.spr tests/stdlib/test_linear_reuse.spr tests/stdlib/test_match_tuple_scrutinee.spr tests/stdlib/test_gc_vec_buffer_heap_elems.spr tests/stdlib/test_gc_freelist_reuse.spr tests/stdlib/test_ir_rooting.spr tests/stdlib/test_gc_phi_of_params.spr tests/stdlib/test_ir_codegen_ctors.spr tests/stdlib/test_ir_codegen_match.spr tests/stdlib/test_ir_codegen_closures.spr tests/stdlib/test_ir_codegen_char_rooting.spr tests/stdlib/test_stress_global_roots.spr tests/stdlib/test_stress_unboxed_maybe_heap_payload.spr tests/stdlib/test_stress_cpr_tier2_worker.spr tests/stdlib/test_cpr_worker_unboxed_exits.spr tests/stdlib/test_cpr_worker_tail_chain.spr tests/stdlib/test_cpr_argw_behaviour.spr tests/stdlib/test_stress_records_heap.spr tests/stdlib/test_stress_wrap_heap_roots.spr tests/stdlib/test_stress_wrap_cross_module.spr tests/stdlib/test_stress_wrap_vector_store.spr tests/stdlib/test_gc_shadowed_scalar_name.spr tests/stdlib/test_task_cooperative.spr tests/stdlib/test_task_nested_scope.spr tests/stdlib/test_gc_root_cross_task.spr tests/stdlib/test_chan.spr tests/stdlib/test_chan_close.spr tests/stdlib/test_chan_rendezvous.spr tests/stdlib/test_chan_select.spr tests/stdlib/test_dict_mutation.spr tests/stdlib/test_gc_dict_keys.spr tests/stdlib/test_effect_tasks.spr tests/stdlib/test_foreign_rooting.spr tests/stdlib/test_stress_forwarder_retarget.spr"
   # Known-failing under stress — false-green at the default threshold, FOUND BY
   # THIS PASS (residual typed-codegen rooting UAF, GC-confirmed via
   # SPROUT_GC_DISABLE).  Tracked in BACKLOG.md; warn-only here.  Promote to
@@ -5573,6 +5579,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "noscan-gate|noscan-gate"
     "spec-gate|spec-gate"
     "fnspec-gate|fnspec-gate"
+    "fwd-gate|fwd-gate"
     "approved-builtins|check-approved-builtins"
     "test-approved-builtins|test-approved-builtins"
     "test-check-extern-signatures|test-check-extern-signatures"
@@ -5970,7 +5977,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate c-runtime-test-tsan test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate fwd-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate c-runtime-test-tsan test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

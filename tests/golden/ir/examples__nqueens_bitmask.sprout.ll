@@ -490,7 +490,7 @@ entry:
   %t$23 = alloca [5 x i64]
   call void @llvm.memset.p0.i64(ptr %t$23, i8 0, i64 40, i1 false)
   %t$24 = call i64 @sprout_gc_push_scan_root(ptr %t$23, i64 40)
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = getelementptr inbounds { i64, [3 x i8] }, ptr @.str.14, i64 0, i32 1, i64 0
   %t$2 = ptrtoint ptr %t$1 to i64
   %t$23$0 = getelementptr i64, ptr %t$23, i64 0
@@ -597,7 +597,7 @@ ovfok_9:
 
 define i64 @examples.nqueens_bitmask.bench_n(i64 %p$n) {
 entry:
-  %t$0 = call i64 @stdlib.time.now_micros()
+  %t$0 = call i64 @time_now_micros()
   %t$1 = call i64 @examples.nqueens_bitmask.count_solutions(i64 %p$n)
   %t$2 = call i64 @examples.nqueens_bitmask.print_result(i64 %p$n, i64 %t$1, i64 %t$0)
   ret i64 %t$2

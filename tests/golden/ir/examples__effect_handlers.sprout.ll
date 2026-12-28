@@ -427,7 +427,7 @@ entry:
   %t$1 = alloca i64
   store i64 %p$orders, ptr %t$1
   %t$2 = call i64 @sprout_gc_push_i64_root(ptr %t$1)
-  %t$0 = call i64 @list_each$fn_0_examples_effect_handlers_check_order(i64 %p$orders)
+  %t$0 = call i64 @list_each_go$fn_0_examples_effect_handlers_check_order(i64 %p$orders)
   %t$3 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$0
 }
@@ -462,7 +462,7 @@ entry:
   %t$6 = alloca i64
   store i64 %t$0, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
-  %t$2 = call i64 @examples.effect_handlers.review(i64 %p$orders)
+  %t$2 = call i64 @list_each_go$fn_0_examples_effect_handlers_check_order(i64 %p$orders)
   %t$3 = call i64 @sprout_handler_pop(i64 %t$0)
   %t$8 = call i64 @sprout_gc_pop_roots(i64 2)
   ret i64 %t$2
@@ -518,7 +518,7 @@ entry:
   %t$8 = alloca i64
   store i64 %t$0, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
-  %t$2 = call i64 @examples.effect_handlers.review(i64 %p$orders)
+  %t$2 = call i64 @list_each_go$fn_0_examples_effect_handlers_check_order(i64 %p$orders)
   %t$3 = call i64 @sprout_handler_pop(i64 %t$0)
   %t$10 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$2
@@ -651,7 +651,7 @@ entry:
   %t$69 = alloca i64
   store i64 %t$28, ptr %t$69
   %t$70 = call i64 @sprout_gc_push_i64_root(ptr %t$69)
-  %t$29 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$28)
+  %t$29 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$28)
   %t$71 = call i64 @sprout_gc_pop_roots(i64 1)
   ret i64 %t$29
 }

@@ -722,9 +722,11 @@ the `macos` CI job after `extern-abi-e2e`.
 
 ## Specialisation — `just spec-gate`
 
-Compiles each `tests/spec_fixtures/<name>.spr` twice, with `SPROUT_OPT_OFF=fnspec` and with
-`SPROUT_OPT_OFF=spec,fnspec`, and runs both. `fnspec` is off in both: it copies a `$spec_` copy
-that is handed a lambda, and the copy the sidecar names is then gone (`modes`). They must print the same text and exit with the same
+Compiles each `tests/spec_fixtures/<name>.spr` twice, with `SPROUT_OPT_OFF=fnspec,fwd` and with
+`SPROUT_OPT_OFF=spec,fnspec,fwd`, and runs both. `fnspec` is off in both: it copies a `$spec_` copy
+that is handed a lambda, and the copy the sidecar names is then gone (`modes`). `fwd` is off in
+both, and in `fnspec-gate` and in `noscan-gate`'s copy checks: a sidecar names the callee a copy
+calls, and `fwd` calls past a callee that only forwards. They must print the same text and exit with the same
 status, and both must equal `tests/spec_fixtures/expected/<name>.out`. The sidecar
 `tests/spec_fixtures/<name>.ir` holds fixed-string assertions on the emitted IR (`on|off has`,
 `lacks`, `count`, `on trace has` on the pass-on compile's `SPROUT_TRACE_SPEC=1` stderr, and
@@ -765,11 +767,20 @@ is the default, off is `SPROUT_OPT_OFF=fnspec`, and the sentinel is some `$fn_` 
 `just gate`. `spec-off-nightly` runs it too, beside the conformance suite with
 `SPROUT_OPT_OFF=fnspec`.
 
+## Forwarder retargeting — `just fwd-gate`
+
+`fwd` is on by default and `SPROUT_OPT_OFF=fwd` turns it off ([debugging.md](debugging.md)).
+`just fwd-gate` runs `scripts/check_fwd_retarget.sh` on `tests/fwd_fixtures/retarget.spr`, emitted
+twice with `--emit-ir`. On: a direct call of a pure forwarder calls the end of its chain with the
+arguments mapped, a forwarder to a runtime builtin calls the builtin, a call through a closure is
+left as it was, and the forwarders themselves are still defined. Off: no call is retargeted.
+Design: [forwarder-retarget-v0.md](forwarder-retarget-v0.md).
+
 ## Function specialisation — `just fnspec-gate`
 
 `fnspec` is on by default and `SPROUT_OPT_OFF=fnspec` turns it off ([debugging.md](debugging.md)).
 `just fnspec-gate` is `scripts/spec_gate.sh fnspec`: each `tests/fnspec_fixtures/<name>.spr` is
-compiled by default and with `SPROUT_OPT_OFF=fnspec`, and both builds run. The checks, the sidecar format and
+compiled with `SPROUT_OPT_OFF=fwd` and with `SPROUT_OPT_OFF=fnspec,fwd`, and both builds run. The checks, the sidecar format and
 `--snapshot` are those of `spec-gate`; `on trace has` reads `SPROUT_TRACE_FNSPEC` stderr.
 `agree` is the pass's own: `--phase fn-keys` and the trace must name the same sites (every live
 `ok` census row has a `site` or `declined` line), and with no declined line the census key count

@@ -469,7 +469,7 @@ body_0_1:
   %t$22 = call i64 @sprout_gc_push_i64_root(ptr %t$21)
   %t$9 = call i64 @__tc_Semigroup_String_append(i64 %t$6, i64 %t$8)
   %t$23 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$10 = call i64 @examples.wrap_session_states.log_out(i64 %t$5)
+  %t$10 = call i64 @examples.wrap_session_states.session_id(i64 %t$5)
   %t$24 = alloca i64
   store i64 %t$9, ptr %t$24
   %t$25 = call i64 @sprout_gc_push_i64_root(ptr %t$24)
@@ -552,7 +552,7 @@ body_0_0:
   %t$18 = call i64 @sprout_gc_push_i64_root(ptr %t$17)
   %t$7 = call i64 @__tc_Semigroup_String_append(i64 %t$4, i64 %t$6)
   %t$19 = call i64 @sprout_gc_pop_roots(i64 2)
-  %t$8 = call i64 @examples.wrap_session_states.log_out(i64 %p$s$val)
+  %t$8 = call i64 @examples.wrap_session_states.session_id(i64 %p$s$val)
   %t$20 = alloca i64
   store i64 %t$7, ptr %t$20
   %t$21 = call i64 @sprout_gc_push_i64_root(ptr %t$20)

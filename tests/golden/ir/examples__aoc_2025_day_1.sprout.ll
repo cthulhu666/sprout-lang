@@ -607,7 +607,7 @@ entry:
   %t$12 = alloca i64
   store i64 %t$3, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$4 = call i64 @list_fold$fn_0_examples_aoc_2025_day_1_apply(i64 %t$3, i64 %p$rots)
+  %t$4 = call i64 @list_fold_go$fn_0_examples_aoc_2025_day_1_apply(i64 %t$3, i64 %p$rots)
   %t$14 = call i64 @sprout_gc_pop_roots(i64 2)
   br label %arm_0_5
 arm_0_5:

@@ -344,6 +344,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: SPROUT_OPT_OFF=fnspec just test-conformance-run
 
+      - name: Conformance suite with forwarder retargeting off
+        if: ${{ !cancelled() }}
+        run: SPROUT_OPT_OFF=fwd just test-conformance-run
+
   # The ASan gate (docs/gates.md): the suites and the C runtime tests against an ASan+UBSan
   # runtime, sharded like the plain suites so no job outlasts test-gates. The libclang-rt
   # install is in *install-llvm; without it the sanitized link fails and `c-runtime-test-asan`

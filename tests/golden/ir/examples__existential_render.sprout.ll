@@ -180,7 +180,7 @@ join_0:
 define i64 @__sprout_user_main() {
 entry:
   %t$0 = load i64, ptr @examples.existential_render.row
-  %t$1 = call i64 @list_each$fn_0__entry_main_lam0(i64 %t$0)
+  %t$1 = call i64 @list_each_go$fn_0__entry_main_lam0(i64 %t$0)
   ret i64 %t$1
 }
 

@@ -118,7 +118,9 @@ expect_original() {
   else echo "  FAIL: $fn is flagged, or calls a copy, or lost $orig"; fail=1; fi
 }
 
-if ! "$STAGE1" --emit-ir stdlib "$CFIX" > "$CLL" 2>"$TMP/copies.err"; then
+# `fwd` off: the checks name the copy a function calls, and `fwd` calls past a copy that only
+# forwards (`just fwd-gate` checks that).
+if ! SPROUT_OPT_OFF=fwd "$STAGE1" --emit-ir stdlib "$CFIX" > "$CLL" 2>"$TMP/copies.err"; then
   echo "  FAIL: the copies fixture does not compile: $(head -3 "$TMP/copies.err")"; fail=1
 else
   expect_copy map_int 'vec_map$Int' 'vec_map'
@@ -184,7 +186,7 @@ fi
 # with `specialise` off. `scalar_copies` copies only constraint-free functions, so a call
 # through a dictionary keeps the original and is not flagged.
 OLL="$TMP/spec_off.ll"
-if ! SPROUT_OPT_OFF=spec "$STAGE1" --emit-ir stdlib "$CFIX" > "$OLL" 2>"$TMP/spec_off.err"; then
+if ! SPROUT_OPT_OFF=spec,fwd "$STAGE1" --emit-ir stdlib "$CFIX" > "$OLL" 2>"$TMP/spec_off.err"; then
   echo "  FAIL: the copies fixture does not compile with specialise off: $(head -3 "$TMP/spec_off.err")"; fail=1
 else
   expect_original "$OLL" through_eq_vec 'main.eq_vec'

@@ -1,0 +1,195 @@
+module main
+import stdlib.test (check_true, check_false, check_eq, run_suite)
+import stdlib.compiler.ir_forward as ir_forward
+import stdlib.compiler.sprout_ir as sprout_ir
+import stdlib.string as string
+import testsupport.ir_fixtures (scalar)
+
+# Forwarder detection, the table and the chain walk (docs/forwarder-retarget-v0.md §4). Each
+# function is built by hand, so the shapes the pass must leave alone are as exact as the ones
+# it rewrites.
+
+fn p(name: String) -> String = sprout_ir.param_ssa(name)
+
+fn params(names: List String) -> List (String, sprout_ir.IRType) =
+  list_map(\n -> (n, scalar()), names)
+
+fn call_ops(callee: String, args: List String) -> List sprout_ir.IROp =
+  [sprout_ir.IRCall("%r", scalar(), callee, list_map(p, args)), sprout_ir.IRRet("%r")]
+
+# name(<ps>) = callee(<args>), every arg a parameter.
+fn fwd(name: String, ps: List String, callee: String, args: List String) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(name, params(ps), "i64", [sprout_ir.IRBlock("entry", call_ops(callee, args))])
+
+fn with_blocks(name: String, ps: List String, blocks: List sprout_ir.IRBlock) -> sprout_ir.IRFunction =
+  sprout_ir.IRFunction(name, params(ps), "i64", blocks)
+
+# "callee(a,b)" for the first plain call in the function, parameters unprefixed.
+fn call_text(f: sprout_ir.IRFunction) -> String =
+  match f with
+  | sprout_ir.IRFunction _ _ _ blocks -> first_call_text(blocks)
+
+fn first_call_text(blocks: List sprout_ir.IRBlock) -> String =
+  match blocks with
+  | [] -> "none"
+  | [sprout_ir.IRBlock _ ops | rest] ->
+      match list_filter_map(op_call_text, ops) with
+      | [t | _] -> t
+      | [] -> first_call_text(rest)
+
+fn op_call_text(op: sprout_ir.IROp) -> Maybe String =
+  match op with
+  | sprout_ir.IRCall _ _ g args -> Just(show_call(g, args))
+  | sprout_ir.IRTailCall _ g args _ -> Just("tail " ++ show_call(g, args))
+  | sprout_ir.IRCallUnboxed2 _ _ _ g args -> Just("unboxed " ++ show_call(g, args))
+  | _ -> Nothing
+
+# c(a, b) = callee(a, b) whose result is named `res` and of a heap kind.
+fn heap_call(name: String, res: String, callee: String) -> sprout_ir.IRFunction =
+  with_blocks(name, ["a", "b"], [sprout_ir.IRBlock("entry",
+    [sprout_ir.IRCall(res, sprout_ir.IRTHeap, callee, [p("a"), p("b")]), sprout_ir.IRRet(res)])])
+
+fn call_result(f: sprout_ir.IRFunction) -> String =
+  match f with
+  | sprout_ir.IRFunction _ _ _ [sprout_ir.IRBlock _ [sprout_ir.IRCall r _ _ _ | _]] -> r
+  | _ -> "?"
+
+fn call_is_heap(f: sprout_ir.IRFunction) -> Bool =
+  match f with
+  | sprout_ir.IRFunction _ _ _ [sprout_ir.IRBlock _ [sprout_ir.IRCall _ sprout_ir.IRTHeap _ _ | _]] -> true
+  | _ -> false
+
+fn show_call(g: String, args: List String) -> String =
+  g ++ "(" ++ string.replace_all("%p$", "", string.join(",", args)) ++ ")"
+
+fn shown_resolve(table: Dict String ir_forward.Forwarder, caller: String, callee: String,
+                 args: List String) -> String =
+  match ir_forward.resolve(table, caller, callee, list_map(p, args)) with
+  | (g, out) -> show_call(g, out)
+
+fn detected(f: sprout_ir.IRFunction) -> String =
+  match ir_forward.detect(f) with
+  | Nothing -> "no"
+  | Just fw -> fw.target ++ " " ++ string.join(",", list_map(int_to_string, fw.map)) ++ " /" ++ int_to_string(fw.arity)
+
+fn table_of(fs: List sprout_ir.IRFunction) -> Dict String ir_forward.Forwarder =
+  ir_forward.build_table(list_map(sprout_ir.ir_fn_name, fs),
+                         list_fold(\ (acc, f) -> ir_forward.collect(f, acc), [], fs))
+
+fn names_of(set: Set String) -> String = string.join(",", set_to_list(set))
+
+fn entry_text(entry: (String, (Bool, Set String))) -> String =
+  match entry with
+  | (name, (local, edges)) -> name ++ " " ++ to_string(local) ++ " " ++ names_of(edges)
+
+fn retargeted(table: Dict String ir_forward.Forwarder, caller: String, edges: List String) -> String =
+  names_of(ir_forward.retarget_edges(table, caller, set_from_list(edges)))
+
+# c -> f1 -> f2 -> f3 -> sink: reorders, repeats, then drops.
+let chain3 = [fwd("f1", ["x", "y"], "f2", ["y", "x"]),
+              fwd("f2", ["x", "y"], "f3", ["x", "y", "x"]),
+              fwd("f3", ["x", "y", "z"], "sink", ["z", "x"])]
+
+fn main() -> Unit !{IO} =
+  run_suite("ir_forward", [
+    # detection
+    check_eq("identity", detected(fwd("f", ["a", "b"], "g", ["a", "b"])), "g 0,1 /2"),
+    check_eq("reordered", detected(fwd("f", ["a", "b"], "g", ["b", "a"])), "g 1,0 /2"),
+    check_eq("dropped parameter", detected(fwd("f", ["a", "b"], "g", ["a"])), "g 0 /2"),
+    check_eq("repeated parameter", detected(fwd("f", ["a"], "g", ["a", "a"])), "g 0,0 /1"),
+    check_eq("no parameters", detected(fwd("f", [], "g", [])), "g  /0"),
+    check_eq("a non-parameter argument disqualifies",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRCall("%r", scalar(), "g", ["%t0"]), sprout_ir.IRRet("%r")])])), "no"),
+    check_eq("a literal argument disqualifies",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRConst("%c", 1), sprout_ir.IRCall("%r", scalar(), "g", ["%c"]), sprout_ir.IRRet("%c")])])), "no"),
+    check_eq("an extra op disqualifies",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRCall("%r", scalar(), "g", [p("a")]), sprout_ir.IRConst("%c", 1), sprout_ir.IRRet("%r")])])), "no"),
+    check_eq("returning another value disqualifies",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRCall("%r", scalar(), "g", [p("a")]), sprout_ir.IRRet(p("a"))])])), "no"),
+    check_eq("two blocks disqualify",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRCall("%r", scalar(), "g", [p("a")]), sprout_ir.IRBr("done")]),
+               sprout_ir.IRBlock("done", [sprout_ir.IRRet("%r")])])), "no"),
+    check_eq("a tail call is not a forwarder",
+             detected(with_blocks("f", ["a"], [sprout_ir.IRBlock("entry",
+               [sprout_ir.IRTailCall("%r", "g", [p("a")], "")])])), "no"),
+    # table
+    check_true("table keeps a forwarder", dict_member("f", table_of([fwd("f", ["a"], "g", ["a"])]))),
+    check_false("a repeated name is excluded",
+                dict_member("f", ir_forward.build_table(["f", "f"],
+                  ir_forward.collect(fwd("f", ["a"], "g", ["a"]), [])))),
+    check_false("a noreturn target is excluded", dict_member("f", table_of([fwd("f", ["a"], "panic", ["a"])]))),
+    # resolution
+    check_eq("not a forwarder", shown_resolve(table_of(chain3), "c", "sink", ["a"]), "sink(a)"),
+    check_eq("one hop reorders", shown_resolve(table_of([fwd("f", ["x", "y"], "g", ["y", "x"])]), "c", "f", ["a", "b"]),
+             "g(b,a)"),
+    check_eq("one hop drops", shown_resolve(table_of([fwd("f", ["x", "y"], "g", ["x"])]), "c", "f", ["a", "b"]),
+             "g(a)"),
+    check_eq("one hop repeats", shown_resolve(table_of([fwd("f", ["x"], "g", ["x", "x"])]), "c", "f", ["a"]),
+             "g(a,a)"),
+    check_eq("a chain of three composes", shown_resolve(table_of(chain3), "c", "f1", ["a", "b"]), "sink(b,b)"),
+    check_eq("a chain from its middle", shown_resolve(table_of(chain3), "c", "f2", ["a", "b"]), "sink(a,a)"),
+    check_eq("arity mismatch is left alone", shown_resolve(table_of(chain3), "c", "f1", ["a"]), "f1(a)"),
+    check_eq("more arguments than parameters is left alone",
+             shown_resolve(table_of(chain3), "c", "f1", ["a", "b", "c"]), "f1(a,b,c)"),
+    check_eq("a cycle of forwarders ends",
+             shown_resolve(table_of([fwd("f", ["x"], "g", ["x"]), fwd("g", ["x"], "f", ["x"])]), "c", "f", ["a"]),
+             "g(a)"),
+    check_eq("a forwarder to itself is left alone",
+             shown_resolve(table_of([fwd("f", ["x"], "f", ["x"])]), "c", "f", ["a"]), "f(a)"),
+    check_eq("stops before a hop back to the caller",
+             shown_resolve(table_of([fwd("f", ["x"], "c", ["x"])]), "c", "f", ["a"]), "f(a)"),
+    check_eq("stops before the hop to the caller, two deep",
+             shown_resolve(table_of([fwd("f", ["x"], "h", ["x"]), fwd("h", ["x"], "c", ["x"])]), "c", "f", ["a"]),
+             "h(a)"),
+    check_eq("the same chain from another caller goes to the end",
+             shown_resolve(table_of([fwd("f", ["x"], "h", ["x"]), fwd("h", ["x"], "c", ["x"])]), "d", "f", ["a"]),
+             "c(a)"),
+    # the rewrite
+    check_eq("a call to a forwarder is retargeted",
+             call_text(ir_forward.rewrite_fn(table_of(chain3), fwd("c", ["a", "b"], "f1", ["a", "b"]))), "sink(b,b)"),
+    check_eq("a call to a non-forwarder is kept",
+             call_text(ir_forward.rewrite_fn(table_of(chain3), fwd("c", ["a", "b"], "other", ["a", "b"]))), "other(a,b)"),
+    check_eq("the caller's result name is kept",
+             call_result(ir_forward.rewrite_fn(table_of(chain3), heap_call("c", "%res", "f1"))), "%res"),
+    check_true("the caller's result kind is kept",
+               call_is_heap(ir_forward.rewrite_fn(table_of(chain3), heap_call("c", "%res", "f1")))),
+    check_eq("a call in a later block is retargeted",
+             call_text(ir_forward.rewrite_fn(table_of(chain3), with_blocks("c", ["a", "b"],
+               [sprout_ir.IRBlock("entry", [sprout_ir.IRBr("next")]),
+                sprout_ir.IRBlock("next", call_ops("f1", ["a", "b"]))]))), "sink(b,b)"),
+    check_eq("a tail call is untouched",
+             call_text(ir_forward.rewrite_fn(table_of(chain3), with_blocks("c", ["a", "b"],
+               [sprout_ir.IRBlock("entry", [sprout_ir.IRTailCall("%r", "f1", [p("a"), p("b")], "")])]))),
+             "tail f1(a,b)"),
+    check_eq("an unboxed call is untouched",
+             call_text(ir_forward.rewrite_fn(table_of(chain3), with_blocks("c", ["a", "b"],
+               [sprout_ir.IRBlock("entry", [sprout_ir.IRCallUnboxed2("%t", "%v", scalar(), "f1", [p("a"), p("b")]),
+                                            sprout_ir.IRRet("%v")])]))),
+             "unboxed f1(a,b)"),
+    check_eq("a call that would reach the caller stays",
+             call_text(ir_forward.rewrite_fn(table_of([fwd("f", ["x"], "c", ["x"])]), fwd("c", ["a"], "f", ["a"]))),
+             "f(a)"),
+    # edges
+    # An edge to a forwarder keeps the forwarder and gains the end of its chain.
+    check_eq("an edge to a forwarder gains its end", retargeted(table_of(chain3), "c", ["f1", "z"]), "f1,sink,z"),
+    check_eq("an edge to a non-forwarder stays", retargeted(table_of(chain3), "c", ["z"]), "z"),
+    check_eq("an edge that would reach the caller stays",
+             retargeted(table_of([fwd("f", ["x"], "c", ["x"])]), "c", ["f"]), "f"),
+    check_eq("a 3-cycle through a forwarder sees the far end",
+             retargeted(table_of([fwd("f", ["x"], "g", ["x"])]), "c", ["f"]), "f,g"),
+    check_eq("edges stop before the caller, two deep",
+             retargeted(table_of([fwd("f", ["x"], "h", ["x"]), fwd("h", ["x"], "c", ["x"])]), "c", ["f"]), "f,h"),
+    check_eq("edges of a forwarder cycle end",
+             retargeted(table_of([fwd("f", ["x"], "g", ["x"]), fwd("g", ["x"], "f", ["x"])]), "c", ["f"]), "f,g"),
+    check_eq("the graph keeps each entry's flag and name",
+             list_map(\e -> entry_text(e), ir_forward.retarget_graph(table_of(chain3), [("c", (true, set_from_list(["f1"])))])),
+             ["c true f1,sink"]),
+    check_eq("an empty table leaves the graph as it is",
+             list_map(\e -> entry_text(e), ir_forward.retarget_graph(dict_empty(), [("c", (false, set_from_list(["f1"])))])),
+             ["c false f1"])
+  ])

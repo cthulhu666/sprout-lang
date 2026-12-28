@@ -996,7 +996,8 @@ then_4:
   %t$29 = alloca i64
   store i64 %t$13, ptr %t$29
   %t$30 = call i64 @sprout_gc_push_i64_root(ptr %t$29)
-  %t$14 = call i64 @__tc_ToString_Double_to_string(i64 %t$6)
+  %t$14$a0 = bitcast i64 %t$6 to double
+  %t$14 = call i64 @double_to_string(double %t$14$a0)
   %t$31 = alloca i64
   store i64 %t$14, ptr %t$31
   %t$32 = call i64 @sprout_gc_push_i64_root(ptr %t$31)
@@ -1397,10 +1398,10 @@ else_1:
   %t$13 = trunc i64 %t$4 to i1
   br i1 %t$13, label %then_5, label %else_5
 then_5:
-  %t$7 = call i64 @examples.neural_network_train_xor.train_epoch$lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %p$current)
+  %t$7 = call i64 @examples.neural_network_train_xor.update_weight(i64 %p$$c0_w, i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$current)
   br label %join_5
 else_5:
-  %t$8 = call i64 @examples.neural_network_train_xor.train_epoch$lam1(i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$$c0_w, i64 %p$current)
+  %t$8 = call i64 @examples.neural_network_train_xor.update_weight(i64 %p$$c0_w, i64 %p$$c0_g, i64 %p$$c0_lr, i64 %p$current)
   %t$9$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
   %t$9 = extractvalue { i64, i1 } %t$9$agg, 0
   %t$9$ovf = extractvalue { i64, i1 } %t$9$agg, 1
@@ -1542,10 +1543,10 @@ else_1:
   %t$12 = trunc i64 %t$3 to i1
   br i1 %t$12, label %then_4, label %else_4
 then_4:
-  %t$6 = call i64 @$entry.main$lam0(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
+  %t$6 = call i64 @examples.neural_network_train_xor.init_weight(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
   br label %join_4
 else_4:
-  %t$7 = call i64 @$entry.main$lam0(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
+  %t$7 = call i64 @examples.neural_network_train_xor.init_weight(i64 %p$$c4_w, i64 %p$acc, i64 %p$current)
   %t$8$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %p$current, i64 %p$by)
   %t$8 = extractvalue { i64, i1 } %t$8$agg, 0
   %t$8$ovf = extractvalue { i64, i1 } %t$8$agg, 1

@@ -1902,7 +1902,7 @@ ovfok_22:
   %t$53 = alloca i64
   store i64 %t$30, ptr %t$53
   %t$54 = call i64 @sprout_gc_push_i64_root(ptr %t$53)
-  %t$31 = call i64 @stdlib.string.length(i64 %t$30)
+  %t$31 = call i64 @str_len(i64 %t$30)
   %t$55 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$32$agg = call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %t$22, i64 %t$31)
   %t$32 = extractvalue { i64, i1 } %t$32$agg, 0
@@ -2070,7 +2070,7 @@ body_1_1:
   %t$12 = load i64, ptr %t$12$fgep
   %t$60$3 = getelementptr i64, ptr %t$60, i64 3
   store i64 %t$12, ptr %t$60$3
-  %t$13 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$9)
+  %t$13 = call i64 @str_compare(i64 %p$key, i64 %t$9)
   br label %arm_0_14
 arm_0_14:
   %t$16 = add i64 0, 0
@@ -2335,7 +2335,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$64$5 = getelementptr i64, ptr %t$64, i64 5
   store i64 %t$16, ptr %t$64$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
@@ -2556,7 +2556,7 @@ entry:
   %t$7 = alloca i64
   store i64 %t$1, ptr %t$7
   %t$8 = call i64 @sprout_gc_push_i64_root(ptr %t$7)
-  %t$2 = call i64 @fold$spec_List(i64 %t$0, i64 %t$1, i64 %p$xs)
+  %t$2 = call i64 @list_fold_go(i64 %t$0, i64 %t$1, i64 %p$xs)
   %t$9 = call i64 @sprout_gc_pop_roots(i64 2)
   %t$10 = alloca i64
   store i64 %t$2, ptr %t$10
@@ -2581,7 +2581,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @__tc_Foldable_List_fold_values(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -2989,7 +2989,7 @@ entry:
   %t$5 = alloca i64
   store i64 %p$init, ptr %t$5
   %t$6 = call i64 @sprout_gc_push_i64_root(ptr %t$5)
-  %t$0 = call i64 @list_fold(i64 %p$step, i64 %p$init, i64 %p$xs)
+  %t$0 = call i64 @list_fold_go(i64 %p$step, i64 %p$init, i64 %p$xs)
   %t$7 = call i64 @sprout_gc_pop_roots(i64 3)
   ret i64 %t$0
 }
@@ -3040,7 +3040,7 @@ body_1_1:
   %t$12 = load i64, ptr %t$12$fgep
   %t$81$3 = getelementptr i64, ptr %t$81, i64 3
   store i64 %t$12, ptr %t$81$3
-  %t$13 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$9)
+  %t$13 = call i64 @str_compare(i64 %p$key, i64 %t$9)
   br label %arm_0_14
 arm_0_14:
   %t$16 = add i64 0, 0
@@ -3273,7 +3273,7 @@ body_1_1:
   %t$16 = load i64, ptr %t$16$fgep
   %t$85$5 = getelementptr i64, ptr %t$85, i64 5
   store i64 %t$16, ptr %t$85$5
-  %t$17 = call i64 @__tc_Ord_String_compare(i64 %p$key, i64 %t$13)
+  %t$17 = call i64 @str_compare(i64 %p$key, i64 %t$13)
   br label %arm_0_18
 arm_0_18:
   %t$20 = add i64 0, 0
