@@ -15,9 +15,12 @@
 # linear value), wildfield (a tuple component `_` over it), wildok (ACCEPT: a tuple component
 # `_` over an `Int`, the linear component consumed; docs/linear-wildcard-v0.md), handle (a
 # `handle` whose branch reads a linear value, effect-handlers-v0.md §6.4: REJECT when the
-# operand consumes it, ACCEPT when the owner releases it after the `handle`). `_nolin`
+# operand consumes it, ACCEPT when the owner releases it after the `handle`), lmode (a lambda
+# parameter's mode on a type it cannot apply to, in a program that may have no linear
+# type; rows `body`, `annsib`, `unannsib`, `inst`, `ctor`, `tlet`, plus `nested`, a lambda
+# inside a lambda). `_nolin`
 # rows declare no linear type anywhere in the program. `mode`, `comp`, `wildarm`,
-# `wildfield` and `handle` cells mark the line their error is reported on with `#~^ ERROR`
+# `wildfield`, `handle` and `lmode` cells mark the line their error is reported on with `#~^ ERROR`
 # (scripts/error_line_marker.sh).
 # `inst` also holds one cell per way a dictionary reaches an instance: nested context,
 # superclass, tuple head, method value, an enclosing bound, an instance method's bound.
@@ -43,6 +46,10 @@
 #   - ext/method handle: an extern has no body to hold a `handle`, and the method's own
 #     variable is unbounded, so never linear; `mbound` is the bounded form.
 #   - any _nolin handle: no linear value for a branch to read.
+#   - lmode outside direct with the linear header: there the pass runs whatever the
+#     body holds, so the `_nolin` cells are the ones that test the gate. instb/mbound/
+#     exist/method/ext: an instance or class method body is the `inst` cell's host, and
+#     an extern has no body.
 #   - inst, ctor, exist, tlet, direct handle: hosted on a concrete `L` (or a holder of one).
 #   - ext wildok: an accept cell must link, and no runtime extern is generic over a linear
 #     value; ext wildarm/wildfield declare the extern with `where linear a`.
@@ -942,6 +949,78 @@ fn g(b: Lent) -> Int = match b with | Lent x -> run_a(peek_a, x)
 #~^ ERROR
 
 fn main() -> Unit !{IO} = print(int_to_string(g(Lent (L(1)))))
+EOF
+
+# ── lmode: a lambda parameter's written mode, validated like a `fn` parameter's ──
+# The pass is skipped for a program with no linear type unless something writes a mode,
+# so the cells are `_nolin`: each host must open that gate itself. `direct` keeps the
+# linear header, where the pass runs anyway.
+LMODE='`borrowing`/`consuming` is only allowed on a parameter of a linear type (parameter '"'"'a'"'"')'
+LAPPLY='fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+'
+rej "$HDR_L" direct__lmode "$LMODE" <<EOF
+$LAPPLY
+fn g(x: Int) -> Int = apply1(\ (a: borrowing Int) -> a + 1, x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(g(close(L(1)))))
+EOF
+rej "$HDR_N" body_nolin__lmode "$LMODE" <<EOF
+$LAPPLY
+fn g(x: Int) -> Int = apply1(\ (a: borrowing Int) -> a + 1, x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(g(1)))
+EOF
+rej "$HDR_N" annsib_nolin__lmode "$LMODE" <<EOF
+$LAPPLY
+fn ping(x: Int, n: Int) -> Int = if n > 0 then pong(x, n - 1) else x
+
+fn pong(y: Int, n: Int) -> Int = if n > 0 then ping(y, n) else apply1(\ (a: borrowing Int) -> a + 1, y)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(ping(1, 2)))
+EOF
+rej "$HDR_N" unannsib_nolin__lmode "$LMODE" <<EOF
+$LAPPLY
+fn ping(x: Int, n: Int) -> Int = if n > 0 then pong(x, n - 1) else x
+
+fn pong(y, n: Int) = if n > 0 then ping(y, n) else apply1(\ (a: borrowing Int) -> a + 1, y)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(ping(1, 2)))
+EOF
+rej "$HDR_N" inst_nolin__lmode "$LMODE" <<EOF
+$LAPPLY
+class Use a
+  fn use(x: a) -> Int
+
+instance Use Int
+  fn use(x: Int) -> Int = apply1(\ (a: borrowing Int) -> a + 1, x)
+  #~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(use(1)))
+EOF
+rej "$HDR_N" ctor_nolin__lmode "$LMODE" <<EOF
+type Taker = Taker(Int -> Int)
+
+fn mk() -> Taker = Taker(\ (a: borrowing Int) -> a + 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = match mk() with | Taker f -> print(int_to_string(f(1)))
+EOF
+rej "$HDR_N" tlet_nolin__lmode "$LMODE" <<EOF
+let bump = \ (a: borrowing Int) -> a + 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(bump(1)))
+EOF
+rej "$HDR_N" nested_nolin__lmode "$LMODE" <<EOF
+$LAPPLY
+fn g(x: Int) -> Int = apply1(\b -> apply1(\ (a: borrowing Int) -> a + b, b), x)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(g(1)))
 EOF
 
 # ── wildarm, wildfield, wildok: a `_` pattern over a linear value (docs/linear-wildcard-v0.md) ──

@@ -509,9 +509,12 @@ fn bad_modifier_message(b: BadModifier) -> String =
 
 
 
-# A lambda's pattern slot has no name the author wrote, so it is not printed.
-fn modifier_subject(name: String) -> String =
-  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else "parameter '" ++ name ++ "'"
+# A lambda's pattern slot has no name the author wrote, so it is not printed. The
+# messages in this file that name a parameter go through here.
+fn param_subject(noun: String, name: String) -> String =
+  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else noun ++ " '" ++ name ++ "'"
+
+fn modifier_subject(name: String) -> String = param_subject("parameter", name)
 
 fn tyvar_modifier_msg(name: String) -> String =
   "`borrowing`/`consuming` on a type variable needs `where linear` on it (" ++ modifier_subject(name) ++ "): without the bound the variable is never linear, so the modifier means nothing"
@@ -556,13 +559,9 @@ fn linear_lambda_param_msg(name: String) -> String =
 fn lambda_param_subject(name: String) -> String =
   if ast.is_placeholder_param(name)
   then "the `_` placeholder in this partial application"
-  else if ast.is_lambda_pattern_param(name)
-  then "this lambda's pattern parameter"
-  else "linear lambda parameter '" ++ name ++ "'"
+  else param_subject("linear lambda parameter", name)
 
-# A lambda's pattern slot has no name the author wrote, so a message that would print it says this.
-fn lambda_param_ref(name: String) -> String =
-  if ast.is_lambda_pattern_param(name) then "this lambda's pattern parameter" else "lambda parameter '" ++ name ++ "'"
+fn lambda_param_ref(name: String) -> String = param_subject("lambda parameter", name)
 
 # A hole has nowhere to put a mode — `f(borrowing _, 5)` is a parse error — so
 # the door the message opens is shut for that spelling. Name the rewrite that

@@ -1,0 +1,14 @@
+module main
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+class Use a
+  fn use(x: a) -> Int
+
+instance Use Int
+  fn use(x: Int) -> Int = apply1(\ (a: borrowing Int) -> a + 1, x)
+  #~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(use(1)))

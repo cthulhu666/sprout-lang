@@ -1,0 +1,12 @@
+module main
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+fn apply1(f: Int -> Int, x: Int) -> Int = f(x)
+
+fn ping(x: Int, n: Int) -> Int = if n > 0 then pong(x, n - 1) else x
+
+fn pong(y: Int, n: Int) -> Int = if n > 0 then ping(y, n) else apply1(\ (a: borrowing Int) -> a + 1, y)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(ping(1, 2)))

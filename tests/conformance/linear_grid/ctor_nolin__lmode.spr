@@ -1,0 +1,10 @@
+module main
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+type Taker = Taker(Int -> Int)
+
+fn mk() -> Taker = Taker(\ (a: borrowing Int) -> a + 1)
+#~^ ERROR
+
+fn main() -> Unit !{IO} = match mk() with | Taker f -> print(int_to_string(f(1)))
