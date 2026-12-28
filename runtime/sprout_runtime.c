@@ -2661,6 +2661,30 @@ long long sprout_alloc_closure(long long size, long long arity) {
   return sprout_ptr_word(out);
 }
 
+/* `count` parameter names from letter `first` on ("a, b, c"); past four, the
+ * first three and "…".  For the examples in sprout_closure_arity_check. */
+static void arity_names(char* buf, size_t cap, unsigned long long first,
+                        unsigned long long count) {
+  size_t len = 0;
+  buf[0] = '\0';
+  for (unsigned long long i = 0; i < count && len < cap; i++) {
+    if (count > 4 && i == 3) {
+      snprintf(buf + len, cap - len, ", …");
+      return;
+    }
+    len += (size_t)snprintf(buf + len, cap - len, i ? ", %c" : "%c",
+                            (char)('a' + (first + i) % 26));
+  }
+}
+
+/* A lambda head taking those names: `\a` for one, `\ (a, b)` for more. */
+static void arity_lambda_head(char* buf, size_t cap, unsigned long long first,
+                              unsigned long long count) {
+  char names[32];
+  arity_names(names, sizeof names, first, count);
+  snprintf(buf, cap, count == 1 ? "\\%s" : "\\ (%s)", names);
+}
+
 /* Guard on every application of a closure VALUE.
  *
  * A Sprout function type does not determine its calling convention: `pair_add`
@@ -2674,11 +2698,12 @@ long long sprout_alloc_closure(long long size, long long arity) {
  * (SIGSEGV).  Calls to a statically-known callee are checked at compile time and
  * never reach here.
  *
- * Each direction mirrors its compile-time twin (`call_arity_error`,
- * `over_application_error` in infer.sprout) and adds the fix on the function
- * side, since the value may come from code the caller cannot edit.  The message
- * carries no prefix because the failure belongs to the user's call, not to a
- * named builtin whose bug it would otherwise read as. */
+ * Each direction names a fix on the call side and one on the function side, since
+ * the value may come from code the caller cannot edit; the over-application call
+ * fix is the one `over_application_error` in infer.sprout gives.  The examples
+ * are built from the two counts.  The message carries no prefix because the
+ * failure belongs to the user's call, not to a named builtin whose bug it would
+ * otherwise read as. */
 void sprout_closure_arity_check(long long handle, long long n_args) {
   void* payload = (void*)(uintptr_t)handle;
   if (g_debug_alloc_enabled) g_debug_alloc_closure_apply++;
@@ -2689,19 +2714,38 @@ void sprout_closure_arity_check(long long handle, long long n_args) {
   if ((long long)arity == n_args) return;
   {
     char msg[512];
-    if (n_args < (long long)arity) {
+    unsigned long long given = (unsigned long long)n_args;
+    if (n_args <= 0) {
+      snprintf(msg, sizeof msg,
+               "this function value expects %llu arguments, got %lld. Fix the "
+               "call: pass all %llu",
+               arity, n_args, arity);
+    } else if (given < arity) {
+      unsigned long long rest = arity - given;
+      char holes[32] = "", now[48], later[48], tuple[96] = "";
+      for (unsigned long long i = 0; i < rest && i < 4; i++) strcat(holes, ", _");
+      if (rest > 4) strcat(holes, ", …");
+      arity_lambda_head(now, sizeof now, 0, given);
+      arity_lambda_head(later, sizeof later, given, rest);
+      if (given == 1) {
+        char names[32];
+        arity_names(names, sizeof names, 0, arity);
+        snprintf(tuple, sizeof tuple, "; \\((%s)) -> … takes one tuple", names);
+      }
       snprintf(msg, sizeof msg,
                "this function value expects %llu arguments, got %lld — it takes "
                "them all in one call. Fix the call: pass all %llu, or fill the "
-               "rest with _, as f(x, _). Or fix the function: \\a -> \\b -> … "
-               "returns a function; \\((a, b)) -> … takes one tuple",
-               arity, n_args, arity);
+               "rest with _, as f(…%s). Or fix the function: %s -> %s -> … "
+               "returns a function for the rest%s",
+               arity, n_args, arity, holes, now, later, tuple);
     } else {
+      char head[48];
+      arity_lambda_head(head, sizeof head, 0, given);
       snprintf(msg, sizeof msg,
                "this function value expects %llu arguments, got %lld — if it "
                "returns a function, apply the rest in a separate call, as "
-               "f(…)(…). Or fix the function: \\ (a, b) -> … takes them in one call",
-               arity, n_args);
+               "f(…)(…). Or fix the function: %s -> … takes them in one call",
+               arity, n_args, head);
     }
     sprout_fail(msg);
   }

@@ -1,0 +1,19 @@
+module main
+
+# Over-application of a two-parameter closure by three arguments. The run-time
+# hint must name a three-parameter lambda, not the two-parameter shape the
+# closure already has.
+fn pair_then() -> Int -> Int -> Int -> Int = \ (x, y) -> \z -> x + y + z
+
+fn nested3() -> Int -> Int -> Int -> Int = \x -> \y -> \z -> x + y + z
+
+# Decided at run time, as in `under_apply_value.spr`: no arguments yields the
+# two-parameter closure.
+fn pick(args: List Bytes) -> Int -> Int -> Int -> Int =
+  if list_length(args) == 0 then pair_then() else nested3()
+
+fn main() -> Unit !{IO} =
+  do
+    args <- argv_all_bytes()
+    let f = pick(args)
+    print(int_to_string(f(1, 2, 3)))

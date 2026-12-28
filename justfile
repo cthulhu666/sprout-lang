@@ -4463,10 +4463,10 @@ closure-arity-smoke: bootstrap-from-seed
       echo "closure-arity-smoke: link failed for $1" >&2; cat "$TMPD/$1.link.err" >&2; exit 1
     fi
   }
-  for f in under_apply_value over_apply_value over_apply_static saturated_value; do build_fixture "$f"; done
+  for f in under_apply_value under_apply_value3 over_apply_value over_apply_value3 over_apply_static saturated_value; do build_fixture "$f"; done
 
   # Both mismatch directions must abort cleanly, naming the counts.
-  for f in under_apply_value over_apply_value over_apply_static; do
+  for f in under_apply_value under_apply_value3 over_apply_value over_apply_value3 over_apply_static; do
     set +e; "$TMPD/$f.bin" > "$TMPD/$f.out" 2>"$TMPD/$f.err"; ec=$?; set -e
     if [ "$ec" -eq 0 ]; then
       echo "closure-arity-smoke: $f did NOT panic (exit 0) — the arity guard is missing." >&2
@@ -4482,14 +4482,23 @@ closure-arity-smoke: bootstrap-from-seed
       echo "--- stderr was ---" >&2; cat "$TMPD/$f.err" >&2
       exit 1
     fi
-    # Each direction names its own fix; a swapped branch prints the other's.
+    # Each direction names its own fix, with examples built from the counts; a
+    # swapped branch prints the other's, a fixed example the 2-vs-1 one.
     case "$f" in
-      under_apply_value) want="it takes them all in one call" ;;
-      *)                 want="apply the rest in a separate call" ;;
+      under_apply_value)  wants=("it takes them all in one call" 'as f(…, _).' '\a -> \b -> … returns a function for the rest; \((a, b)) -> … takes one tuple') ;;
+      under_apply_value3) wants=("it takes them all in one call" 'as f(…, _).' '\ (a, b) -> \c -> … returns a function for the rest') ;;
+      over_apply_value3)  wants=("apply the rest in a separate call" '\ (a, b, c) -> … takes them in one call') ;;
+      *)                  wants=("apply the rest in a separate call" '\ (a, b) -> … takes them in one call') ;;
     esac
-    if ! grep -qF "$want" "$TMPD/$f.err"; then
-      echo "closure-arity-smoke: $f did not print its direction's hint ('$want')." >&2
-      echo "--- stderr was ---" >&2; cat "$TMPD/$f.err" >&2
+    for want in "${wants[@]}"; do
+      if ! grep -qF -- "$want" "$TMPD/$f.err"; then
+        echo "closure-arity-smoke: $f did not print '$want'." >&2
+        echo "--- stderr was ---" >&2; cat "$TMPD/$f.err" >&2
+        exit 1
+      fi
+    done
+    if [ "$f" = under_apply_value3 ] && grep -qF "one tuple" "$TMPD/$f.err"; then
+      echo "closure-arity-smoke: $f offered a tuple, which fits only one argument given." >&2
       exit 1
     fi
   done

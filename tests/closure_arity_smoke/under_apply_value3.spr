@@ -1,0 +1,18 @@
+module main
+
+# Under-application by more than one parameter: a three-parameter closure applied
+# to two arguments. The run-time hint must build its examples from the counts, not
+# show the two-parameter rewrites of `under_apply_value.spr`.
+fn add3(x: Int, y: Int, z: Int) -> Int = x + y + z
+
+fn nested3() -> Int -> Int -> Int -> Int = \x -> \y -> \z -> x + y + z
+
+# Decided at run time, as in `under_apply_value.spr`: no arguments yields `add3`.
+fn pick(args: List Bytes) -> Int -> Int -> Int -> Int =
+  if list_length(args) == 0 then add3 else nested3()
+
+fn main() -> Unit !{IO} =
+  do
+    args <- argv_all_bytes()
+    let f = pick(args)
+    print(int_to_string(f(1, 2)(3)))
