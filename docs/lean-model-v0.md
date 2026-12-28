@@ -620,19 +620,34 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `checkTypes_fieldsFlow` takes from `checkTypes_flows_field`), `Pat.bind_bindOk` keeps
          binders, and `HasTypeR.substPat` types the branch body with the values in (a pattern
          binds each name once, so `bindParams`' last-wins and `lookup`'s first-wins agree).
-       - **2d-5b: progress and preservation under `RtEnv.Ok`.** The invariant on the run-time
-         context `Γ` and environment `E`: `E.tab = T`, `Γ.Closed` (it gives `CtxOk Γ`), every
-         key an `@` name, each `fn` and `let` binding matched by `E.fn?` and `E.let?` (a `fn`
-         body typed at its scheme), `ValVarsArr E Γ`. Then `e.step E ≠ .wrong` and a step keeps
-         type, effect and `Expr.BindNoAt`.
+       - ~~**2d-5b: progress and preservation under `RtEnv.Ok`.**~~ Landed (`RtSafety.lean`).
+         `RtEnv.Ok T Γ E`: `E.tab = T`, with `T.WF` and `T.FieldsFlow`; `Γ.Closed` (it gives
+         `CtxOk Γ`), keyed by `@` names; a `fn` binding is an `E.fns` entry whose body is typed at
+         the scheme's skolem instance (`FnBodyOk`) or the prelude's `print_str`; a `val` binding is
+         a computed `let` of `E`, its value pure at an instance. `ValVarsArr E Γ` is derived.
+         `HasTypeR.progress`: a typed term's step is not `wrong`. `HasTypeR.preserve`: a step
+         keeps type, effect and `Expr.BindNoAt`, the reduct's narrower type widened back by `sub`.
+         Both are recursion on the term with 2d-5a's inversions. A call is `RtEnv.Ok.apply_typed`:
+         a `fn` body is typed at skolems, so a skolem substitution that sends the scheme's skolems
+         to the callee's instance (`exists_skSubst_of_nodup`, `HasTypeR.skSubst_closed`) moves it
+         there, then the arguments go in (`HasTypeR.substParams`); `Peel.of_flows_mkArr` fixes the
+         slots. `runAcc_typed`: a run of a typed term never ends `wrong`, and a value it ends in
+         is typed at the term's type and effect; 2d-5c stores a `let`'s value with it.
+         `RtEnv.Ok.cons_val` and `RtEnv.Ok.append_fns` extend the invariant as `runLets` and
+         `GroupTy.fnG` extend `E` and `Γ`. One fixed state: how it grows is 2d-5c.
        - **2d-5c: T1 for a program.** The run-time context after each group, `RenOk gs bd Γ Γ'`
          for a program's source and run-time contexts (group members through
          `FnWit.entryIn_le_entryOut`, the prelude's `print_str` keyed `@print_str`, unique
          top-level names from 2d-3), `CtxOk` of it, and `RtEnv.Ok` after each group of
-         `runLets`. Open: a user `print_str` shadows the prelude's (`RtEnv.isPrint`), so a term
-         typed against the prelude's would run the user's; only the checker's dependency order of
-         groups (`orderGroups`) prevents it, and `Plan.Inv` does not state that order. T1 either
-         excludes a user `print_str` or proves the order.
+         `runLets`, from `RtEnv.Ok.cons_val` (a `let`) and `RtEnv.Ok.append_fns` (a `fn` group:
+         fresh `@` names, each body typed in the extended context). Open: a user `print_str`
+         shadows the prelude's (`RtEnv.isPrint`), so a term typed against the prelude's would run
+         the user's; only the checker's dependency order of groups (`orderGroups`) prevents it,
+         and `Plan.Inv` does not state that order. T1 either excludes a user `print_str`, which
+         keeps the prelude entry in every `Γ`, or proves the order. The order costs a run-time
+         context without the prelude entry when the user declares `print_str` (`Γ` is a parameter
+         of `RtEnv.Ok`, so the invariant fits both), and `RenOk` and `weaken` relative to the free
+         variables of a term, not to the whole context.
      - **2d-6:** under the full check of 2b no run is stuck on a match.
    Prior art: an Agda proof of `U_rec`'s correctness and termination, with non-emptiness as a
    module parameter [12]; a Rocq-verified Maranget-style match compiler with sound exhaustiveness
