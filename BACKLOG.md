@@ -2053,6 +2053,13 @@ deferral happened, not for current behaviour. Still open:
 - [ ] `P2` **Lean model of core typing rules, as proofs and a test oracle.** A Lean 4 model of
   Sprout Core (HM, effects, exhaustiveness, linearity) with soundness theorems; its checker diffs
   against `--phase check` on generated programs. Stages and status: `docs/lean-model-v0.md` §9.
+- [ ] `P3` **Lean T1 excludes a program that declares its own `print_str`.** The checker does not
+  reserve the name, the run calls the user's, and a use in an earlier group is typed against the
+  prelude's. `runProgram_safe` (`formal/SproutCore/T1.lean`) assumes `declaresPrint = false`; the
+  case is safe only because `orderGroups` places referenced groups first. Lift the premise: state
+  that order in `Plan.Inv` (`PlanInv.lean`), and make `RenOk` and `weaken` (`RtTyping.lean`)
+  relative to a term's free variables, so the run-time context may lack the prelude entry.
+  Design: `docs/lean-model-v0.md` §9 2d-5c.
 - [ ] `P3` **Expression-side list-literal sweep.** Rewrite multi-element `Cons(a, Cons(b, …))`
   *constructions* in `ast_to_ir.sprout`, `compiler.sprout` and similar to `[a, b]` literals, in
   batches with a seed refresh per batch. `docs/style-guide-v0.md` §8 has the policy on what to
