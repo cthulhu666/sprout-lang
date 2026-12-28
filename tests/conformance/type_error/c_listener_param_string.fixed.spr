@@ -1,0 +1,15 @@
+module main
+
+import stdlib.foreign (Ptr, Const, c_listener, c_listener_close)
+
+# A `c_callback` rule that `c_listener` inherits: a `String` is not a C type.
+
+fn done(s: Ptr Const Unit) -> Unit !{IO} = ()
+
+fn main() -> Unit !{IO} =
+  match c_listener(done, 8) with
+  | Ok l ->
+      do
+        let c = c_listener_close(l)
+        ()
+  | Err _ -> ()
