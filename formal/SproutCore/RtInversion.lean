@@ -17,7 +17,8 @@ environment invariant. A premise that invariant will supply is a small named pre
   indices). `HasTypeR.inv_ctorApp` is `inv_app` through the constructor's arrow: a constructor
   applied to its fields' worth of terms has the declared type at some arguments.
 * **Canonical forms.** `HasTypeR.canon_bool`, `canon_str`: a value of that type is a literal;
-  `canon_fun`: a callee value has an arity (so `RtEnv.apply` does not end `wrong`).
+  `canon_fun`: a callee value has an arity, so `RtEnv.apply` does not end `wrong` for want of
+  one (`print_str` on a non-literal still does; `canon_str` rules that out).
 * **Values are pure.** `HasTypeR.val_pure`: a value typed at an effect is typed pure, so the
   arguments of a call are pure when `HasTypeR.substParams` needs them.
 * **Match.** `ArmsTyR.arm_inv`: each branch is typed on its own. `PatOk.bind_typed`: the values a
@@ -945,7 +946,8 @@ theorem ArmsTyR.arm_inv (hT : T.WF) (hΓ : CtxOk Γ) {ts : Ty} {arms : List (Pat
         Eff.le_trans (Eff.le_join_right eff ef) hle⟩
     · exact harms pe hpe
 
-/-- The branch a `match` step picks: the first whose pattern matches, with the bindings. -/
+/-- The branch a `match` step picks is one of the arms, and its pattern matches; the bindings.
+That no earlier arm matches is not stated. -/
 theorem Expr.arm_of_findSome {s : Expr} {arms : List (Pat × Expr)} {e' : Expr}
     (h : (arms.findSome? fun (p, b) => (p.bind s).map b.subst) = some e') :
     ∃ p b σ, (p, b) ∈ arms ∧ p.bind s = some σ ∧ e' = b.subst σ := by
