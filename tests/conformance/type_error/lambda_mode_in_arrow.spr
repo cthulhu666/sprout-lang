@@ -1,0 +1,8 @@
+module main
+
+# A mode written inside an arrow of a lambda parameter's annotation is checked
+# as it is on a `fn` parameter.
+
+fn main() -> Unit !{IO} =
+  print(to_string((\ (g: (borrowing Int) -> Int) -> g(1))(\n -> n)))
+  #~^ ERROR

@@ -5117,21 +5117,18 @@ fn named_arity_slot_hit(
       rigid = slot_result_is_rigid(resolved)
   in if m < 2 || arrow_count(slot) != 1 || (ctor && !rigid) then Nothing
      else Just((pos, named_arity_slot_msg(name, hint_callable_name(name, env), m, callee_display_name(callee),
-                       ctor, slot_param_shape(resolved, m), rigid)))
+                       ctor, slot_param_shape(resolved, m))))
 
 # A partial application with `_` passes one argument, except where the slot takes one m-tuple.
-fn named_arity_slot_msg(name: String, short: String, m: Int, callee: String, ctor: Bool, shape: SlotParam,
-                        rigid: Bool) -> String =
+fn named_arity_slot_msg(name: String, short: String, m: Int, callee: String, ctor: Bool, shape: SlotParam) -> String =
   let head = `'${name}' takes ${m} arguments, but ${callee}`
       fill = `. To pass it one argument, fill the others with _`
-      store = `; if ${callee} only stores it, bind it with let first`
       names = adapter_names(m)
-  in match (ctor, shape, rigid) with
-     | (true, _, _) -> `${head} expects a function of one argument`
-     | (false, SlotTuple, _) ->
+  in match (ctor, shape) with
+     | (true, _) -> `${head} expects a function of one argument`
+     | (false, SlotTuple) ->
          `${head} calls it with one ${m}-tuple. To unpack it, write a tuple pattern: \\((${names})) -> ${adapter_callee(short, names)}(${names})${adapter_where(short, names)}`
-     | (false, _, true) -> `${head} calls it with one${fill}`
-     | (false, _, false) -> `${head} calls it with one${fill}${store}`
+     | (false, _) -> `${head} calls it with one${fill}`
 
 # A bare `VarExpr` naming a constrained function or a constructor, as its eta-lambda; anything
 # else unchanged.
@@ -5351,7 +5348,7 @@ fn tuple_args_msg(k: Int, cause: String, elems: List ast.Pattern) -> String =
 
 # A `_`-hole lambda speaks of holes: its parameter names are the desugaring's, never the author's.
 # An unsolved slot parameter is most often a pair not yet known, so that hint comes first.  A rigid
-# result fits no n-ary lambda, curried or stored, so only the tuple hint can apply there.
+# result fits no n-ary lambda, curried or not, so only the tuple hint can apply there.
 fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, body: ast.Expr, shape: SlotParam, rigid: Bool) -> String =
   let n = list_length(params)
       takes_one = if ctor then "expects a function of one" else "calls it with one"
@@ -5360,15 +5357,15 @@ fn lambda_arity_slot_msg(callee: String, ctor: Bool, params: List ast.Param, bod
       unpack = tuple_unpack_text(texts, n)
       curried = curried_text(texts, n)
       head = `this lambda takes ${n} parameters, but ${callee} ${takes_one}`
-      store = `; if ${callee} only stores it, bind the lambda with let first`
+      per_call = ", which takes one argument per call"
   in match (holes, shape, rigid) with
      | (true, SlotTuple, _) -> `this partial application has ${n} holes, but ${callee} ${takes_one} ${n}-tuple`
      | (true, _, _) -> `this partial application has ${n} holes, but ${callee} ${takes_one} argument`
      | (false, SlotTuple, _) -> `${head} ${n}-tuple. To unpack the tuple, ${unpack}`
      | (false, _, true) -> `${head} argument`
      | (false, SlotUnknown, false) ->
-         `${head} argument. To unpack one ${n}-tuple, ${unpack}; to return a function, write ${curried}${store}`
-     | (false, SlotOther, false) -> `${head} argument. To return a function, write ${curried}${store}`
+         `${head} argument. To unpack one ${n}-tuple, ${unpack}; to return a function, write ${curried}${per_call}`
+     | (false, SlotOther, false) -> `${head} argument. To return a function, write ${curried}${per_call}`
 
 # The slots a rewrite lists: as written, or `…` for each when one has no text (a constructor pattern).
 fn rewrite_slots(texts: Maybe (List String), n: Int) -> List String =
@@ -14901,7 +14898,8 @@ fn fn_linear_gate(params: List ast.Param, ret_te: Maybe ast.TypeExpr, s2: Dict S
                   env: linear_check.LinEnv) -> linear_check.LinCheck =
   if linear_check.program_has_linear(env.env)
      || linear_check.any_param_mode_written(params)
-     || linear_check.type_expr_mode_written(ret_te) then
+     || linear_check.type_expr_mode_written(ret_te)
+     || linear_check.body_writes_lambda_mode(typed_body) then
     linear_check.check_fn_linear(params, ret_te, unifier.apply_subst(s2, inst_type),
       apply_subst_typed_expr(s2, typed_body), fn_pos, env)
   else linear_check.LinPass
@@ -14909,7 +14907,7 @@ fn fn_linear_gate(params: List ast.Param, ret_te: Maybe ast.TypeExpr, s2: Dict S
 # Same gate for a top-level `let`: its body, and its own value's type.
 fn letdecl_linear_gate(name: String, s1: Dict String types.Type, typed_expr: typed_ast.TypedExpr,
                        let_pos: source.SourcePos, env: linear_check.LinEnv) -> linear_check.LinCheck =
-  if linear_check.program_has_linear(env.env) then
+  if linear_check.program_has_linear(env.env) || linear_check.body_writes_lambda_mode(typed_expr) then
     linear_check.check_let_linear(name, apply_subst_typed_expr(s1, typed_expr), let_pos, env)
   else linear_check.LinPass
 

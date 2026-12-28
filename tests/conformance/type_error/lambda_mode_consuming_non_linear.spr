@@ -1,0 +1,7 @@
+module main
+
+# `consuming` on a lambda parameter of a non-linear type is refused too.
+
+fn main() -> Unit !{IO} =
+  print(to_string(list_map(\ (a: consuming Int) -> a + 1, [1, 2])))
+  #~^ ERROR

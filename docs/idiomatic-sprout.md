@@ -1164,8 +1164,8 @@ in the body. `once` and `local` go on a name, not on a pattern. A capitalised na
 constructor pattern, so write `\(Ok)`, not `\Ok`.
 
 When the slot's parameter is not yet known (`\ps -> list_map(\ (a, b) -> a + b, ps)`), the
-message says `calls it with one argument` and offers the tuple pattern first, then `\a -> \b -> …` if
-the lambda should return a function, then binding it with `let` if the callee only stores it. A
+message says `calls it with one argument` and offers the tuple pattern first, then
+`\a -> \b -> …`, which takes one argument per call. A
 named function of two or more parameters in such a slot, `list_map(add, xs)`, is rejected the same
 way: `'add' takes 2 arguments, but 'list_map' calls it with one`, and the fix is a partial
 application such as `list_map(add(_, 1), xs)`.
@@ -1173,9 +1173,10 @@ application such as `list_map(add(_, 1), xs)`.
 The check needs the callee's declared type, so it does not cover a local function value.
 There the lambda still type-checks, with a function as its result. The error appears at the
 first use that fixes that result's type (an annotation, a return type, arithmetic), or the
-program aborts when the lambda runs: `this function value expects 2 arguments, got 1 — if
-it returns a function, apply the rest in a separate call, as f(…)(…)`. That hint is for a
-different mistake; the fix here is the same pattern slot.
+program aborts when the lambda runs: `this function value expects 2 arguments, got 1 — it
+takes them all in one call. Fix the call: …. Or fix the function: …`. The function-side fix
+is the one here: the pattern slot. A `let`-bound lambda is not checked at the call, and a
+callee that only stores a function can type the slot as a bare variable (`fn keep(f: a) -> a`).
 
 `list_fold`'s step really takes two arguments, so `\(acc, x) -> …` is right there; destructure
 a pair element with a pattern in its slot: `\(acc, (_, n)) -> acc + n`.

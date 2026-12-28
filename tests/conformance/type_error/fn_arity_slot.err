@@ -1,1 +1,1 @@
-'main.add' takes 2 arguments, but 'list_map' calls it with one. To pass it one argument, fill the others with _; if 'list_map' only stores it, bind it with let first
+'main.add' takes 2 arguments, but 'list_map' calls it with one. To pass it one argument, fill the others with _

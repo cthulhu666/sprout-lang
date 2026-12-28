@@ -1,1 +1,1 @@
-this lambda takes 2 parameters, but 'list_map' calls it with one argument. To unpack one 2-tuple, write a tuple pattern: \((x, (a, b))) -> …; to return a function, write \x -> \((a, b)) -> …; if 'list_map' only stores it, bind the lambda with let first in function main
+this lambda takes 2 parameters, but 'list_map' calls it with one argument. To unpack one 2-tuple, write a tuple pattern: \((x, (a, b))) -> …; to return a function, write \x -> \((a, b)) -> …, which takes one argument per call in function main

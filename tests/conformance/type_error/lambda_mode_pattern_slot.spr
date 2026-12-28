@@ -1,0 +1,8 @@
+module main
+
+# A lambda's pattern slot has no name the author wrote, so the diagnostic says
+# "this lambda's pattern parameter" and never the synthesized name.
+
+fn main() -> Unit !{IO} =
+  print(to_string((\ ((a, b): borrowing (Int, Int)) -> a + b)((1, 2))))
+  #~^ ERROR

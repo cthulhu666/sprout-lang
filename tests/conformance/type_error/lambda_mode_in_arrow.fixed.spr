@@ -1,0 +1,6 @@
+module main
+
+# `lambda_mode_in_arrow.spr` with the modifier dropped.
+
+fn main() -> Unit !{IO} =
+  print(to_string((\ (g: Int -> Int) -> g(1))(\n -> n)))

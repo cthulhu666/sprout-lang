@@ -306,6 +306,13 @@ All four are **contextual keywords**: `borrowing`, `consuming`, `once` and `loca
 ordinary identifiers everywhere else, including as type names (`x: borrowing` is
 the type named `borrowing`, since no type follows the word).
 
+`borrowing` and `consuming` are accepted only on a parameter of a linear type, and `once`
+only on a function-typed one; anywhere else the modifier is an error. This holds for a lambda
+parameter as for a declared one, including a pattern slot
+(`\ ((a, b): borrowing (Int, Int)) -> …`, reported as "this lambda's pattern parameter") and a
+mode written inside an arrow in its annotation. A type variable cannot be written in a lambda
+parameter annotation, so `where linear` has no lambda case.
+
 **Where a use is a borrow.** A reference to a linear binding is a borrow when it
 sits at a `borrowing` parameter position, or when the binding it names is itself a
 `borrowing` parameter and the reference merely *reads through* it — as the base of

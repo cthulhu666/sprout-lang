@@ -1,0 +1,6 @@
+module main
+
+# `lambda_mode_once_non_function.spr` with the modifier dropped.
+
+fn main() -> Unit !{IO} =
+  print(to_string((\ (a: Int) -> a)(1)))
