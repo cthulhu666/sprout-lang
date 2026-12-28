@@ -4482,6 +4482,16 @@ closure-arity-smoke: bootstrap-from-seed
       echo "--- stderr was ---" >&2; cat "$TMPD/$f.err" >&2
       exit 1
     fi
+    # Each direction names its own fix; a swapped branch prints the other's.
+    case "$f" in
+      under_apply_value) want="it takes them all in one call" ;;
+      *)                 want="apply the rest in a separate call" ;;
+    esac
+    if ! grep -qF "$want" "$TMPD/$f.err"; then
+      echo "closure-arity-smoke: $f did not print its direction's hint ('$want')." >&2
+      echo "--- stderr was ---" >&2; cat "$TMPD/$f.err" >&2
+      exit 1
+    fi
   done
 
   # Positive control: every legal spelling still runs and still computes 1 + 2.

@@ -2674,10 +2674,11 @@ long long sprout_alloc_closure(long long size, long long arity) {
  * (SIGSEGV).  Calls to a statically-known callee are checked at compile time and
  * never reach here.
  *
- * The wording mirrors infer.sprout's compile-time arity error on purpose — the
- * same mistake should read the same way whichever side catches it.  It carries
- * no prefix because the failure belongs to the user's call, not to a named
- * builtin whose bug it would otherwise read as. */
+ * Each direction mirrors its compile-time twin (`call_arity_error`,
+ * `over_application_error` in infer.sprout) and adds the fix on the function
+ * side, since the value may come from code the caller cannot edit.  The message
+ * carries no prefix because the failure belongs to the user's call, not to a
+ * named builtin whose bug it would otherwise read as. */
 void sprout_closure_arity_check(long long handle, long long n_args) {
   void* payload = (void*)(uintptr_t)handle;
   if (g_debug_alloc_enabled) g_debug_alloc_closure_apply++;
@@ -2687,11 +2688,21 @@ void sprout_closure_arity_check(long long handle, long long n_args) {
   if (arity == SPROUT_CLOSURE_ARITY_ANY) return;
   if ((long long)arity == n_args) return;
   {
-    char msg[224];
-    snprintf(msg, sizeof msg,
-             "this function value expects %llu arguments, got %lld — if it "
-             "returns a function, apply the rest in a separate call, as f(…)(…)",
-             arity, n_args);
+    char msg[512];
+    if (n_args < (long long)arity) {
+      snprintf(msg, sizeof msg,
+               "this function value expects %llu arguments, got %lld — it takes "
+               "them all in one call. Fix the call: pass all %llu, or fill the "
+               "rest with _, as f(x, _). Or fix the function: \\a -> \\b -> … "
+               "returns a function; \\((a, b)) -> … takes one tuple",
+               arity, n_args, arity);
+    } else {
+      snprintf(msg, sizeof msg,
+               "this function value expects %llu arguments, got %lld — if it "
+               "returns a function, apply the rest in a separate call, as "
+               "f(…)(…). Or fix the function: \\ (a, b) -> … takes them in one call",
+               arity, n_args);
+    }
     sprout_fail(msg);
   }
 }
