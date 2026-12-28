@@ -1,0 +1,8 @@
+module main
+
+fn dup(z: b) -> (b, b) = (z, z)
+
+let bump = \ (a: borrowing Int) -> a + 1
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print(int_to_string(bump(1)))

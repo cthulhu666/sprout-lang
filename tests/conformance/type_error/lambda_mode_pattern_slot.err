@@ -1,1 +1,1 @@
-(this lambda's pattern parameter)
+`borrowing`/`consuming` is only allowed on a parameter of a linear type (this lambda's pattern parameter)
