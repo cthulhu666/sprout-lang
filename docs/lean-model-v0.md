@@ -624,7 +624,8 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          `RtEnv.Ok T Γ E`: `E.tab = T`, with `T.WF` and `T.FieldsFlow`; `Γ.Closed` (it gives
          `CtxOk Γ`), keyed by `@` names; a `fn` binding is an `E.fns` entry whose body is typed at
          the scheme's skolem instance (`FnBodyOk`) or the prelude's `print_str`; a `val` binding is
-         a computed `let` of `E`, its value pure at an instance. `ValVarsArr E Γ` is derived.
+         a computed `let` of `E`, its value pure at the scheme's skolem instance
+         (`Generalises`). `ValVarsArr E Γ` is derived.
          `HasTypeR.progress`: a typed term's step is not `wrong`. `HasTypeR.preserve`: a step
          keeps type, effect and `Expr.BindNoAt`, the reduct's narrower type widened back by `sub`.
          Both are recursion on the term with 2d-5a's inversions. A call is `RtEnv.Ok.apply_typed`:

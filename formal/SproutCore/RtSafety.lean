@@ -10,9 +10,10 @@ extension lemmas it uses, to check that the invariant can be extended.
 * **The invariant.** `RtEnv.Ok T Γ E`: `E` reads the table `T`, which is well formed and has sound
   variances; `Γ` is closed and keyed by `@` names; a `fn` binding of `Γ` is an entry of `E.fns`
   whose body is typed at the scheme's skolem instance (`FnBodyOk`), or the prelude's `print_str`;
-  a `val` binding is a computed `let` of `E`, its value pure at an instance of the scheme.
+  a `val` binding is a computed `let` of `E`, its value pure at the scheme's skolem instance
+  (`Generalises`).
   `RtEnv.Ok.ctxOk` and `RtEnv.Ok.valVarsArr` are what 2d-5a's lemmas take.
-* **A call.** `RtEnv.apply_typed`: `RtEnv.apply` on a typed callee and typed argument values never
+* **A call.** `RtEnv.Ok.apply_typed`: `RtEnv.apply` on a typed callee and typed argument values never
   ends `wrong`, and a step it takes is typed at the call's type and effect and keeps
   `Expr.BindNoAt`. A `fn` body is typed at skolems, so a call picks the skolem substitution that
   sends the scheme's skolems to the instance (`exists_skSubst_of_nodup`), then
@@ -39,7 +40,8 @@ namespace Judgment
 
 /-- A `fn` body is typed at its scheme's skolem instance: the parameters at solved types, the body
 at the declared result and effect (a `Generalises` instance of the scheme at distinct skolems),
-with no binder named `@…`. 2d-5c applies `sub` once, from `MemberOk`. -/
+with no binder in the body named `@…` (the parameters are not checked). 2d-5c applies `sub`
+once, from `MemberOk`. -/
 def FnBodyOk (T : Table) (Γ : Ctx) (ps : List String) (body : Expr) (s : Scheme) : Prop :=
   ∃ (pts : List Ty) (r : Ty) (e : Eff),
     Generalises (mkArr pts r e) s ∧ pts.length = ps.length ∧ (∀ u ∈ pts, u.Solved) ∧
@@ -52,7 +54,8 @@ end Judgment
 
 /-- What a run reads agrees with the run-time context `Γ` (keys `@g`): the table, closed schemes,
 a `fn` binding is an entry of `E.fns` typed at its scheme or the prelude's `print_str`, a `val`
-binding is a `let` computed to a closed value, pure at an instance. -/
+binding is a computed `let`, its value typed in `Γ` (it may name `@` functions), pure at the
+scheme's skolem instance (`Generalises`). -/
 structure RtEnv.Ok (T : Table) (Γ : Ctx) (E : RtEnv) : Prop where
   tab : E.tab = T
   wf : T.WF
@@ -117,7 +120,7 @@ theorem StepRes.map_eq_next {α β : Type} {f : α → β} {r : StepRes α} {y :
     (h : r.map f = .next y o) : ∃ x, r = .next x o ∧ f x = y := by
   cases r <;> simp_all [StepRes.map]
 
-/-- A mapped step is `wrong` exactly when the step was. -/
+/-- A mapped step is not `wrong` when the step was not. -/
 theorem StepRes.map_ne_wrong {α β : Type} {f : α → β} {r : StepRes α} (h : r ≠ .wrong) :
     r.map f ≠ .wrong := by
   cases r <;> simp_all [StepRes.map]
