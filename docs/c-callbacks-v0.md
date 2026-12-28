@@ -486,8 +486,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
    Landed.
 4. ~~**Separate PR** — the `pump_loop` hardening (§3).~~ Landed.
 5. ~~**Stage 2A** — userdata handles (D5b/D5c): `docs/c-handles-v0.md`.~~ Landed. ~~**2B** the
-   foreign-thread queue: `docs/c-listeners-v0.md`.~~ Landed. **2C** closures, **2D** C-visible
-   names: BACKLOG entries, separate designs.
+   foreign-thread queue: `docs/c-listeners-v0.md`.~~ Landed. **2C** closures:
+   `docs/c-closures-v0.md`. **2D** C-visible names: a BACKLOG entry, a separate design.
 
 ## 12. Spec and docs
 
