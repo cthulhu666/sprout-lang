@@ -307,7 +307,9 @@ fn closure_arrow_error(t: c_layout.Tables, c: String, ty: types.Type, i: Int) ->
                                         `${c} takes`, "pass") with
           | Just msg -> Just(msg)
           | Nothing -> closure_arrow_error(t, c, b, i + 1)
-  | types.TThunk b _ -> closure_result_error(t, c, b)
+  | types.TThunk b _ ->
+      # `() -> R` as the whole slot takes no arguments; after an arrow it is the result, a function.
+      if i == 1 then closure_result_error(t, c, b) else closure_result_error(t, c, ty)
   | _ -> closure_result_error(t, c, ty)
 
 fn closure_result_error(t: c_layout.Tables, c: String, ty: types.Type) -> Maybe String =
@@ -359,13 +361,15 @@ fn has_effect_vars(ty: types.Type) -> Bool =
   | types.TThunk _ eff -> has_effect_vars(types.TFunc(types.TTuple(Nil), types.TTuple(Nil), eff, types.OwnConsume))
   | _ -> false
 
-fn first_names(n: Int, names: List String) -> List String =
-  if n <= 0 then Nil
-  else
-    match names with
-    | Cons h t -> Cons(h, first_names(n - 1, t))
-    | Nil -> Nil
+# `n` distinct parameter names: a to z, then a1 to z1, a2 and on.
+fn arity_names(n: Int) -> List String = list_map(arity_name, range_to_list(range_up(0, n - 1)))
 
+fn arity_name(i: Int) -> String =
+  let round = i / 26
+  in codepoint_to_string(97 + i - round * 26) ++ (if round == 0 then "" else int_to_string(round))
+
+# The arrows before the result. A `() -> R` after an arrow is the result (`closure_arrow_error` refuses
+# it), so it ends the count as it ends the arrows.
 fn closure_arity_of(held: types.Type) -> Int =
   match held with
   | types.TFunc _ b _ _ -> 1 + closure_arity_of(b)
@@ -379,7 +383,7 @@ fn closure_static_arity_error(ctx: ClosureCtx, slot: typed_ast.TypedExpr, f: typ
       Just m = written_arity(ctx, f) else Nothing
   in if !set_member(slot_name, ctx.slots) || m == n then Nothing
      else
-       Just(`closure slot \`${string.after_last_dot(slot_name)}\` takes ${plural_arguments(n)} per call; this function takes ${int_to_string(m)}: write \`\\(${string.join(", ", first_names(n, ["a", "b", "c", "d", "e", "f", "g", "h"]))}) -> …\``)
+       Just(`closure slot \`${string.after_last_dot(slot_name)}\` takes ${plural_arguments(n)} per call; this function takes ${int_to_string(m)}: write \`\\(${string.join(", ", arity_names(n))}) -> …\``)
 
 fn plural_arguments(n: Int) -> String =
   if n == 1 then "1 argument" else `${int_to_string(n)} arguments`

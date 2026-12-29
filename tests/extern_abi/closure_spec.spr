@@ -1,0 +1,36 @@
+module main
+
+import stdlib.foreign (Ptr, Const)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_fn)
+import stdlib.foreign (c_closure_clear)
+import stdlib.string as string
+
+# An install from functions `specialise` and `fnspec` copy (docs/c-closures-v0.md §8): `install_by` is
+# constrained and takes a function, so each call below gets its own copy, and every copy names the one
+# slot. A guard test: a slot is one word and one thunk however many copies reach it, so an install
+# from one copy finds the slot full for the next.
+
+extern fn c_call_one(f: Ptr Const Unit, a: Int) -> Int !{IO}
+
+let slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn install_by(pivot: a, key: a -> Int) -> Result CClosureError Unit !{IO} where Ord a =
+  c_closure_set(slot, \x -> if compare(pivot, pivot) == 0 then key(pivot) + x else x)
+
+fn word_size(s: String) -> Int = string.length(s)
+
+fn installed(r: Result CClosureError Unit) -> String =
+  match r with
+  | Ok _ -> "installed"
+  | Err SlotBusy -> "busy"
+
+fn main() -> Unit !{IO} =
+  do
+    print(installed(install_by(5, \k -> k * 2)))
+    r1 <- c_call_one(c_closure_fn(slot), 100)
+    print(`int copy ${r1}`)
+    print(installed(install_by("seven", word_size)))
+    c_closure_clear(slot)
+    print(installed(install_by("seven", word_size)))
+    r2 <- c_call_one(c_closure_fn(slot), 100)
+    print(`string copy ${r2}`)

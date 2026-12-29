@@ -1,0 +1,15 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)
+
+let wide_slot: CClosureSlot (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int !{IO}) =
+  c_closure_slot()
+
+# The hint names every parameter, however many the slot has: nine here. A curried lambda takes one per call.
+
+fn install() -> Unit !{IO} =
+  match c_closure_set(wide_slot, \ (a, b, c, d, e, f, g, h, i) -> 0) with
+  | Ok _ -> ()
+  | Err _ -> ()
+
+fn main() -> Unit !{IO} = install()
