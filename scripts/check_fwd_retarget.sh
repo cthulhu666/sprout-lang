@@ -6,6 +6,8 @@ set -euo pipefail
 BIN="${1:?usage: check_fwd_retarget.sh <compile_driver_bin> [stdlib_root]}"
 ROOT="${2:-stdlib}"
 FIX="tests/fwd_fixtures/retarget.spr"
+# The pass-on and pass-off switches must not leak in from the caller.
+unset SPROUT_OPT_OFF
 TMPD=$(mktemp -d "${TMPDIR:-/tmp}/sprout_fwd_XXXXXX")
 trap 'rm -rf "$TMPD"' EXIT
 

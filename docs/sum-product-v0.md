@@ -146,7 +146,10 @@ superseded by D2.
 D5 governs *removing* a concrete name, which would move every caller at once, hot or not.
 *Adopting* `sum` at a call site is a per-site choice. The stdlib TUI and width sites switched
 because they run once per layout pass or label measure, where ~8 ns per call does not show.
-A hot inner loop over short collections keeps the direct fold until the forwarder entry lands.
+A hot inner loop over short collections keeps the direct fold. `fwd` did not close the gap: at 8
+elements `imath.sum` on a `Vec Int` costs 19.5 ns per call against `vec_sum`'s 0.83
+([forwarder-retarget-v0.md](forwarder-retarget-v0.md) §6), so `vec_sum` waits on BACKLOG
+_Calls to Sprout functions root their operands_.
 
 ## 6. Performance
 

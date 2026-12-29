@@ -312,11 +312,11 @@ jobs:
       - name: Run compiler tests (stage-1, shard 2/2)
         run: SPROUT_TEST_SHARD=2/2 just test-stdlib-compiler-stage1
 
-  # Nightly, or by hand (workflow_dispatch). `SPROUT_OPT_OFF=spec` and `SPROUT_OPT_OFF=fnspec`
-  # are the way out of a miscompiling specialisation pass (docs/debugging.md §Recovering from a
-  # miscompiling pass). PR jobs use them only in spec-gate, fnspec-gate and opt-harness-check, so
-  # this job runs the golden corpus and the conformance suite with each. Not in the `test`
-  # verdict: a failure shows on the nightly run.
+  # Nightly, or by hand (workflow_dispatch). `SPROUT_OPT_OFF=spec`, `fnspec` and `fwd` are the way
+  # out of a miscompiling pass (docs/debugging.md §Recovering from a miscompiling pass). PR jobs
+  # use them only in spec-gate, fnspec-gate, fwd-gate, noscan-gate and opt-harness-check, so this
+  # job runs the conformance suite with each, and the golden corpus with `spec` and `fnspec`. Not
+  # in the `test` verdict: a failure shows on the nightly run.
   spec-off-nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-26.04

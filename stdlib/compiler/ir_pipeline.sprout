@@ -322,7 +322,7 @@ fn alloc_summary_or_empty(decls: List typed_ast.TypedDecl, penv: ast_to_ir.ProgE
     | Ok summaries -> summaries
     | Err msg ->
         do
-          _ <- eprint("warning: alloc-summary pre-pass failed (" ++ msg ++ "); using conservative rooting + no mutual-TCO")
+          _ <- eprint("warning: alloc-summary pre-pass failed (" ++ msg ++ "); using conservative rooting + no mutual-TCO + no forwarder retargeting")
           Summaries(gc = dict_empty(), eligible = dict_empty(), forwarders = dict_empty())
 
 # ---------------------------------------------------------------------------
