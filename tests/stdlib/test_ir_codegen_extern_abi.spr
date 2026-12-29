@@ -376,6 +376,22 @@ let closure_dropped_src =
   "let only: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()\n" ++
   "fn main() -> Unit !{IO} = print(\"x\")\n"
 
+# An install from a constrained function, which `specialise` copies at two types: both copies name the
+# one slot.
+let closure_spec_src =
+  "module main\n" ++
+  "import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)\n" ++
+  "let only: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()\n" ++
+  "fn install_by(pivot: a, key: a -> Int) -> Unit !{IO} where Ord a =\n" ++
+  "  match c_closure_set(only, \\x -> if compare(pivot, pivot) == 0 then key(pivot) + x else x) with\n" ++
+  "  | Ok _ -> ()\n" ++
+  "  | Err _ -> ()\n" ++
+  "fn size(s: String) -> Int = 3\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    install_by(5, \\k -> k)\n" ++
+  "    install_by(\"x\", size)\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 # The text of the thunk `name` defines, from its `define` to the closing brace.
@@ -863,4 +879,11 @@ fn main() -> Unit !{IO} =
           cd <- program_ir(root, "closure_dropped", closure_dropped_src)
           assert_false(state, "C11: an unreferenced slot is dropped with its word, thunk and dispatch",
                        has(cd, "main.only") || has(cd, "__sprout_cslot"))
+          # --- a slot installed from specialised copies stays one word and one thunk ---
+          cs <- program_ir(root, "closure_spec", closure_spec_src)
+          assert_true(state, "C12: two specialised copies of an installer share the one slot, thunk and registration",
+                      has(cs, "define i64 @main.install_by$spec_Int(") && has(cs, "define i64 @main.install_by$spec_String(")
+                        && count_of("define internal i64 @\"main.only$cl\"(", cs) == 1
+                        && count_of("@\"__sprout_cslot.main.only\" = internal global i64 0\n", cs) == 1
+                        && count_of("call i64 @sprout_gc_register_i64_root(ptr @__sprout_cslot.main.only)", cs) == 1)
     summary(state)

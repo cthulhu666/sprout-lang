@@ -1,0 +1,1 @@
+closure slot `wide_slot` takes 9 arguments per call; this function takes 1: write `\(a, b, c, d, e, f, g, h, i) -> …`

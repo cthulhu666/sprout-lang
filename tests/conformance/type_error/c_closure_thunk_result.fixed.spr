@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# A `() -> R` after the first arrow is the slot's result, a function: C would get its closure pointer as
+# the result. Only a slot whose whole type is `() -> R` takes no arguments.
+
+let near_slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

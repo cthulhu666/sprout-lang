@@ -43,11 +43,17 @@ fn usage_error() -> Int !{IO} =
 fn run(name: String, n: Int) -> Int !{IO} =
   do
     let installed = if name == "slot" then install() else true
-    cmp <- comparator(name)
-    us <- bench_sort(cmp, n)
-    cmps <- bench_count(n)
-    print(`${name} n=${n} us=${us} compares=${cmps}`)
-    if installed then 0 else 1
+    if !installed then
+      do
+        eprint("closure_bench: the slot is full")
+        1
+    else
+      do
+        cmp <- comparator(name)
+        us <- bench_sort(cmp, n)
+        cmps <- bench_count(n)
+        print(`${name} n=${n} us=${us} compares=${cmps}`)
+        0
 
 fn main() -> Int !{IO} =
   do

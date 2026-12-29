@@ -276,7 +276,8 @@ otherwise a compile error names the first that fails:
   (premise 10), with its own message.
 - `T` is a function type with no class constraint and no effect variable.
 - Its C parameters are its arrows, after alias expansion, read up to a result that is not a
-  function: `A -> B -> R` is `R (*)(A, B)`; `() -> R` is `R (*)(void)` (premise 4). Each parameter
+  function: `A -> B -> R` is `R (*)(A, B)`; `() -> R` is `R (*)(void)` (premise 4) only as the whole type
+  of the slot: after an arrow it is the result, a function, and is refused as one. Each parameter
   and the result pass the `c_callback` type rule, structs by value included, with its messages and
   hints, a parameter named by position: ``closure slot `near_slot`: parameter 1 has type `String`,
   which C cannot hold; use `Ptr` ``. A parameter mode on an arrow is rejected:
@@ -392,7 +393,7 @@ fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit
   restoring the returned one, and under GC stress replacing a young closure and calling the one
   returned; a closure that clears its own slot, forces a collection and then reads
   a heap capture; `c_closure_held`; `sort_near` called where CPR gives its caller a worker and
-  from a specialised function (one slot either way); an unreferenced slot with a struct signature
+  from a specialised function (one slot either way; `closure_spec.spr` and IR test `C12`); an unreferenced slot with a struct signature
   in an imported module, compiled without `--target`.
 - Traps (`c-callback-traps`): a call through an empty slot (scalar and struct thunk); a
   foreign-thread call; a park inside the closure; a curried closure held in a variable failing at
@@ -433,7 +434,12 @@ The implementation follows §6 and §7. Where it differs or fills a gap:
   parameters than the slot has arrows has another type, and `infer` reports the plain type mismatch
   before the post-pass runs. The `_` partial is a lambda by then.
 - **A slot whose type is a thunk** (`() -> Unit !{IO}`) is a `TThunk`, not a `TFunc`, in the checker's
-  type, and is read as a function of no parameters.
+  type, and is read as a function of no parameters. Only the slot's whole type is read so: a `() -> R`
+  after an arrow is the result (`CClosureSlot (Int -> () -> Int !{IO})`), a function C cannot hold,
+  refused with ``the result has type `a function` ``. `checker.closure_arrow_error`,
+  `ast_to_ir.closure_slot_arrows` and `checker.closure_arity_of` agree on it.
+- **The arity hint names every parameter** of the slot, a to z, then a1 and on, so it can be pasted
+  (the runtime's trap message elides past four).
 - **DCE** drops an unreferenced slot, as designed; the IR test (`C11`) and the e2e test
   (`tests/stdlib/test_c_closure_modules.spr`, an unused slot with a struct signature in an imported
   module) pin it. A module with a struct-signature slot compiles without `--target` until the slot is used.

@@ -1,0 +1,1 @@
+closure slot `near_slot`: the result has type `a function`, which C cannot hold

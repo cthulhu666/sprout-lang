@@ -8211,7 +8211,9 @@ fn closure_slot_arrows(t: types.Type, i: Int, acc: List ast.Param) -> (List ast.
   | types.TFunc a b _ _ ->
       closure_slot_arrows(b, i + 1,
                           Cons(ast.Param("a" ++ int_to_string(i), Just(typed_ast.type_to_type_expr(a)), ast.ModeDefault), acc))
-  | types.TThunk b _ -> (list_reverse(acc), b)
+  | types.TThunk b _ ->
+      # `() -> R` as the whole slot is a signature without parameters; after an arrow it is the result.
+      if i == 0 then (list_reverse(acc), b) else (list_reverse(acc), t)
   | _ -> (list_reverse(acc), t)
 
 # How many arguments C passes per call: the arrows of the slot's type.
