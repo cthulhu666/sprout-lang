@@ -1,7 +1,8 @@
 # C closures v0: a Sprout closure as a C function pointer
 
 Stage 2C of `docs/c-callbacks-v0.md` (#926). Builds on stage 1 (`c_callback`) and the value
-handles (`docs/c-handles-v0.md`). Status: **decisions K1a, K2a, K3a, K4a approved (2026-12-29)**; no new runtime builtin.
+handles (`docs/c-handles-v0.md`). Status: **decisions K1a, K2a, K3a, K4a approved (2026-12-29)**;
+no new runtime builtin.
 
 ## 1. Problem
 
@@ -87,7 +88,7 @@ Non-goals:
 
 ## 4. Prior art (primary sources)
 
-Saved under the scratchpad `ffi2c/` folder; `SOURCES.txt` maps each file to its URL.
+Sources are listed after the table and were read on 2026-12-28.
 
 | | Capturing closure → C pointer | How the address is made; limit | Lifetime; call after free | Foreign thread |
 |---|---|---|---|---|
@@ -102,6 +103,25 @@ Saved under the scratchpad `ffi2c/` folder; `SOURCES.txt` maps each file to its 
 | Swift | no: `@convention(c)` "carries no context" | build time | none | — |
 | Rust | no: only non-capturing closures coerce to `fn` | build time | the user unregisters before drop | allowed, user synchronises |
 | OCaml ctypes | yes, `funptr`, `dynamic_funptr` | libffi | GC finalizer (`CallToExpiredClosure` after); `dynamic_funptr` explicit `free` | thread registration |
+
+Sources. GHC: users guide `exts/ffi.html` (9.14),
+https://hackage.haskell.org/package/base-4.22.1.0/docs/Foreign-Ptr.html,
+`rts/adjustor/AdjustorPool.c` and `rts/rts.cabal` in https://github.com/ghc/ghc. Dart:
+https://api.dart.dev/dart-ffi/NativeCallable (`isolateLocal`, `listener`, `close`),
+`runtime/vm/ffi_callback_metadata.h` in
+https://github.com/dart-lang/sdk. Java:
+https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/foreign/Linker.html,
+`hotspot/share/prims/upcallLinker.cpp` in https://github.com/openjdk/jdk. ctypes:
+https://docs.python.org/3/library/ctypes.html, `Modules/_ctypes/callbacks.c` in
+https://github.com/python/cpython. LuaJIT: https://luajit.org/ext_ffi_semantics.html,
+`src/lj_ccallback.c` (v2.1). libffi: `doc/libffi.texi`, `src/closures.c`, `src/tramp.c` in
+https://github.com/libffi/libffi. Mono: `src/mono/mono/mini/aot-compiler.c` (`init_options`,
+`arch_emit_specific_trampoline_pages`) in https://github.com/dotnet/runtime. Emscripten:
+`ChangeLog.md` at tag 2.0.5, entry 2.0.1, in https://github.com/emscripten-core/emscripten. Swift:
+`TSPL.docc/ReferenceManual/Attributes.md` in https://github.com/swiftlang/swift-book. Rust:
+`src/type-coercions.md` in https://github.com/rust-lang/reference, `src/ffi.md` in
+https://github.com/rust-lang/nomicon. OCaml ctypes: `src/ctypes-foreign/foreign.mli` in
+https://github.com/yallop/ocaml-ctypes.
 
 Where they agree: each system that turns a capturing closure into a C pointer gives each live
 pointer its own code address, and ends it by an explicit call, an arena, a GC finalizer, or never
@@ -124,9 +144,8 @@ C passes nothing hidden to a plain function pointer, so the address itself must 
   `let near_slot: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()`.
   The compiler gives each such `let` one GC-rooted word and one thunk. The thunk's address is the C
   pointer; the thunk loads the word and applies the closure in it.
-  - Pros: the identity is a top-level name, which no pass copies or merges (premise 6); the C
-    signature is an annotation, which the `c_callback` rule set already reads (premise 7);
-    installing a closure type-checks against the slot's type with no new classifier; no code is
+  - Pros: the identity is a top-level name, which no pass copies or merges (premise 6);
+    installing a closure type-checks against the slot's declared type with no new rule; no code is
     written at run time; one thunk per declaration, no pool key and no stub forwarding.
   - Cons: one declaration per closure that may be live at once, so a count not known when the
     program is written (one closure per object in a collection) is not served; a library function
@@ -135,7 +154,8 @@ C passes nothing hidden to a plain function pointer, so the address itself must 
 - **K1b. One slot per `c_closure` call site.** No declaration. Cons: the site is not a stable
   identity (premise 6): a CPR worker, specialisation or `bce` copy gives one source site two slots,
   so `Busy` results depend on optimisation unless an id is pinned before those passes; extracting
-  two sites into one helper silently merges them; the signature must be read from an inferred type.
+  two sites into one helper silently merges them. (Both K1a and K1b read the C signature from an
+  inferred type through `type_to_type_expr`, premise 7.)
 - **K1c. A compiled pool of N per signature.** N stubs, each passing slot `i` to a shared dispatch;
   pool globals keyed by the exact type (`chandle_key.key_of`) and merged with `linkonce_odr`. Prior
   art: Mono's AOT counts. Cons: N stubs of code per signature used; N fixed at build time;
@@ -201,9 +221,11 @@ C calls the pointer after a clear, or before any set.
 
 - **K4a. Check at install with the existing builtin (chosen).** The set and replace
   intrinsics (premise 11) call the approved `sprout_closure_arity_check(f, n)` before the store, so
-  a mismatch fails at install, outside any callback, on the normal failure path, for every value.
-  A compile error comes first where the arity is visible: a lambda, a named function or a `_`
-  partial passed directly. No new builtin.
+  a mismatch fails at install for every value: on the normal failure path, or on the callback panic
+  path when the install itself runs inside a callback. A compile error comes first where the arity
+  is visible: a lambda, a named function or a `_` partial passed directly. Since a closure's arity
+  is fixed at allocation (premise 2), the dispatch applies the closure without a second check (§7),
+  so a C call pays none. No new builtin.
 - **K4b. A new builtin that reads the arity; an `Err` at install.** `sprout_closure_arity(h)` (the
   header split has one copy in emitted IR, premise 2), and `ClosureArity` in `CClosureError`. Pro:
   the only option where the mismatch is a value. Cost: one builtin, and an `Err` arm on every
@@ -220,7 +242,7 @@ C calls the pointer after a clear, or before any set.
 | no abort in normal use | ok | ok | ok | ok | ok | ok | ok | ok | ok (bug only) | ok | ok | ok (bug only) | ok | ok (bug only) |
 | explicit over implicit | ok | sites merge silently | ok | ok | ok | ok | ok | ok | ok | silent 0 | silent count | ok | ok | ok |
 | typical workloads | known count only | known count only | N per sig | unbounded | unbounded | ok | no long hooks | no long hooks | teardown cost | — | — | ok | ok | ok |
-| performance | one load | one load | one load | one load | `ffi_cif` | — | — | — | — | — | — | one check at install | one call at install | one check per call |
+| performance | one load | one load | one load | one load | `ffi_cif` | — | — | — | — | — | — | one check at install, none per call | one call at install, none per call | one check per call |
 
 Prior art transfers only where its premises hold: no surveyed system has a declared slot; the shape
 comes from L4a, whose premise (a top-level name is a stable identity) holds here (premise 6).
@@ -231,6 +253,7 @@ comes from L4a, whose premise (a top-level name is a stable identity) holds here
 export type CClosureSlot t                     # a slot for closures of C signature `t`; copyable
 export type CClosureError (..) = | SlotBusy
 export extern fn c_closure_slot() -> CClosureSlot t                          # intrinsic
+# intrinsic
 export extern fn c_closure_set(s: CClosureSlot t, f: t) -> Result CClosureError Unit !{IO}
 export extern fn c_closure_replace(s: CClosureSlot t, f: t) -> Maybe t !{IO}  # intrinsic
 export fn c_closure_fn(s: CClosureSlot t) -> Ptr Const Unit !{IO}
@@ -277,7 +300,8 @@ value is rejected by the existing rule (premise 8).
 - The closure stays reachable while its slot holds it, whatever the program drops.
 - `c_closure_set` on a full slot returns `Err(SlotBusy)` and leaves the slot as it was;
   `c_closure_replace` and `c_closure_clear` never fail. A value whose arity differs from the C
-  arity fails `set` and `replace` with the standard arity message, outside any callback.
+  arity fails `set` and `replace` with the standard arity message: on the normal failure path, or
+  on the callback panic path when the install runs inside a callback.
 - Any of the three may run inside a call through the same slot: the running call keeps the closure
   it loaded (the dispatch roots its closure argument).
 - An empty slot traps (K3a). A slot that holds a later closure runs that closure with whatever C
@@ -308,10 +332,9 @@ fn distance(x: Int, pivot: Int) -> Int = if x < pivot then pivot - x else x - pi
 # has no argument for.
 fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit !{IO} =
   do
-    let Ok _ = c_closure_set(near_slot, \(a: Ptr Const I32, b: Ptr Const I32) ->
-                 i32(compare(distance(unsafe_peek_i32(0, a), pivot),
-                             distance(unsafe_peek_i32(0, b), pivot))))
-      else Err e -> Err(e)
+    try c_closure_set(near_slot, \(a: Ptr Const I32, b: Ptr Const I32) ->
+          i32(compare(distance(unsafe_peek_i32(0, a), pivot),
+                      distance(unsafe_peek_i32(0, b), pivot))))
     cmp <- c_closure_fn(near_slot)
     qsort(base, n, 4, cmp)
     c_closure_clear(near_slot)
@@ -329,8 +352,11 @@ fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit
   `typed_ast.type_to_type_expr` and `c_layout.classify` (premise 7); `callback_tables_of` builds the
   extern-type tables when a slot is declared; the static arity check at direct `set` and `replace`
   calls.
-- DCE: an unreferenced slot `let` is not a root (its initializer allocates nothing and has no
-  order), so `dce.is_rooted_decl` drops it, its word, its thunk and its root.
+- DCE: an unreferenced slot `let` is not a root, so `dce.is_rooted_decl` drops it, its word, its
+  thunk and its root. This relaxes premise 6's "every top-level `let` is a root" for one case; its
+  premise is that the initializer has no effect anyone can observe (it builds the slot value and
+  registers a root for a word nothing else reads), tested by an IR test that an unused slot leaves
+  no word, thunk or registration and an e2e test that a used one still works.
 - Lowering, per slot `m.s`:
   - `internal global i64 0`, the word, and the thunk `m.s$cl`;
   - in `synthesize_init_body_loop`: two `IRClosureSlotAddr` ops (a new op, as `IRListenerAddr`,
@@ -340,10 +366,13 @@ fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit
     (`callback_param_convs`), the word load, the K3a trap (its own message constant) when zero, and
     a call to the dispatch; a struct signature sets `callback_struct_key` for the ABI marker;
   - a dispatch `IRFunction` `__sprout_cl$m.s(closure, words…)` that builds struct records as
-    `__sprout_cb$f` does and applies the closure with `IRApplyClosure`, so rooting stays in the
+    `__sprout_cb$f` does and applies the closure through the closure call without the arity check
+    (an `IRApplyClosure` flag or a sibling op; install proved the arity), so rooting stays in the
     normal pass;
-  - `set` and `replace` at a call: `sprout_closure_arity_check(f, n)`, the load, for `set` the zero
-    test and the `Result`, the store, for `replace` the `Maybe` of the old word.
+  - `set` at a call: `sprout_closure_arity_check(f, n)`, the load, the zero test, the store, the
+    `Result`. `replace`: the arity check, the load of the old word as a heap-typed value the
+    rooting pass sees, the `Maybe` of it allocated, and only then the store, so the old closure is
+    never held by nothing while an allocation can collect.
 - No new runtime builtin.
 
 ## 8. Tests and gates
@@ -360,7 +389,8 @@ fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit
   slot; two slots live at once; a slot declared in one module and used from another; a
   struct-by-value signature; `() -> Unit` through a C helper that stores and calls a hook;
   `SlotBusy` on a full slot and success after a clear; `c_closure_replace` swapping a hook and
-  restoring the returned one; a closure that clears its own slot, forces a collection and then reads
+  restoring the returned one, and under GC stress replacing a young closure and calling the one
+  returned; a closure that clears its own slot, forces a collection and then reads
   a heap capture; `c_closure_held`; `sort_near` called where CPR gives its caller a worker and
   from a specialised function (one slot either way); an unreferenced slot with a struct signature
   in an imported module, compiled without `--target`.
@@ -381,7 +411,9 @@ One compiler PR (K4a adds no builtin, so no runtime PR comes first).
 
 Additive: new names in `stdlib.foreign` only. Docs: spec §Externs "C closures" and its intrinsic
 list, stdlib-reference, README Limits, c-callbacks §2 (the closure non-goal) and §11 item 5,
-c-handles and c-listeners stage lists, compiler-internals (the slot), gates. The BACKLOG 2C entry
+c-handles and c-listeners stage lists, compiler-internals (the slot), gates, and
+`runtime/APPROVED_BUILTINS` notes for the three intrinsics (no C definition, as `c_handle_new` and
+`c_listener`). The BACKLOG 2C entry
 is deleted on landing; "a count of live closures known only at run time" (K1c or K1d) becomes a P3
 entry, and K2c if not built. Spec §5.2 gains `c_closure_slot` as the allocation its soundness note
 anticipates.
