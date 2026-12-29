@@ -3,7 +3,6 @@
 #
 # Usage: spec_gate.sh [spec|fnspec] [--snapshot]    (the pass defaults to spec)
 #
-#   pass     fixtures                 on                     off                         trace
 #   pass     fixtures                 on                         off                             trace
 #   spec     tests/spec_fixtures      SPROUT_OPT_OFF=fnspec,fwd  SPROUT_OPT_OFF=spec,fnspec,fwd  SPROUT_TRACE_SPEC
 #   fnspec   tests/fnspec_fixtures    SPROUT_OPT_OFF=fwd         SPROUT_OPT_OFF=fnspec,fwd       SPROUT_TRACE_FNSPEC
