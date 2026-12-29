@@ -42,3 +42,4 @@ import SproutCore.RtSubst
 import SproutCore.RtInversion
 import SproutCore.RtSafety
 import SproutCore.T1
+import SproutCore.T1Examples

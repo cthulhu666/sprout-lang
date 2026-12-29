@@ -1,7 +1,6 @@
 import SproutCore.RtSafety
 import SproutCore.ProgramSound
 import SproutCore.TableWF
-import SproutCore.Tests
 
 /-!
 # T1: type safety for a program the checker accepts (docs/lean-model-v0.md §5, §9 2d-5c)
@@ -716,7 +715,7 @@ theorem runLets_groups (hinv : Plan.Inv p pl) (hn : p.NoAt = true) (hp : p.decla
       exact runLets_groups hinv hn hp fuel gps _ Γ' E out _ hltr hnd' hrest hstep
 
 /-- `main`, run: its body is typed in the context after every group. -/
-theorem RunInv.main (hn : body.NoAt = true) (hI : RunInv pl T Γ E done) {sg : Option (Ty × Eff)}
+theorem RunInv.main {body : Expr} (hn : body.NoAt = true) (hI : RunInv pl T Γ E done) {sg : Option (Ty × Eff)}
     (hm : MainOk T Γ sg body) (fuel : Nat) :
     (run E fuel (body.resolve pl.gs [])).1 ≠ .wrong := by
   obtain ⟨-, -, -, tb, eb, hb, -⟩ := hm
@@ -804,36 +803,5 @@ theorem runProgram_safe {p : Program} {fuel : Nat} (hs : p.Surf)
       obtain ⟨pos, sg, body⟩ := m
       have hmem : (pos, sg, body) ∈ pl.mains := by rw [hm]; exact List.mem_cons_self ..
       exact RunInv.main (Plan.main_noAt hinv hn hmem) hgl (hmain pos sg body hmem) fuel'
-
-/-! ### Example -/
-
-namespace T1Example
-
-open SproutCore.Tests
-
-/-- The checker's verdict `accepts` is `checkProgram {} p n = .ok ()`. -/
-theorem accepts_ok {p : Program} {n : Nat} (h : accepts p n = true) :
-    checkProgram {} p n = .ok () := by
-  unfold accepts at h
-  cases hc : checkProgram {} p n with
-  | ok u => cases u; rfl
-  | error e => simp [hc] at h
-
-/-- `let v = 1`, `fn id(x: Int) -> Int = x`, `main = id(v)`. -/
-def prog : Program := ⟨[.letD "v" none (.int 1),
-  .fn "id" [("x", some .int)] (some (.int, .pure)) (.var "x"),
-  .mainFn (some (.int, .io)) (.app (.var "id") [.var "v"])]⟩
-
-/-- `prog` passes T1's premises, so its run is not `wrong` (it ends in `1`). The checker's verdict
-and the two `Bool` premises are closed by the kernel: `decide` fails on `CErr` (no `DecidableEq`),
-and `native_decide` is not an axiom the axiom check admits. -/
-example : (runProgram prog 100).1 ≠ .wrong :=
-  runProgram_safe (p := prog) (fuel := defaultFuel)
-    (by simp [Program.Surf, prog, Decl.Surf, FnInfo.Surf, Expr.Surf, Expr.SurfList, Ty.surf])
-    (accepts_ok (by decide +kernel)) (by decide +kernel) (by decide +kernel) 100
-
-#guard (runProgram prog 100).1 == .value (.int 1)
-
-end T1Example
 
 end SproutCore

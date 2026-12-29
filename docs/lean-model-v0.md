@@ -159,11 +159,12 @@ Each theorem is stated over the model's typing judgment and a small-step semanti
 - **T1 Type safety.** A well-typed closed program either steps, is a value, is stuck on a
   non-exhaustive match (the `sprout_abort_match` v0 codegen emits), or is stuck on a call of a
   function value with a count other than its arity (spec §5.3: types do not carry arity, so
-  the compiler checks it at run time). Progress and preservation. Proved (`runProgram_safe`,
-  `T1.lean`) for a program `checkProgram {}` accepts, with surface terms (`Program.Surf`), no `@`
-  names (`Program.NoAt`) and no `fn` or `let` named `print_str` of its own
-  (`Program.declaresPrint`): its run never ends `wrong`. A user `print_str` is excluded; see §9
-  2d-5c.
+  the compiler checks it at run time). Progress and preservation are proved for a typed term
+  (`HasTypeR.progress`, `HasTypeR.preserve`, `RtSafety.lean`). For a program the proved statement
+  is narrower (`runProgram_safe`, `T1.lean`): a program `checkProgram {}` accepts, with surface
+  terms (`Program.Surf`), no `@` names (`Program.NoAt`) and no `fn` or `let` named `print_str` of
+  its own (`Program.declaresPrint`), has a run that never ends `wrong`. It says nothing of the type
+  of `main`'s value. A user `print_str` is excluded; see §9 2d-5c.
 - **T2 Inference soundness.** If the model's algorithm returns a type, the declarative judgment
   derives it. The judgment encodes rules 15 and 16, which the spec states as an algorithm ("first
   use commits"); writing them declaratively is part of the work and may show gaps in the text.
@@ -651,7 +652,7 @@ generator ──► Sprout Core term ──┬──► Lean checker ───�
          groups by induction (`GroupTy` inverted: a `let` group is one node, a `fn` group is
          `fn` nodes, which `runLets` skips), and `RunInv.main` runs `main`. Unique names
          (`names_nodup`) give the run-time `fn` lookup and fresh keys. A kernel-checked example
-         closes the `Bool` premises with `decide +kernel`.
+         (`T1Examples.lean`) closes the `Bool` premises with `decide +kernel`.
          Not covered: a user `print_str` shadows the prelude's (`RtEnv.isPrint`), so a term typed
          against the prelude's would run the user's; only the checker's dependency order
          (`orderGroups`) prevents it, and `Plan.Inv` does not state that order. T1 excludes it by

@@ -391,8 +391,8 @@ def Program.NoAt (p : Program) : Bool :=
     | .typeD .. => true
 
 /-- The program declares a `fn` or a top-level `let` named `print_str`. T1 excludes it: the checker
-does not reserve the name, and the run follows the user's declaration, which the source types
-against the prelude's (`docs/lean-model-v0.md` §5). -/
+does not reserve the name, so a use in a group checked before the declaration's is typed against
+the prelude's `print_str` while the run calls the user's (`docs/lean-model-v0.md` §9 2d-5c). -/
 def Program.declaresPrint (p : Program) : Bool :=
   p.decls.any fun
     | .fn n .. => n == "print_str"
