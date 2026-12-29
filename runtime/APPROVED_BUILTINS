@@ -58,6 +58,12 @@
 #     the compiler writes for top-level function `f`, so there is no @c_listener symbol to
 #     allowlist. Its `extern fn` is never declared. The other `c_listener_*` names are Sprout code
 #     over the eight `sprout_listener_*` symbols below.
+#   c_closure_slot / c_closure_set / c_closure_replace — stdlib.foreign, docs/c-closures-v0.md. COMPILER
+#     INTRINSICS with no C definition: `c_closure_slot()` is the word and the thunk the compiler writes
+#     for a top-level `let`, `c_closure_set` and `c_closure_replace` are inline sequences over that word
+#     (a call of `sprout_closure_arity_check`, a load, a store), so there is no @c_closure_* symbol to
+#     allowlist. Their `extern fn` is never declared. The other `c_closure_*` names are Sprout code over
+#     `unsafe_peek_i64` and `unsafe_poke_64`. No runtime function is added.
 #   sprout_callback_no_park — the runtime's own failure for a parking operation inside a callback,
 #     called from C by every may-park entry. No Sprout name and no `declare`: not a builtin.
 #   bit_and / bit_or / bit_xor / bit_not / bit_shl / bit_shr / bit_shr_zf —

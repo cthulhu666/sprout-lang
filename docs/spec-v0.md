@@ -509,8 +509,8 @@ in the source. Gating the declaration is not part of this rule, except for `unsa
 inline by name, so a declaration of one outside its module, with whatever signature, would be
 trusted: it is a compile error that names the declaring module. The `stdlib.foreign`
 intrinsics are the peeks (`unsafe_peek_*`), the pokes (`unsafe_poke_*`), `unsafe_copy`,
-`unsafe_fill`, `c_callback`, `c_listener`, `c_handle_new`, `c_handle_get`, `c_handle_free`,
-`c_handle_live` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on
+`unsafe_fill`, `c_callback`, `c_listener`, `c_closure_slot`, `c_closure_set`, `c_closure_replace`,
+`c_handle_new`, `c_handle_get`, `c_handle_free`, `c_handle_live` and the lend `unsafe_lend_bytes`, which is never exported, so `export` on
 its declaration is a compile error whatever its signature says about `local`.
 
 An extern argument or result crosses to C in the class of its type. A `Double`, or a `wrap` or
@@ -702,6 +702,46 @@ exports:
   pointer directly) is queued too, not run in place.
 - At process exit queued calls are not run. A foreign thread posting while the process exits is the C
   library's to stop first.
+
+**C closures.** A C API that takes a function pointer and no userdata (`qsort`, a process-wide hook)
+cannot reach program state through `c_callback`. A *closure slot* is a top-level `let` that gives one
+C function pointer a Sprout closure to run, which the program installs, replaces and clears
+(`docs/c-closures-v0.md`):
+
+```
+let near_slot: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()
+```
+
+`stdlib.foreign` exports `CClosureSlot t` (copyable; `t` is the slot's C signature as a function
+type), `CClosureError = SlotBusy` and:
+
+- `c_closure_slot() -> CClosureSlot t`, a compiler intrinsic that is the whole initializer of a
+  top-level `let` (``c_closure_slot needs a top-level `let` of its own``). The `let` is annotated, or
+  rejected by the value restriction (§5.2). Its type must be a function type whose parameters and
+  result are what a `c_callback` parameter may be, structs by value included (a struct needs
+  `--target`), with no parameter mode, and each arrow's effect row empty or `{IO}`: ``closure slot
+  `near_slot`: parameter 1 has type `String`, which C cannot hold; use `Ptr` ``, ``closure slot
+  `near_slot`: parameter 1 is `borrowing`; C passes plain values``, ``closure slot `near_slot` has
+  effect `{Async}`; a C closure may only have `{IO}` ``. A slot nothing refers to is dropped with its
+  word and thunk.
+- `c_closure_set(s, f) -> Result CClosureError Unit !{IO}` stores `f` in an empty slot, else
+  `Err SlotBusy`; `c_closure_replace(s, f) -> Maybe t !{IO}` stores `f` and answers the closure it
+  displaced; `c_closure_clear(s) -> Unit !{IO}` empties the slot, `c_closure_held(s) -> Bool !{IO}`
+  says whether it is full and `c_closure_fn(s) -> Ptr Const Unit !{IO}` is the pointer C calls, the
+  same for the life of the slot. A pure `f` is accepted where the slot's arrows say `!{IO}`. The slot's
+  type is concrete at each install (``c_closure_set: the slot's type `t` is not concrete; give the
+  helper a slot of one signature``). The three intrinsics are calls, not values (``c_closure_set is
+  not a value: call it as `c_closure_set(s, f)` ``).
+- The slot holds the closure until it is cleared or replaced, so a closure nothing else refers to
+  stays alive. A Sprout function type does not fix a closure's arity (`\(x, y) -> e` and
+  `\x -> \y -> e` share one type), so an install checks `f` takes the C arity per call: at compile
+  time for a lambda, a top-level function or a `_` partial written at the call (``closure slot
+  `near_slot` takes 2 arguments per call; this function takes 1: write `\(a, b) -> …` ``), else at
+  run time with the standard arity message, which is a failure on the callback path when the
+  install runs inside a callback. C calling a slot's pointer while it is empty stops the process
+  (``runtime error: C called an empty closure slot `near_slot` ``). The thunk is a callback in
+  every other respect: it stops a foreign thread, and a parking operation in the closure stops the
+  program.
 
 The consequence for diagnostics is worth stating plainly, because it differs from
 the rule for type names above: a missing import for an extern produces **no
@@ -1007,7 +1047,9 @@ variable that nothing resolves is rejected (*An undetermined dictionary in a top
 binding is an error*, below; §8.5 *Constrained functions as values*).
 
 A top-level `let` is one value of one type, computed once; this rule stays sound if a pure
-way to allocate mutable state is ever added.
+way to allocate mutable state is ever added. `c_closure_slot()` (§Externs, *C closures*) is the one
+such allocation: it is the whole initializer of a top-level `let`, which names the cell it allocates,
+and the `let`'s type is fixed by its annotation, so the cell holds closures of one type.
 
 **The annotation is evidence, not just a check.** When the initializer is a
 function literal, its parameters take their types from the annotation *before*

@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (c_closure_slot)
+
+# No annotation names no C signature: the value restriction rejects the slot first (docs/c-closures-v0.md
+# §3 premise 10).
+
+let slot = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

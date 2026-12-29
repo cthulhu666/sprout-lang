@@ -1,0 +1,72 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, F32, i32, f32, i32_to_int, f32_to_double, i32_wrapping)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_fn)
+
+# A closure slot whose signature has a struct by value (docs/c-closures-v0.md §6.1): the thunk takes and
+# returns the C ABI's own form for each shape, and the dispatch builds the records the closure sees. Each
+# closure checks the fields it gets against the constants the C side passes and returns 0 when all match,
+# else the 1-based index of the first that does not; each result is built from constants the C side checks.
+
+extern type Pair = (a: Int, b: Int)
+extern type Small = (a: I32, b: I32)
+extern type Big = (a: Int, b: Int, c: Int)
+extern type D2 = (a: Double, b: Double)
+extern type IF = (a: I32, b: F32)
+
+extern fn call_pair(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_small(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_big(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_d2(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_pair(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_big(f: Ptr Const Unit) -> Int !{IO}
+extern fn call_mk_if(f: Ptr Const Unit) -> Int !{IO}
+
+let pair_slot: CClosureSlot (Pair -> I32 -> Int !{IO}) = c_closure_slot()
+let small_slot: CClosureSlot (Small -> I32 !{IO}) = c_closure_slot()
+let big_slot: CClosureSlot (Big -> Int -> Int !{IO}) = c_closure_slot()
+let d2_slot: CClosureSlot (D2 -> Double -> Double !{IO}) = c_closure_slot()
+let mk_pair_slot: CClosureSlot (Int -> Pair !{IO}) = c_closure_slot()
+let mk_big_slot: CClosureSlot (Int -> Big !{IO}) = c_closure_slot()
+let mk_if_slot: CClosureSlot (I32 -> IF !{IO}) = c_closure_slot()
+
+fn first_bad(checks: List Bool) -> Int = first_bad_from(checks, 1)
+
+fn first_bad_from(checks: List Bool, i: Int) -> Int =
+  match checks with
+  | [] -> 0
+  | [c | rest] -> if c then first_bad_from(rest, i + 1) else i
+
+fn churn(n: Int) -> Int = list_length(list_map(\k -> k + n, [1, 2, 3, 4, 5, 6, 7, 8]))
+
+fn installed(r: Result CClosureError Unit) -> Unit !{IO} =
+  match r with
+  | Ok _ -> ()
+  | Err SlotBusy -> print("busy")
+
+fn expect(name: String, got: Int) -> Unit !{IO} =
+  print(if got == 0 then `ok ${name}` else `bad ${name}: ${got}`)
+
+fn main() -> Unit !{IO} =
+  do
+    installed(c_closure_set(pair_slot, \ (p, k) -> first_bad([p.a == 1099511627776, p.b == 1099511627777, i32_to_int(k) == -5 + churn(0) - 8])))
+    installed(c_closure_set(small_slot, \s -> i32_wrapping(first_bad([i32_to_int(s.a) == -2000000000, i32_to_int(s.b) == 7]))))
+    installed(c_closure_set(big_slot, \ (s, k) -> first_bad([s.a == 1099511627776, s.b == 1099511627777, s.c == 1099511627778, k == 9])))
+    installed(c_closure_set(d2_slot, \ (s, k) -> if s.a == 1.5 && s.b == 10000000000.0 && k == 0.25 then 0.0 else 1.0))
+    installed(c_closure_set(mk_pair_slot, \k -> Pair(a = k + 1099511627776 + churn(k) - 8, b = k + 1099511627777)))
+    installed(c_closure_set(mk_big_slot, \k -> Big(a = k + 1099511627776, b = k + 1099511627777, c = k + 1099511627778)))
+    installed(c_closure_set(mk_if_slot, \k -> IF(a = i32(-2000000000 + i32_to_int(k)), b = f32(1.5))))
+    r1 <- call_pair(c_closure_fn(pair_slot))
+    expect("pair", r1)
+    r2 <- call_small(c_closure_fn(small_slot))
+    expect("small", r2)
+    r3 <- call_big(c_closure_fn(big_slot))
+    expect("big", r3)
+    r4 <- call_d2(c_closure_fn(d2_slot))
+    expect("d2", r4)
+    r5 <- call_mk_pair(c_closure_fn(mk_pair_slot))
+    expect("mk_pair", r5)
+    r6 <- call_mk_big(c_closure_fn(mk_big_slot))
+    expect("mk_big", r6)
+    r7 <- call_mk_if(c_closure_fn(mk_if_slot))
+    expect("mk_if", r7)

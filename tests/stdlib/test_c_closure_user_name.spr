@@ -1,0 +1,41 @@
+module main
+import stdlib.test (new_state, assert_eq, summary)
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)
+import testsupport.c_closure_user as user
+
+# The closure slot surface is `stdlib.foreign`'s only where those names are the ones in scope. A module's
+# own `CClosureSlot` and `c_closure_*` live under its own canonical names, and a local named
+# `c_closure_set` is a local (docs/c-closures-v0.md §6).
+
+let real_slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn local_one(n: Int) -> Int =
+  let c_closure_set = \k -> k * 2
+  in c_closure_set(n)
+
+fn user_set(f: Int) -> String =
+  match user.c_closure_set(user.c_closure_slot(40), f) with
+  | Ok _ -> `ok`
+  | Err user.SlotBusy -> `busy`
+
+fn user_replace(f: Int) -> Int =
+  match user.c_closure_replace(user.c_closure_slot(40), f) with
+  | Just n -> n
+  | Nothing -> -1
+
+# The real one beside it, on the same names.
+fn real_set() -> String !{IO} =
+  match c_closure_set(real_slot, \x -> x + 1) with
+  | Ok _ -> "installed"
+  | Err _ -> "busy"
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    assert_eq(state, "a module's own c_closure_set is an ordinary function", user_set(10), "ok")
+    assert_eq(state, "and its own SlotBusy is its own constructor", user_set(100), "busy")
+    assert_eq(state, "a module's own c_closure_replace is an ordinary function", user_replace(15), 25)
+    assert_eq(state, "a local named c_closure_set is called, not lowered", local_one(21), 42)
+    r <- real_set()
+    assert_eq(state, "the stdlib.foreign slot still installs beside them", r, "installed")
+    summary(state)

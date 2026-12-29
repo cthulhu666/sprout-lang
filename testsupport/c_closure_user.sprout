@@ -1,0 +1,18 @@
+module testsupport.c_closure_user
+
+# A user's own type and functions named like the `stdlib.foreign` closure slot surface, in another
+# module. Canonical names keep the two apart (docs/c-closures-v0.md §6).
+
+export type CClosureSlot = | CClosureSlot Int
+
+export type CClosureError (..) = | SlotBusy
+
+export fn c_closure_slot(limit: Int) -> CClosureSlot = CClosureSlot(limit)
+
+export fn c_closure_set(s: CClosureSlot, f: Int) -> Result CClosureError Unit =
+  match s with
+  | CClosureSlot n -> if n > f then Ok(()) else Err(SlotBusy)
+
+export fn c_closure_replace(s: CClosureSlot, f: Int) -> Maybe Int =
+  match s with
+  | CClosureSlot n -> if n > f then Just(n - f) else Nothing

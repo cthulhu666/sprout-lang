@@ -1,0 +1,23 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_set, c_closure_fn)
+
+# C calls the pointer of a full slot from a pthread the runtime did not start: the same stop as for a
+# callback, and the closure does not run.
+
+extern fn call_from_thread(cb: Ptr Const Unit) -> Unit !{IO}
+
+let hook: CClosureSlot (() -> Int !{IO}) = c_closure_slot()
+
+fn body() -> Int !{IO} =
+  do
+    print("closure ran")
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    match c_closure_set(hook, body) with
+    | Ok _ -> call_from_thread(c_closure_fn(hook))
+    | Err _ -> print("busy")
+    print("not reached")

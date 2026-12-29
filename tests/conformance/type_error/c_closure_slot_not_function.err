@@ -1,0 +1,1 @@
+closure slot `near_slot` has type `Int`, which is not a function; a slot holds a C function

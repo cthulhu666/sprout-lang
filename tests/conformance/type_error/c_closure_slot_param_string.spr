@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# A `c_callback` rule a slot inherits: a `String` is not a C type, and the parameter is named by position.
+
+let near_slot: CClosureSlot (String -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

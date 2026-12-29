@@ -1,0 +1,72 @@
+module main
+
+import stdlib.foreign (Ptr, Mut, Const, I32, i32, unsafe_peek_i32, unsafe_poke_32)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_fn)
+import stdlib.foreign (c_closure_clear, c_closure_held)
+
+# `qsort` from libc with a capturing Sprout comparator (docs/c-closures-v0.md §6.3): C gives the
+# comparator the two elements and nothing else, so what it captures reaches it through a closure slot.
+# The comparator allocates, so a collection runs between the calls C makes.
+
+extern fn malloc(n: Int) -> Ptr Mut I32 !{IO}
+extern fn free(p: Ptr Mut I32) -> Unit !{IO}
+extern fn qsort(base: Ptr Mut I32, n: Int, size: Int, cmp: Ptr Const Unit) -> Unit !{IO}
+
+let near_slot: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()
+
+fn distance(x: Int, pivot: Int) -> Int = if x < pivot then pivot - x else x - pivot
+
+fn order(x: Int, y: Int, pivot: Int) -> Int =
+  let dx = distance(x, pivot)
+      dy = distance(y, pivot)
+  in if dx < dy then -1 else if dx > dy then 1 else if x < y then -1 else if x > y then 1 else 0
+
+fn churn(n: Int) -> Int = list_length(list_map(\k -> k + n, [1, 2, 3, 4, 5, 6, 7, 8]))
+
+# Sorts `n` keys by their distance from `pivot`: the comparator captures `pivot` and a list of
+# the keys it has seen, which `qsort` has no argument for.
+fn sort_near(base: Ptr Mut I32, n: Int, pivot: Int) -> Result CClosureError Unit !{IO} =
+  match c_closure_set(near_slot,
+          \ (a: Ptr Const I32, b: Ptr Const I32) ->
+            i32(order(unsafe_peek_i32(0, a), unsafe_peek_i32(0, b), pivot) + churn(pivot) - churn(pivot))) with
+  | Err e -> Err(e)
+  | Ok _ ->
+      do
+        qsort(base, n, 4, c_closure_fn(near_slot))
+        c_closure_clear(near_slot)
+        Ok(())
+
+fn fill(p: Ptr Mut I32, xs: List Int, off: Int) -> Unit !{IO} =
+  match xs with
+  | [] -> ()
+  | [x | rest] ->
+      do
+        unsafe_poke_32(off, x, p)
+        fill(p, rest, off + 4)
+
+fn show(p: Ptr Mut I32, i: Int, n: Int) -> Unit !{IO} =
+  if i == n then ()
+  else
+    do
+      print(to_string(unsafe_peek_i32(i * 4, p)))
+      show(p, i + 1, n)
+
+fn report(r: Result CClosureError Unit, p: Ptr Mut I32, n: Int) -> Unit !{IO} =
+  match r with
+  | Ok _ -> show(p, 0, n)
+  | Err SlotBusy -> print("busy")
+
+fn run(xs: List Int, pivot: Int) -> Unit !{IO} =
+  do
+    let n = list_length(xs)
+    let p = malloc(n * 4)
+    fill(p, xs, 0)
+    report(sort_near(p, n, pivot), p, n)
+    held <- c_closure_held(near_slot)
+    print(`held after: ${to_string(held)}`)
+    free(p)
+
+fn main() -> Unit !{IO} =
+  do
+    run([5, -3, 9, 0, 100, 42, 7, -50, 13, 1], 10)
+    run([3, 1, 2], 0)

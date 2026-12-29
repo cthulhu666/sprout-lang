@@ -525,6 +525,22 @@ export type IROp (..) =
   # the thunk has. Lowering writes both globals, `linkonce_odr`, and the runtime symbols, the first time the
   # module meets <fn-name>. Always scalar, never a heap value, and not a GC trigger: an address is a constant.
   | IRListenerAddr String String Bool ExternAbi
+  # IRClosureSlotAddr <result> <slot-name> <word?> <abi> — the address, as an i64, of the root word of C
+  # closure slot <slot-name>, the canonical name of its top-level `let` (<word?> true:
+  # `@"__sprout_cslot.<slot-name>"`) or of its thunk (false: `@"<slot-name>$cl"`), `c_closure_slot()`
+  # (docs/c-closures-v0.md §7). <abi> is the C signature the thunk has. Lowering writes the word (an
+  # `internal` global, zero), the thunk and the trap's message, the first time the module meets <slot-name>.
+  # Always scalar, never a heap value, and not a GC trigger: an address is a constant.
+  | IRClosureSlotAddr String String Bool ExternAbi
+  # IRClosureArityCheck <closure> <n> — `call void @sprout_closure_arity_check(<closure>, <n>)`: aborts
+  # unless the closure takes <n> arguments per call. Defines nothing; not a GC trigger (it reads the header
+  # word and either returns or fails).
+  | IRClosureArityCheck String Int
+  # IRApplyClosureUnchecked <result> <callee> <args> — IRApplyClosure without the arity check: the load of
+  # the code pointer and the indirect call. Emitted only by the dispatch of a C closure slot, whose closure
+  # an install already checked (docs/c-closures-v0.md §7). Like IRApplyClosure: a GC trigger, its result
+  # conservatively heap.
+  | IRApplyClosureUnchecked String String (List String)
   # IRKeepAlive <owner> — a use of <owner> that emits no code and defines nothing. It keeps the
   # owner rooted up to this point, so a raw address read from it stays valid. Emitted only by the
   # `unsafe_lend_bytes` intrinsic, after its closure call (docs/foreign-memory-v0.md §4.5).
@@ -748,6 +764,9 @@ export fn op_direct_callee(op: IROp) -> Maybe String =
   | IRChandleKey _ _ -> Nothing
   | IRChandleLive _ -> Nothing
   | IRListenerAddr _ _ _ _ -> Nothing
+  | IRClosureSlotAddr _ _ _ _ -> Nothing
+  | IRClosureArityCheck _ _ -> Nothing
+  | IRApplyClosureUnchecked _ _ _ -> Nothing
   | IRKeepAlive _ -> Nothing
   | IRVecNoscan _ -> Nothing
   | IRAbortMatch -> Nothing
@@ -1035,6 +1054,10 @@ export fn print_op(op: IROp) -> String =
   | IRChandleKey r key -> "    " ++ r ++ " = chandle_key " ++ key
   | IRChandleLive r -> "    " ++ r ++ " = chandle_live"
   | IRListenerAddr r f slot _ -> "    " ++ r ++ " = listener_" ++ (if slot then "slot" else "thunk") ++ " @" ++ f
+  | IRClosureSlotAddr r name word _ -> "    " ++ r ++ " = closure_slot_" ++ (if word then "word" else "thunk") ++ " @" ++ name
+  | IRClosureArityCheck c n -> "    closure_arity_check " ++ c ++ ", " ++ int_to_string(n)
+  | IRApplyClosureUnchecked r callee args ->
+      "    " ++ r ++ " = apply_closure_unchecked " ++ callee ++ "(" ++ print_call_args(args) ++ ")"
   | IRKeepAlive x -> "    keep_alive " ++ x
   | IRVecNoscan v ->
       "    vec_noscan " ++ v

@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# Only `{IO}` is ordered with the rest of the program inside a foreign call.
+
+effect Async
+  fn wait_for(n: Int) -> Unit
+
+let near_slot: CClosureSlot (Int -> Int !{Async}) = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

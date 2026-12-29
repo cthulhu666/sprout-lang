@@ -28,6 +28,15 @@
 #   listener_poll_parks, listener_wait_in_callback, listener_wait_queued
 #                    a C listener inside a callback (docs/c-listeners-v0.md §6): `poll` runs a function that
 #                    parks and it traps; `wait` traps on entry, the queue empty or not.
+#   closure_empty_scalar, closure_empty_struct, closure_empty_struct_result
+#                    C calls the pointer of an empty closure slot (docs/c-closures-v0.md K3a): the thunk traps,
+#                    naming the slot, for a scalar signature and for a struct parameter and result.
+#   closure_foreign_thread, closure_park
+#                    a slot's thunk is a callback: a foreign thread stops it (70), and the closure it runs
+#                    cannot park.
+#   closure_arity_set, closure_arity_in_callback
+#                    a curried closure held in a variable fails at `c_closure_set` with the arity message
+#                    (K4a), outside a callback and inside one.
 #   nested_park      the converse: an inner callback that returns lowers the depth by one, not to zero,
 #                    so the outer callback, still running, traps on a parking operation after it.
 #
@@ -77,7 +86,14 @@ depth_restored|0
 nested_park|1
 listener_poll_parks|1
 listener_wait_in_callback|1
-listener_wait_queued|1"
+listener_wait_queued|1
+closure_empty_scalar|1
+closure_empty_struct|1
+closure_empty_struct_result|1
+closure_foreign_thread|70
+closure_park|1
+closure_arity_set|1
+closure_arity_in_callback|1"
 
 # `openpty` (helper.c) is in libutil on an older glibc.
 case "$(uname -s)" in Linux) LIBS="-lm -lutil" ;; *) LIBS="-lm" ;; esac

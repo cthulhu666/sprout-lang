@@ -1905,6 +1905,12 @@ extern-abi-check: bootstrap-from-seed
   printf '%s\n' sprout_listener_open sprout_listener_post sprout_listener_take > "$TMPD/listener_required.txt"
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/18_c_listener.spr > "$TMPD/listener.ll"
   bash scripts/check_extern_abi.sh "$TMPD/listener.ll" "${c_args[@]}" --require "$TMPD/listener_required.txt"
+  # The same for C closure slots: a slot's thunk declares `sprout_callback_foreign_thread` as a callback's
+  # does, and its installs call `sprout_closure_arity_check` (docs/c-closures-v0.md §7), so a fifth pass
+  # over the closure smoke shape checks both.
+  printf '%s\n' sprout_callback_foreign_thread sprout_closure_arity_check > "$TMPD/closure_required.txt"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/19_c_closure.spr > "$TMPD/closure.ll"
+  bash scripts/check_extern_abi.sh "$TMPD/closure.ll" "${c_args[@]}" --require "$TMPD/closure_required.txt"
 
 # The by-value struct classifier against clang for six triples: declares, layouts, backend, the ABI
 # marker in each object, and the link-time mismatch guard on the host. docs/gates.md §Extern ABI.
@@ -3006,6 +3012,8 @@ check-approved-builtins: bootstrap-from-seed
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/17_c_handle.spr >> "$TMPD/header.ll"
   # And with a C listener, which declares `sprout_listener_open`, `post` and `take`.
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/18_c_listener.spr >> "$TMPD/header.ll"
+  # And with a C closure slot, which declares the same runtime symbols a callback does.
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/19_c_closure.spr >> "$TMPD/header.ll"
   ./scripts/check_approved_builtins.sh --allowlist runtime/APPROVED_BUILTINS --ir "$TMPD/header.ll" \
     --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide \
     --exclude tests/approved_builtins -- {{runtime_src}}

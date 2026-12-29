@@ -83,7 +83,8 @@ fn typecheck_enforced(state: unifier.InferState, modules: List (List ast.Decl),
     callbacks <- unifier.callback_sites(state)
     let decls = ast.flatten_modules(modules)
     enforce_effects(enforce_stored_effect_vars(decls,
-                      enforce_c_callbacks(callbacks, decls, enforce_c_handles(enforce_extern_types(decls, result)))),
+                      enforce_c_callbacks(callbacks, decls,
+                        enforce_c_closures(decls, enforce_c_handles(enforce_extern_types(decls, result))))),
                     reports, infer.entry_module_in(modules, extra))
 
 # A bundle and an expression asked about in it. The question shares the bundle's
@@ -201,6 +202,193 @@ fn concrete_hint(name: String) -> String =
 
 fn linear_reason(payload: types.Type, witness: types.Type) -> String =
   if payload == witness then "is linear" else `holds the linear \`${chandle_key.show(witness)}\``
+
+# The rules of a C closure slot (docs/c-closures-v0.md §6.1), a post-pass over the solved typed
+# declarations as the handle rules are: they read the final type of each slot and of each install, and
+# compare canonical names. Per slot: the type is a function, its parameters and result are what an extern
+# type's field may be, no arrow has a mode, and each arrow's row is empty or `{IO}`. Per use: `c_closure_slot()`
+# is the whole initializer of a top-level `let`; an install names a slot of one concrete signature, and a
+# closure written at the call has as many arguments per call as C passes. The value-position rule and
+# the effect subsumption are `infer`'s. A program that does not declare the intrinsics builds nothing.
+fn enforce_c_closures(decls: List ast.Decl, result: typed_ast.TypedResult) -> typed_ast.TypedResult =
+  match result with
+  | typed_ast.TypedErr _ _ -> result
+  | typed_ast.TypedOk prog env ->
+      if !dict_member(types.arity_marker_key(source.foreign_closure_slot_name), env) then result
+      else
+        let typed_ast.TypedProgram tdecls = prog
+            ctx = ClosureCtx(tables = c_layout.tables_of(decls),
+                             slots = set_from_list(list_filter_map(slot_let_name, tdecls)),
+                             fns = dict_from_list(list_filter_map(closure_fn_arity, tdecls)),
+                             env = env, written = dict_empty())
+        in match find_map(closure_decl_error(ctx, _), tdecls) with
+           | Nothing -> result
+           | Just (pos, msg) -> typed_ast.TypedErr(pos, msg)
+
+# What the rules read: the extern types, the names of the slots, and the parameter count of each top-level
+# function that has no hidden dictionary parameters.
+type ClosureCtx = (tables: c_layout.Tables, slots: Set String, fns: Dict String Int,
+                   env: Dict String types.Scheme, written: Dict String String)
+
+fn slot_let_name(d: typed_ast.TypedDecl) -> Maybe String =
+  match d with
+  | typed_ast.TLetDecl name value -> if typed_ast.is_closure_slot_init(value) then Just(name) else Nothing
+  | _ -> Nothing
+
+fn closure_fn_arity(d: typed_ast.TypedDecl) -> Maybe (String, Int) =
+  match d with
+  | typed_ast.TFnDecl name params _ _ constraints _ ->
+      if list_length(constraints) == 0 then Just((name, list_length(params))) else Nothing
+  | _ -> Nothing
+
+fn closure_decl_error(ctx: ClosureCtx, d: typed_ast.TypedDecl) -> Maybe(source.SourcePos, String) =
+  match d with
+  | typed_ast.TFnDecl name _ _ _ _ body ->
+      map(attribute_handle_error(name, _),
+          closure_expr_error(ctx with (written = infer.written_var_names(name, ctx.env)), body))
+  | typed_ast.TLetDecl name value ->
+      if typed_ast.is_closure_slot_init(value)
+      then map(\msg -> (typed_ast.typed_expr_pos(value), msg),
+               closure_slot_error(ctx.tables, string.after_last_dot(name), typed_ast.typed_expr_type(value)))
+      else closure_expr_error(ctx, value)
+  | typed_ast.TInstanceDecl _ _ methods -> find_map(closure_method_error(ctx, _), methods)
+  | typed_ast.TExternFnDecl _ _ _ _ -> Nothing
+  | typed_ast.TPassThrough _ -> Nothing
+
+fn closure_method_error(ctx: ClosureCtx, m: typed_ast.TypedInstanceMethod) -> Maybe(source.SourcePos, String) =
+  let typed_ast.TypedInstanceMethod _ _ _ _ _ body = m
+  in closure_expr_error(ctx, body)
+
+fn closure_expr_error(ctx: ClosureCtx, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
+  match closure_call_error(ctx, e) with
+  | Just err -> Just(err)
+  | Nothing -> find_map(closure_expr_error(ctx, _), typed_ast.children(e))
+
+fn closure_call_error(ctx: ClosureCtx, e: typed_ast.TypedExpr) -> Maybe(source.SourcePos, String) =
+  let typed_ast.TCall(typed_ast.TVar name _ pos) args _ _ = e else Nothing
+  in if name == source.foreign_closure_slot_name
+     then Just((pos, "c_closure_slot needs a top-level `let` of its own"))
+     else if source.is_closure_install_name(name)
+     then map(\msg -> (pos, msg), closure_install_error(ctx, name, args))
+     else Nothing
+
+# `value` is the whole initializer of a slot `let`, so its own `TCall` node is skipped by the caller and
+# a call anywhere else, including inside another `let`'s initializer, lands here.
+fn closure_slot_error(t: c_layout.Tables, s: String, slot_ty: types.Type) -> Maybe String =
+  let c = `closure slot \`${s}\``
+  in match slot_held_type(slot_ty) with
+     | Nothing -> Just(`${c} has type \`${types.type_to_string(slot_ty)}\`, which is not a slot`)
+     | Just held ->
+         match held with
+         | types.TFunc _ _ _ _ -> closure_arrows_error(t, c, held, 1)
+         | types.TThunk _ _ -> closure_arrows_error(t, c, held, 1)
+         | _ -> Just(`${c} has type \`${types.type_to_string(held)}\`, which is not a function; a slot holds a C function`)
+
+fn slot_held_type(slot_ty: types.Type) -> Maybe types.Type =
+  match slot_ty with
+  | types.TApp (types.TConst id) held ->
+      if types.type_id_name(id) == "stdlib.foreign.CClosureSlot" then Just(held) else Nothing
+  | _ -> Nothing
+
+# Each arrow in turn: its mode and its parameter, then at the last its result, then the rows, so that a
+# slot with two faults reports the leftmost one.
+fn closure_arrows_error(t: c_layout.Tables, c: String, held: types.Type, i: Int) -> Maybe String =
+  match closure_arrow_error(t, c, held, i) with
+  | Just msg -> Just(msg)
+  | Nothing -> closure_effect_rows_error(c, held)
+
+fn closure_arrow_error(t: c_layout.Tables, c: String, ty: types.Type, i: Int) -> Maybe String =
+  match ty with
+  | types.TFunc a b _ own ->
+      match closure_mode_error(c, own, i) with
+      | Just msg -> Just(msg)
+      | Nothing ->
+          match callback_position_error(t, typed_ast.type_to_type_expr(a), `${c}: parameter ${int_to_string(i)}`,
+                                        `${c} takes`, "pass") with
+          | Just msg -> Just(msg)
+          | Nothing -> closure_arrow_error(t, c, b, i + 1)
+  | types.TThunk b _ -> closure_result_error(t, c, b)
+  | _ -> closure_result_error(t, c, ty)
+
+fn closure_result_error(t: c_layout.Tables, c: String, ty: types.Type) -> Maybe String =
+  let te = typed_ast.type_to_type_expr(ty)
+  in if c_layout.is_unit(t, te) then Nothing
+     else callback_position_error(t, te, `${c}: the result`, `${c} returns`, "return")
+
+fn closure_mode_error(c: String, own: types.Ownership, i: Int) -> Maybe String =
+  let shown = match own with
+              | types.OwnConsume -> ""
+              | types.OwnBorrow -> "borrowing"
+              | types.OwnOnce -> "once"
+              | types.OwnLocal -> "local"
+              | types.OwnOnceLocal -> "once local"
+  in if shown == "" then Nothing
+     else Just(`${c}: parameter ${int_to_string(i)} is \`${shown}\`; C passes plain values`)
+
+# The row of each arrow is empty or exactly `{IO}`: a variable, `Async` or any other label is refused in the
+# words of the callback rule.
+fn closure_effect_rows_error(c: String, ty: types.Type) -> Maybe String =
+  match ty with
+  | types.TFunc _ b eff _ -> closure_row_error(c, eff, closure_effect_rows_error(c, b))
+  | types.TThunk _ eff -> closure_row_error(c, eff, Nothing)
+  | _ -> Nothing
+
+fn closure_row_error(c: String, eff: types.Effect, rest: Maybe String) -> Maybe String =
+  let names = if types.effect_is_pure(eff) then Nil else types.effect_names(eff)
+  in if names == Nil || list_map(string.after_last_dot, names) == ["IO"] then rest
+     else Just(`${c} has effect \`{${string.join(", ", list_map(string.after_last_dot, names))}}\`; a C closure may only have \`{IO}\``)
+
+# An install: the slot's type is concrete, and a closure written at the call takes as many arguments per
+# call as the slot's arrows.
+fn closure_install_error(ctx: ClosureCtx, name: String, args: List typed_ast.TypedExpr) -> Maybe String =
+  let [slot, f] = args else Nothing
+      Just held = slot_held_type(typed_ast.typed_expr_type(slot)) else Nothing
+  in if list_length(types.ftv(held)) != 0 || has_effect_vars(held)
+     then Just(`${name}: the slot's type \`${chandle_key.show_named(ctx.written, held)}\` is not concrete; give the helper a slot of one signature`)
+     else closure_static_arity_error(ctx, slot, f, closure_arity_of(held))
+
+# An effect variable on any arrow: `types.ftv` reads type variables only.
+fn has_effect_vars(ty: types.Type) -> Bool =
+  match ty with
+  | types.TFunc _ b eff _ ->
+      match types.effect_shape(eff) with
+      | types.ShapeVar _ -> true
+      | types.ShapeRow _ _ -> true
+      | types.ShapePure -> has_effect_vars(b)
+      | types.ShapeClosed _ -> has_effect_vars(b)
+  | types.TThunk _ eff -> has_effect_vars(types.TFunc(types.TTuple(Nil), types.TTuple(Nil), eff, types.OwnConsume))
+  | _ -> false
+
+fn first_names(n: Int, names: List String) -> List String =
+  if n <= 0 then Nil
+  else
+    match names with
+    | Cons h t -> Cons(h, first_names(n - 1, t))
+    | Nil -> Nil
+
+fn closure_arity_of(held: types.Type) -> Int =
+  match held with
+  | types.TFunc _ b _ _ -> 1 + closure_arity_of(b)
+  | _ -> 0
+
+# Only for a slot named at the call, so the message can name it, and for a closure whose arity is visible:
+# a lambda, or a top-level function.
+fn closure_static_arity_error(ctx: ClosureCtx, slot: typed_ast.TypedExpr, f: typed_ast.TypedExpr, n: Int) ->
+    Maybe String =
+  let typed_ast.TVar slot_name _ _ = slot else Nothing
+      Just m = written_arity(ctx, f) else Nothing
+  in if !set_member(slot_name, ctx.slots) || m == n then Nothing
+     else
+       Just(`closure slot \`${string.after_last_dot(slot_name)}\` takes ${plural_arguments(n)} per call; this function takes ${int_to_string(m)}: write \`\\(${string.join(", ", first_names(n, ["a", "b", "c", "d", "e", "f", "g", "h"]))}) -> …\``)
+
+fn plural_arguments(n: Int) -> String =
+  if n == 1 then "1 argument" else `${int_to_string(n)} arguments`
+
+fn written_arity(ctx: ClosureCtx, f: typed_ast.TypedExpr) -> Maybe Int =
+  match f with
+  | typed_ast.TLambda params _ _ _ -> Just(list_length(params))
+  | typed_ast.TVar name _ _ -> dict_get(name, ctx.fns)
+  | _ -> Nothing
 
 # What a callback's signature is checked on.
 type CallbackFn = (params: List ast.Param, ret: Maybe ast.TypeExpr, effects: Maybe (List String),

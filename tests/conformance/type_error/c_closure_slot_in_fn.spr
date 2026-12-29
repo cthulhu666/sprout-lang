@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# `c_closure_slot()` names a word and a thunk of its own, so it is the whole initializer of a top-level
+# `let` (docs/c-closures-v0.md §6.1).
+
+fn make() -> CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+#~^ ERROR
+
+fn main() -> Unit !{IO} = print("ok")

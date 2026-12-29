@@ -580,6 +580,14 @@ export type InstanceMethodsResult (..) =
 # used to store the constraint argument in TDict nodes so the lowering pass
 # can reconstruct constraint keys without needing the full type-inference state.
 
+# The initializer of a C closure slot: the whole expression is the call `c_closure_slot()`. The slot's
+# `let` is initialised by `ast_to_ir.translate_closure_slot_init`, and is the one `let` that dead-code
+# elimination may drop (docs/c-closures-v0.md §7).
+export fn is_closure_slot_init(e: TypedExpr) -> Bool =
+  match e with
+  | TCall (TVar name _ _) args _ _ -> name == source.foreign_closure_slot_name && list_length(args) == 0
+  | _ -> false
+
 export fn type_to_type_expr(t: types.Type) -> ast.TypeExpr =
   match t with
   | types.TVar name -> ast.TypeName(types.tyvar_identity(name))

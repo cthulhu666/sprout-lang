@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# C passes plain values: a parameter mode on an arrow is rejected.
+
+let near_slot: CClosureSlot ((borrowing Int) -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

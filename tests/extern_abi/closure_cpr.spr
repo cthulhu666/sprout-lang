@@ -1,0 +1,47 @@
+module main
+
+import stdlib.foreign (Ptr, Const)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_replace)
+import stdlib.foreign (c_closure_fn, c_closure_clear)
+
+# `match` directly on the answer of an install, and on a function that returns one: the unboxed worker
+# a `match` on a `Result` or a `Maybe` gets (docs/c-closures-v0.md §7) must treat the intrinsics' results
+# as the boxed constructors they are. Also an install that goes through a function taking the closure
+# as a pure function value.
+
+extern fn c_call_one(f: Ptr Const Unit, a: Int) -> Int !{IO}
+
+let slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn try_install(offset: Int) -> Result CClosureError Unit !{IO} = c_closure_set(slot, \x -> x + offset)
+
+fn install_pure(f: Int -> Int) -> Result CClosureError Unit !{IO} = c_closure_set(slot, f)
+
+fn swap_in(f: Int -> Int) -> Maybe (Int -> Int !{IO}) !{IO} = c_closure_replace(slot, f)
+
+fn call_slot(x: Int) -> Int !{IO} = c_call_one(c_closure_fn(slot), x)
+
+fn main() -> Unit !{IO} =
+  do
+    match try_install(100) with
+    | Ok _ -> print("first installed")
+    | Err SlotBusy -> print("first busy")
+    match try_install(200) with
+    | Ok _ -> print("second installed")
+    | Err SlotBusy -> print("second busy")
+    r1 <- call_slot(1)
+    print(`call ${r1}`)
+    match swap_in(\x -> x * 5) with
+    | Just _ -> print("swapped")
+    | Nothing -> print("was empty")
+    r2 <- call_slot(3)
+    print(`call ${r2}`)
+    c_closure_clear(slot)
+    match install_pure(\x -> x - 1) with
+    | Ok _ -> print("pure installed")
+    | Err SlotBusy -> print("pure busy")
+    match c_closure_replace(slot, \x -> x - 2) with
+    | Just f -> print(`direct replace, old gives ${f(10)}`)
+    | Nothing -> print("direct replace, empty")
+    r3 <- call_slot(10)
+    print(`call ${r3}`)

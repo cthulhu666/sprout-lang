@@ -12,7 +12,10 @@ import stdlib.bytes as bytes
 # `c_handle_*` call is one call of a `sprout_chandle_*` runtime function with a type key the
 # compiler adds. `c_listener` is one call of `sprout_listener_open` with the slot and the thunk
 # the compiler writes for `f`; the other `c_listener_*` functions are Sprout over the private
-# `sprout_listener_*` externs. The other `unsafe_` names are Sprout functions. Only this module may declare the
+# `sprout_listener_*` externs. `c_closure_slot`, `c_closure_set` and `c_closure_replace` write no runtime
+# call: a slot is a word and a thunk the compiler writes for a top-level `let`, and an install is an
+# arity check, a load and a store over that word; the other `c_closure_*` functions are Sprout over
+# `unsafe_peek_i64` and `unsafe_poke_64`. The other `unsafe_` names are Sprout functions. Only this module may declare the
 # intrinsics; call them by bare name, since an extern is never qualified.
 
 # Capability markers. Abstract: no importer builds a value; they only index a `Ptr`.
@@ -332,6 +335,57 @@ fn closed_counts(st: ListenerState, generation: Int, p: Ptr Mut Unit) -> CListen
     refused <- unsafe_peek_i64(8, p)
     late <- unsafe_peek_i64(16, p)
     CListenerClosed(dropped = dropped, refused = refused, late = late)
+
+# --- C closures: a Sprout closure behind a C function pointer (docs/c-closures-v0.md) ---
+
+# A slot for closures of the C signature `t`, declared once at the top level:
+#   let near: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()
+# `t` is phantom, as `Ptr`'s: the compiler reads the C signature from it. Holds the address of the GC-rooted
+# word that keeps the installed closure, and the address of the thunk C calls. Plain and copyable, so any
+# code can clear or replace the slot; no program builds one but `c_closure_slot()`.
+export type CClosureSlot t = | CClosureSlot SlotWord Int
+
+# The word's address, a distinct type so it cannot be swapped with the thunk's. Private: only this module
+# sees one.
+wrap SlotWord = Int
+
+export type CClosureError (..) = | SlotBusy
+
+# `c_closure_slot()` must be the whole initializer of a top-level `let` whose type names the C signature.
+# It is pure: it builds the slot value, and the compiler writes the word and the thunk.
+export extern fn c_closure_slot() -> CClosureSlot t
+
+# Installs `f` in an empty slot, or `Err(SlotBusy)` and the slot as it was. The slot comes first: it fixes `t`,
+# and `f` is then checked against it with effect subsumption, so a pure closure fits an `{IO}` slot. `f`
+# takes as many arguments per call as the C signature has; a closure that takes fewer fails here with the
+# arity message, not in C. A call is no value: call it as `c_closure_set(s, f)`.
+export extern fn c_closure_set(s: CClosureSlot t, f: t) -> Result CClosureError Unit !{IO}
+
+# Installs `f` whatever the slot held and returns the closure it held, `Nothing` for an empty slot. A nested
+# user restores it with another `c_closure_replace`.
+export extern fn c_closure_replace(s: CClosureSlot t, f: t) -> Maybe t !{IO}
+
+# The address of the thunk to hand to C, the same whatever the slot holds. `{IO}` as `c_callback(f)` carries
+# `f`'s row: the pointer runs what the slot holds, which `set` and `clear` change.
+export fn c_closure_fn(s: CClosureSlot t) -> Ptr Const Unit !{IO} =
+  match s with
+  | CClosureSlot _ thunk -> ptr_from_int(thunk)
+
+# Empties the slot. Does nothing for an empty one. Clear only after C can no longer call the pointer: an
+# empty slot traps when called.
+export fn c_closure_clear(s: CClosureSlot t) -> Unit !{IO} =
+  unsafe_poke_64(0, 0, slot_word(s))
+
+export fn c_closure_held(s: CClosureSlot t) -> Bool !{IO} =
+  do
+    held <- unsafe_peek_i64(0, slot_word(s))
+    held != 0
+
+fn slot_word(s: CClosureSlot t) -> Ptr Mut Unit =
+  match s with
+  | CClosureSlot word _ ->
+      match word with
+      | SlotWord n -> Ptr(n)
 
 # --- the lend and the allocation behind it ---
 

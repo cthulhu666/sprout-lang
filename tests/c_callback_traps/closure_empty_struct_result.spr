@@ -1,0 +1,17 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_fn)
+
+# The same through a thunk that returns a struct by value.
+
+extern type Pair = (a: Int, b: Int)
+
+extern fn call_mk_pair_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+let make: CClosureSlot (Int -> Pair !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_mk_pair_cb(c_closure_fn(make))))
+    print("not reached")

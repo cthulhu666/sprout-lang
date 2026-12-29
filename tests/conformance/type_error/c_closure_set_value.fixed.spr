@@ -1,0 +1,10 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)
+
+let slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} =
+  match c_closure_set(slot, \x -> x) with
+  | Ok _ -> print("ok")
+  | Err _ -> print("busy")

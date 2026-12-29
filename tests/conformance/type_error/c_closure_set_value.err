@@ -1,0 +1,1 @@
+c_closure_set is not a value: call it as `c_closure_set(s, f)` in function main

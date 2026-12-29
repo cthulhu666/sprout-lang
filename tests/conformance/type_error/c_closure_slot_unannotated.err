@@ -1,0 +1,1 @@
+value restriction: non-value binding 'main.slot' has an ambiguous polymorphic type stdlib.foreign.CClosureSlot a; bind a value or add a concrete type annotation

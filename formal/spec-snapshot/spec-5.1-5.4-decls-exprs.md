@@ -162,7 +162,9 @@ variable that nothing resolves is rejected (*An undetermined dictionary in a top
 binding is an error*, below; §8.5 *Constrained functions as values*).
 
 A top-level `let` is one value of one type, computed once; this rule stays sound if a pure
-way to allocate mutable state is ever added.
+way to allocate mutable state is ever added. `c_closure_slot()` (§Externs, *C closures*) is the one
+such allocation: it is the whole initializer of a top-level `let`, which names the cell it allocates,
+and the `let`'s type is fixed by its annotation, so the cell holds closures of one type.
 
 **The annotation is evidence, not just a check.** When the initializer is a
 function literal, its parameters take their types from the annotation *before*

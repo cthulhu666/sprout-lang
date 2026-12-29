@@ -32,7 +32,7 @@ Goals:
 Non-goals (stage 2A):
 - Calls from a foreign thread: the thunk still stops them (D4a). The queue (stage 2B) drains on the
   runtime thread, so the table is touched only there and needs no lock.
-- Closures as C function pointers (2C), weak handles (Node-API count 0), C-visible names (2D).
+- Closures as C function pointers (2C, landed: `docs/c-closures-v0.md`), weak handles (Node-API count 0), C-visible names (2D).
 - A handle of a linear value: C may call any number of times and so could duplicate it.
 - Signalling a task from a callback: `chan_send` traps in a callback even when buffered (D3a). A
   `Ref` written by the callback and read after the C call is the channel back.
@@ -351,7 +351,7 @@ permanent header, so no other program's IR changed.
 
 1. 2A — this design; its implementation is the BACKLOG entry **Implement C value handles**.
 2. 2B (foreign-thread queue): `docs/c-listeners-v0.md`. 2C (closures as C function pointers):
-   `docs/c-closures-v0.md`. 2D (C-visible names and embedding): a BACKLOG entry.
+   `docs/c-closures-v0.md`, landed. 2D (C-visible names and embedding): a BACKLOG entry.
 
 ## 10. Docs on landing
 

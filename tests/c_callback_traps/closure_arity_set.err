@@ -1,0 +1,1 @@
+runtime error: this function value expects 1 arguments, got 2 — if it returns a function, apply the rest in a separate call, as f(…)(…). Or fix the function: \ (a, b) -> … takes them in one call

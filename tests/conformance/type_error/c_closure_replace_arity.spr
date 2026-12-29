@@ -1,0 +1,18 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_replace)
+
+let hook: CClosureSlot (Int -> Int -> Unit !{IO}) = c_closure_slot()
+
+fn curried(a: Int) -> Int -> Unit !{IO} = \b -> ()
+
+# A named function is checked too: `curried` takes one argument per call and returns a function, so its
+# type fits the hook's but the hook's pointer passes two.
+
+fn install() -> Unit !{IO} =
+  match c_closure_replace(hook, curried) with
+  | Just _ -> ()
+  | Nothing -> ()
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = install()

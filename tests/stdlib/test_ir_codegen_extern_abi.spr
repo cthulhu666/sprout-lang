@@ -336,6 +336,46 @@ let listener_clash_src =
   "          ()\n" ++
   "    | Err _ -> ()\n"
 
+# A C closure slot (docs/c-closures-v0.md §7): one used with an install and a swap, and one whose
+# signature has a struct by value that nothing uses.
+let closure_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, I32, CClosureSlot, c_closure_slot, c_closure_set, c_closure_replace, c_closure_fn)\n" ++
+  "extern type Span = (lo: Int, hi: Int)\n" ++
+  "let near: CClosureSlot (I32 -> Int -> Int !{IO}) = c_closure_slot()\n" ++
+  "let unused: CClosureSlot (Span -> Int !{IO}) = c_closure_slot()\n" ++
+  "fn install() -> Unit !{IO} =\n" ++
+  "  match c_closure_set(near, \\(a, b) -> b) with\n" ++
+  "  | Ok _ -> ()\n" ++
+  "  | Err _ -> ()\n" ++
+  "fn swap() -> Unit !{IO} =\n" ++
+  "  match c_closure_replace(near, \\(a, b) -> b) with\n" ++
+  "  | Just _ -> ()\n" ++
+  "  | Nothing -> ()\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    install()\n" ++
+  "    swap()\n" ++
+  "    let p = c_closure_fn(near)\n" ++
+  "    ()\n"
+
+# The only top-level `let` of the program is a slot.
+let closure_only_src =
+  "module main\n" ++
+  "import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_fn)\n" ++
+  "let only: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()\n" ++
+  "fn main() -> Unit !{IO} =\n" ++
+  "  do\n" ++
+  "    let p = c_closure_fn(only)\n" ++
+  "    ()\n"
+
+# The same slot, never referenced.
+let closure_dropped_src =
+  "module main\n" ++
+  "import stdlib.foreign (CClosureSlot, c_closure_slot)\n" ++
+  "let only: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()\n" ++
+  "fn main() -> Unit !{IO} = print(\"x\")\n"
+
 fn has(ir: String, needle: String) -> Bool = string.contains(needle, ir)
 
 # The text of the thunk `name` defines, from its `define` to the closing brace.
@@ -353,6 +393,15 @@ fn thunk_text(ir: String, name: String) -> String =
 # The text of the listener thunk `name` defines, from its `define` to the closing brace.
 fn listen_thunk_text(ir: String, name: String) -> String =
   match string.find("define linkonce_odr void @\"" ++ name ++ "$listen\"(", ir) with
+  | Nothing -> ""
+  | Just at ->
+      match string.split_once("\n}\n", string.slice(at, string.length(ir), ir)) with
+      | Just (body, _) -> body
+      | Nothing -> ""
+
+# The text of the function whose `define` line starts with `head`, to its closing brace.
+fn define_text(ir: String, head: String) -> String =
+  match string.find(head, ir) with
   | Nothing -> ""
   | Just at ->
       match string.split_once("\n}\n", string.slice(at, string.length(ir), ir)) with
@@ -772,4 +821,46 @@ fn main() -> Unit !{IO} =
           lc <- program_ir(root, "listener_clash", listener_clash_src)
           assert_true(state, "L12: a user extern named like a listener runtime symbol fails the compile, naming it",
                       has(lc, "compile failed") && has(lc, "sprout_listener_open"))
+          # --- C closure slots: a word, a thunk and a dispatch per used slot; the arity check at install ---
+          cl <- program_ir(root, "closure", closure_src)
+          let thunk = define_text(cl, "define internal i64 @\"main.near$cl\"(")
+          let dispatch = define_text(cl, "define i64 @__sprout_cl$main.near(")
+          let install_fn = define_text(cl, "define i64 @main.install(")
+          let swap_fn = define_text(cl, "define i64 @main.swap(")
+          assert_true(state, "C1: a used slot has one internal word, zero, neither constant nor unnamed_addr, and one registration",
+                      count_of("@\"__sprout_cslot.main.near\" = internal global i64 0\n", cl) == 1
+                        && count_of("call i64 @sprout_gc_register_i64_root(ptr @__sprout_cslot.main.near)", cl) == 1)
+          assert_true(state, "C2: its thunk is internal, with the C classes of its parameters, and reads the word",
+                      has(cl, "define internal i64 @\"main.near$cl\"(i32 %a0$c, i64 %a1) {")
+                        && has(thunk, "load i64, ptr @\"__sprout_cslot.main.near\"")
+                        && has(thunk, "sprout_callback_foreign_thread") && has(thunk, "@sprout_callback_depth"))
+          assert_true(state, "C3: an empty word traps through panic, after the depth increment",
+                      has(thunk, "icmp eq i64 %cl, 0") && has(thunk, "call i64 @panic(i64 %msg$i)")
+                        && at("store i64 %d1, ptr @sprout_callback_depth", thunk) < at("call i64 @panic(", thunk)
+                        && has(cl, "empty closure slot `near`"))
+          assert_true(state, "C4: a slot nothing uses leaves no word, thunk or dispatch, and needs no target",
+                      !has(cl, "main.unused") && !has(cl, "Span"))
+          assert_true(state, "C5: the dispatch applies the closure with no arity check",
+                      dispatch != "" && !has(dispatch, "sprout_closure_arity_check")
+                        && has(dispatch, "call i64 (i64, i64, i64)"))
+          assert_true(state, "C6: set checks the arity before it stores",
+                      at("call void @sprout_closure_arity_check(i64 %t$1, i64 2)", install_fn) > -1
+                        && at("call void @sprout_closure_arity_check(i64 %t$1, i64 2)", install_fn)
+                             < at("store i64 %t$1, ptr ", install_fn))
+          assert_true(state, "C7: replace allocates its answer before it stores the new closure",
+                      at("sprout_alloc_obj(i64 1, i64 1)", swap_fn) > -1
+                        && at("sprout_alloc_obj(i64 1, i64 1)", swap_fn) < at("chr_cljoin_8:", swap_fn)
+                        && at("chr_cljoin_8:", swap_fn) < at("store i64 %t$1, ptr ", swap_fn)
+                        && at("call void @sprout_closure_arity_check(", swap_fn) < at("sprout_alloc_obj(i64 1, i64 1)", swap_fn))
+          assert_true(state, "C8: the slot value is built at init from the two addresses, and the word is registered",
+                      has(define_text(cl, "define void @__sprout_init_globals("), "ptrtoint ptr @\"__sprout_cslot.main.near\" to i64")
+                        && has(define_text(cl, "define void @__sprout_init_globals("), "ptrtoint ptr @\"main.near$cl\" to i64"))
+          ok_cl <- ir_verify.clang_verifies_ir(cl)
+          assert_true(state, "C9: clang accepts the module", ok_cl)
+          co <- program_ir(root, "closure_only", closure_only_src)
+          assert_true(state, "C10: a program whose only top-level let is a slot still initialises it",
+                      has(define_text(co, "define void @__sprout_init_globals("), "ptrtoint ptr @\"__sprout_cslot.main.only\" to i64"))
+          cd <- program_ir(root, "closure_dropped", closure_dropped_src)
+          assert_false(state, "C11: an unreferenced slot is dropped with its word, thunk and dispatch",
+                       has(cd, "main.only") || has(cd, "__sprout_cslot"))
     summary(state)

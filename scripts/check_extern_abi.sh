@@ -33,9 +33,10 @@
 # pointer parameter is `i64` on this side and a bare `ptr` in clang. The `_Bool` rule and the
 # call-site extension rule are not part of it. Without the flag nothing above changes.
 #
-# --callbacks is the callee side of a struct `c_callback` (docs/c-callbacks-v0.md §7.2), and implies
-# --struct. What the Sprout side lists is not the `declare`s but the C thunks: each internal
-# `define ... @<module>.<name>$cb(` is read as the C function `<name>`, and compared with the `define`
+# --callbacks is the callee side of a struct `c_callback` (docs/c-callbacks-v0.md §7.2) and of a closure slot
+# (docs/c-closures-v0.md §7), and implies --struct. What the Sprout side lists is not the `declare`s but the
+# C thunks: each internal `define ... @<module>.<name>$cb(` (a slot's is `@"<module>.<name>$cl"(`) is read as
+# the C function `<name>`, and compared with the `define`
 # clang writes for that name. A thunk is a definition, so its parameters carry no `signext` or `zeroext`
 # by design (docs/extern-c-abi-v0.md §3.2) while clang's do: neither is compared. A result is compared
 # one way: where clang writes `signext` or `zeroext`, the thunk must write the same; where clang
@@ -186,14 +187,17 @@ sigs() {
       chomp;
       next unless /^(declare|define)\s+(.*)$/;
       my ($kind, $rest) = ($1, $2);
-      next unless $rest =~ /^(.*?)\@([\w.\$-]+)\(/;     # a quoted name is not a C symbol
-      my ($prefix, $name) = ($1, $2);
-      my $open = index($rest, "(", length($prefix) + 1 + length($name));
+      # A quoted name is not a C symbol, except the quoted `<module>.<name>$cl` of the thunk of a closure slot.
+      my ($prefix, $name, $quotes);
+      if ($rest =~ /^(.*?)\@([\w.\$-]+)\(/) { ($prefix, $name, $quotes) = ($1, $2, 0); }
+      elsif ($ENV{ABI_THUNKS} && $rest =~ /^(.*?)\@"([\w.-]+\$cl)"\(/) { ($prefix, $name, $quotes) = ($1, $2, 2); }
+      else { next; }
+      my $open = index($rest, "(", length($prefix) + 1 + $quotes + length($name));
       my $plist = substr($rest, $open, balanced(substr($rest, $open)));
       $plist = substr($plist, 1, length($plist) - 2);
       my ($ret, @words) = strip_attrs($prefix);
       # Callback mode: an internal define `<module>.<name>$cb` is the thunk of C function `<name>`.
-      if ($ENV{ABI_THUNKS} && $kind eq "define" && (grep { $_ eq "internal" } @words) && $name =~ /^(?:[\w.\$-]*\.)?(\w+)\$cb$/) {
+      if ($ENV{ABI_THUNKS} && $kind eq "define" && (grep { $_ eq "internal" } @words) && $name =~ /^(?:[\w.\$-]*\.)?(\w+)\$c[bl]$/) {
         ($name, $kind) = ($1, "thunk");
       }
       next if $kind eq "define" && grep { /^(?:internal|private)$/ } @words;

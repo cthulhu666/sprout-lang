@@ -1,0 +1,17 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)
+
+# A curried closure held in a variable has the slot's type but takes one argument per call, which only
+# the install can tell: it fails there, with the arity message, outside a callback (docs/c-closures-v0.md K4a).
+
+let pair_slot: CClosureSlot (Int -> Int -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    let curried = \x -> \y -> x + y
+    match c_closure_set(pair_slot, curried) with
+    | Ok _ -> print("installed")
+    | Err _ -> print("busy")
+    print("not reached")
