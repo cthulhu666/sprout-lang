@@ -1,7 +1,7 @@
 # C closures v0: a Sprout closure as a C function pointer
 
 Stage 2C of `docs/c-callbacks-v0.md` (#926). Builds on stage 1 (`c_callback`) and the value
-handles (`docs/c-handles-v0.md`). Status: **draft, decisions K1–K4 open.**
+handles (`docs/c-handles-v0.md`). Status: **decisions K1a, K2a, K3a, K4a approved (2026-12-29)**; no new runtime builtin.
 
 ## 1. Problem
 
@@ -119,7 +119,7 @@ declared, named slot; K1a below is new, built from Sprout's own listener design 
 
 C passes nothing hidden to a plain function pointer, so the address itself must name the closure.
 
-- **K1a. A declared slot (recommended).** A top-level declaration names a slot and its C
+- **K1a. A declared slot (chosen).** A top-level declaration names a slot and its C
   signature:
   `let near_slot: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()`.
   The compiler gives each such `let` one GC-rooted word and one thunk. The thunk's address is the C
@@ -154,7 +154,7 @@ either.
 
 ### K2. Who owns what a slot holds
 
-- **K2a. The slot itself, by checked operations (recommended).** `c_closure_set(slot, f)` installs
+- **K2a. The slot itself, by checked operations (chosen).** `c_closure_set(slot, f)` installs
   `f` and fails with `SlotBusy` if the slot holds one; `c_closure_replace(slot, f)` installs `f`
   whatever it held and returns the closure it displaced (`Maybe t`), so a nested user restores it
   (C's synchronous calls nest last in, first out; LuaJIT `cb:set()` replaces without returning);
@@ -180,7 +180,7 @@ either.
 
 C calls the pointer after a clear, or before any set.
 
-- **K3a. Trap (recommended).** The thunk tests the word after its depth increment, so the failure
+- **K3a. Trap (chosen).** The thunk tests the word after its depth increment, so the failure
   takes the callback panic path (`panic` → `sprout_fail` → `_Exit(1)` through
   `sprout_callback_exit`; no atexit handler runs mid-call):
   ``runtime error: C called an empty closure slot `near_slot` ``. c-listeners L3d rejected an abort
@@ -199,7 +199,7 @@ C calls the pointer after a clear, or before any set.
 
 `\x -> \y -> e` fits a two-parameter slot's type but takes one argument per call (premise 3).
 
-- **K4a. Check at install with the existing builtin (recommended).** The set and replace
+- **K4a. Check at install with the existing builtin (chosen).** The set and replace
   intrinsics (premise 11) call the approved `sprout_closure_arity_check(f, n)` before the store, so
   a mismatch fails at install, outside any callback, on the normal failure path, for every value.
   A compile error comes first where the arity is visible: a lambda, a named function or a `_`
