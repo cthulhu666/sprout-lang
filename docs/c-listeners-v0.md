@@ -206,7 +206,9 @@ A C function pointer carries no closure: the thunk is a static function per `f` 
   added after L4a without changing L4a programs.
 - **L4b. Refcounted state per listener.** Still needs L4d's route to find the block; L4d without the
   refcount is simpler.
-- **L4c. Closure thunks.** One executable trampoline per listener: stage 2C, not designed yet.
+- **L4c. Closure thunks.** A thunk per closure rather than per function. Stage 2C
+  (`docs/c-closures-v0.md`) gives runtime-thread closures one declared slot and thunk each, with no
+  executable memory written; a listener over such a slot is not designed.
 
 ### L5. Parameter types
 

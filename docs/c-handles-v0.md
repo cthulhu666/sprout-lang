@@ -350,8 +350,8 @@ permanent header, so no other program's IR changed.
 ## 9. Stages
 
 1. 2A — this design; its implementation is the BACKLOG entry **Implement C value handles**.
-2. 2B (foreign-thread queue), 2C (closures as C function pointers), 2D (C-visible names and
-   embedding) — separate designs, each a BACKLOG entry.
+2. 2B (foreign-thread queue): `docs/c-listeners-v0.md`. 2C (closures as C function pointers):
+   `docs/c-closures-v0.md`. 2D (C-visible names and embedding): a BACKLOG entry.
 
 ## 10. Docs on landing
 
