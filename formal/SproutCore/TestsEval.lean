@@ -294,8 +294,8 @@ private def atCapture : Program := ⟨[
 #guard userPrint.declaresPrint && userPrintLet.declaresPrint
 #guard !(Program.mk [mainU (ps "x")]).declaresPrint
 #guard [showProg, iteProg, tooMany, tooFew, exact, exactPair, curried, ctorFew, ctorExact,
-    stuck, notStuck, capture, captureLet, useLet, letLam, printValue, order,
-    dupWild].all fun p => !p.declaresPrint
+    stuck, notStuck, capture, captureLet, useLet, letLam, printValue, order, dupWild,
+    atCapture].all fun p => !p.declaresPrint
 
 -- an accepted program with no `@` name and no `print_str` of its own never ends `wrong`: it ends
 -- in a value, or (`tooMany`, `tooFew`, `ctorFew`, `stuck`) stuck, which T1 allows
