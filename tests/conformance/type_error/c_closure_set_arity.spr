@@ -1,0 +1,16 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, i32, CClosureSlot, c_closure_slot, c_closure_set)
+
+let near_slot: CClosureSlot (Ptr Const I32 -> Ptr Const I32 -> I32 !{IO}) = c_closure_slot()
+
+# A lambda written at the call takes as many arguments per call as the C signature has: this one
+# takes one (a curried lambda), the slot's pointer passes two.
+
+fn install() -> Unit !{IO} =
+  match c_closure_set(near_slot, \a -> \b -> i32(0)) with
+  | Ok _ -> ()
+  | Err _ -> ()
+#~^^^ ERROR
+
+fn main() -> Unit !{IO} = install()

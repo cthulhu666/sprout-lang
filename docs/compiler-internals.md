@@ -822,6 +822,37 @@ by `ast_to_ir.translate_listener_call`, beside `translate_callback_call`.
   (`sprout_listener_queued`, `park`, `stop`, `count`, `close`); `close` reads its three counts through
   a lent `Buffer`.
 
+### C closure slots (`c_closure_slot`)
+
+Design: `docs/c-closures-v0.md`. The three intrinsics are in `source.foreign_intrinsic_set`; `infer` refuses
+them as values (`is_declared_c_closure`).
+
+- **The check is a post-pass**, `checker.enforce_c_closures`, over the solved typed declarations: a slot's
+  type (from the `let`'s resolved type through `typed_ast.type_to_type_expr` and
+  `c_layout.classify`), a stray `c_closure_slot()`, the concreteness of the slot at each install, and the
+  static arity check of a lambda or top-level function written at an install. A named function with a
+  different number of parameters than the slot has arrows is a type error first (`infer`); the static
+  check reaches a function that returns a function.
+- **The slot's `let` is a runtime `let` with a special initializer.** `synthesize_init_body_loop` sees
+  `typed_ast.is_closure_slot_init` and calls `translate_closure_slot_init`: two `IRClosureSlotAddr` ops
+  (the word's address and the thunk's), one `IRMakeCtor` of `CClosureSlot`, and an `IRRegisterGlobalRoot`
+  for the word. `dce.is_rooted_decl` does not root such a `let`: an unreferenced slot goes with its word,
+  thunk and dispatch, the one exception to "every top-level `let` is a root".
+- **The word is a permanent root.** `@"__sprout_cslot.<name>"` is an `internal global i64 0` registered
+  with `sprout_gc_register_i64_root`. The GC is non-moving, so a closure stored in it is marked as a root
+  and needs no write barrier. A `replace` allocates its `Just` while the old closure is still in the word,
+  and stores afterwards.
+- **The thunk is text** (`closure_thunk_text`, written by `walk_closure_slot_global`): a `c_callback`
+  thunk's prologue (thread check, depth up, conversions), then a load of the word, a zero test whose
+  branch is the K3a trap (`panic`, after the depth increment, so it leaves by the callback exit path)
+  and a call of the dispatch `__sprout_cl$<name>(closure, words...)`.
+- **The dispatch applies without the arity check.** `build_closure_dispatch` is
+  `build_callback_inner` with `IRApplyClosureUnchecked` (a sibling of `IRApplyClosure`, not a flag: the
+  op has no `sprout_closure_arity_check` before the indirect call). The check is `IRClosureArityCheck`,
+  emitted by `c_closure_set` and `c_closure_replace` before the store, so it is paid once per install
+  and not once per call. The new ops have an arm in every `ir_rooting` table `IRListenerAddr` has
+  (`IRClosureArityCheck` uses its closure, so it stays live to the check).
+
 ## Tuple-CPR and intra-function tuple SRA (scalar replacement)
 
 Design + status: `docs/scalar-replacement-v0.md` (Appendix B, LANDED). Distinct from the

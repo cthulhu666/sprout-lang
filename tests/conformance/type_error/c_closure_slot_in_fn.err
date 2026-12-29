@@ -1,0 +1,1 @@
+c_closure_slot needs a top-level `let` of its own in function main.make

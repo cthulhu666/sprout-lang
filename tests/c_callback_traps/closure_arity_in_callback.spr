@@ -1,0 +1,23 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_set, c_callback)
+
+# The same install, run inside a callback: it fails on the callback exit path, after a flush, with the
+# same message and status.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+let pair_slot: CClosureSlot (Int -> Int -> Int !{IO}) = c_closure_slot()
+
+fn install() -> Int !{IO} =
+  do
+    let curried = \x -> \y -> x + y
+    match c_closure_set(pair_slot, curried) with
+    | Ok _ -> 0
+    | Err _ -> 1
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_cb(c_callback(install))))
+    print("not reached")

@@ -1,0 +1,1 @@
+c_closure_replace is not a value: call it as `c_closure_replace(s, f)` in function main

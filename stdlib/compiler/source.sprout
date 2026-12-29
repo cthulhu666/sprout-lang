@@ -398,11 +398,28 @@ export fn is_keyed_handle_name(name: String) -> Bool =
 # dispatch of `f` and calls `sprout_listener_open`.
 export let foreign_listener_name: String = "c_listener"
 
+# The C closure slot intrinsics (docs/c-closures-v0.md §6). Each is checked at its call site and none is
+# a value. None has a C symbol: ast_to_ir writes the word, the thunk and the dispatch of a slot, and `set`
+# and `replace` are inline sequences over the slot's word.
+export let foreign_closure_slot_name: String = "c_closure_slot"
+
+export let foreign_closure_set_name: String = "c_closure_set"
+
+export let foreign_closure_replace_name: String = "c_closure_replace"
+
+export fn is_closure_install_name(name: String) -> Bool =
+  name == foreign_closure_set_name || name == foreign_closure_replace_name
+
+export fn is_closure_intrinsic_name(name: String) -> Bool =
+  name == foreign_closure_slot_name || is_closure_install_name(name)
+
 let foreign_intrinsic_set: Set String =
   set_from_list(list_append(list_append(foreign_load_names, foreign_store_names),
                             [foreign_copy_name, foreign_fill_name, foreign_lend_name,
                              foreign_callback_name, foreign_handle_new_name, foreign_handle_get_name,
-                             foreign_handle_free_name, foreign_handle_live_name, foreign_listener_name]))
+                             foreign_handle_free_name, foreign_handle_live_name, foreign_listener_name,
+                             foreign_closure_slot_name, foreign_closure_set_name,
+                             foreign_closure_replace_name]))
 
 export fn is_foreign_intrinsic(name: String) -> Bool =
   set_member(name, foreign_intrinsic_set)
@@ -425,6 +442,11 @@ export fn handle_value_message(name: String) -> String =
 
 export let listener_value_message: String =
   "c_listener is not a value: call it as `c_listener(f, capacity)`"
+
+# `c_closure_slot()`, `c_closure_set(s, f)` and `c_closure_replace(s, f)` (docs/c-closures-v0.md §6.1).
+export fn closure_value_message(name: String) -> String =
+  let call = if name == foreign_closure_slot_name then "c_closure_slot()" else name ++ "(s, f)"
+  in `${name} is not a value: call it as \`${call}\``
 
 export let callback_argument_message: String = "c_callback needs a top-level function name"
 

@@ -156,6 +156,7 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRMakeTuple _ _ -> true
   # IRApplyClosure does an indirect call to a user-provided code-ptr; conservative trigger.
   | sprout_ir.IRApplyClosure _ _ _ -> true
+  | sprout_ir.IRApplyClosureUnchecked _ _ _ -> true
   # IRMkFrame allocates the frame via @sprout_alloc_closure; IRPerform calls arbitrary code.
   | sprout_ir.IRMkFrame _ _ _ _ -> true
   | sprout_ir.IRPerform _ _ _ _ _ -> true
@@ -188,6 +189,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRChandleKey _ _ -> false
   | sprout_ir.IRChandleLive _ -> false
   | sprout_ir.IRListenerAddr _ _ _ _ -> false
+  | sprout_ir.IRClosureSlotAddr _ _ _ _ -> false
+  | sprout_ir.IRClosureArityCheck _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   # IRVecNoscan is a load, `or` and store on a header word; no allocation.
   | sprout_ir.IRVecNoscan _ -> false
@@ -277,6 +280,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
       if sprout_ir.closure_is_static(caps) then Nothing else Just(r)
   # Closure-application result is conservatively heap-typed (M2: all results are i64).
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
+  | sprout_ir.IRApplyClosureUnchecked r _ _ -> Just(r)
   # A frame is always a heap block, even with no captures (its words are never shared).
   | sprout_ir.IRMkFrame r _ _ _ -> Just(r)
   # A perform's result is heap iff its kind is, as for IRCall.
@@ -364,6 +368,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRChandleKey _ _ -> Nothing
   | sprout_ir.IRChandleLive _ -> Nothing
   | sprout_ir.IRListenerAddr _ _ _ _ -> Nothing
+  | sprout_ir.IRClosureSlotAddr _ _ _ _ -> Nothing
+  | sprout_ir.IRClosureArityCheck _ _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   | sprout_ir.IRGetTag _ _ -> Nothing
   # A tuple blob (@sprout_alloc_tuple_blob) is heap; a value held live across a
@@ -580,6 +586,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRReuseCtor _ token _ _ _ args _ -> Cons(token, args)
   | sprout_ir.IRMkClosure _ _ _ caps -> caps
   | sprout_ir.IRApplyClosure _ callee args -> Cons(callee, args)
+  | sprout_ir.IRApplyClosureUnchecked _ callee args -> Cons(callee, args)
   # The code functions are symbols, not values; the frame found by IRPerform is not an SSA name.
   | sprout_ir.IRMkFrame _ _ _ caps -> caps
   | sprout_ir.IRPerform _ _ _ _ args -> args
@@ -610,6 +617,9 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRChandleKey _ _ -> Nil
   | sprout_ir.IRChandleLive _ -> Nil
   | sprout_ir.IRListenerAddr _ _ _ _ -> Nil
+  | sprout_ir.IRClosureSlotAddr _ _ _ _ -> Nil
+  # A use of the closure at this point: it stays live, and so rooted, up to the check.
+  | sprout_ir.IRClosureArityCheck c _ -> [c]
   # The result slot is read as an address by the call, so it is a use like an argument.
   | sprout_ir.IRCCall _ _ _ args ret_slot -> if ret_slot == "" then args else args ++ [ret_slot]
   # A use of the owner at this point: it stays live, and so rooted across any trigger before it.
@@ -692,6 +702,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRReuseCtor r _ _ _ _ _ _ -> Just(r)
   | sprout_ir.IRMkClosure r _ _ _ -> Just(r)
   | sprout_ir.IRApplyClosure r _ _ -> Just(r)
+  | sprout_ir.IRApplyClosureUnchecked r _ _ -> Just(r)
   | sprout_ir.IRMkFrame r _ _ _ -> Just(r)
   | sprout_ir.IRPerform r _ _ _ _ -> Just(r)
   # As IRCallUnboxed2: report <val>; the scalar <tag> is un-killed, a harmless over-approximation.
@@ -721,6 +732,8 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRChandleKey r _ -> Just(r)
   | sprout_ir.IRChandleLive r -> Just(r)
   | sprout_ir.IRListenerAddr r _ _ _ -> Just(r)
+  | sprout_ir.IRClosureSlotAddr r _ _ _ -> Just(r)
+  | sprout_ir.IRClosureArityCheck _ _ -> Nothing
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
@@ -1252,6 +1265,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   # Never reached (not a trigger); nothing allocates between its operands and the stores.
   | sprout_ir.IRReuseCtor _ _ _ _ _ _ _ -> false
   | sprout_ir.IRApplyClosure _ _ _ -> false
+  | sprout_ir.IRApplyClosureUnchecked _ _ _ -> false
   # The args are stored into the callee's registers, not the heap, after the lookup that cannot collect.
   | sprout_ir.IRPerform _ _ _ _ _ -> false
   | sprout_ir.IRPerformUnboxed2 _ _ _ _ _ _ -> false
@@ -1278,6 +1292,8 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRChandleKey _ _ -> false
   | sprout_ir.IRChandleLive _ -> false
   | sprout_ir.IRListenerAddr _ _ _ _ -> false
+  | sprout_ir.IRClosureSlotAddr _ _ _ _ -> false
+  | sprout_ir.IRClosureArityCheck _ _ -> false
   | sprout_ir.IRKeepAlive _ -> false
   | sprout_ir.IRVecNoscan _ -> false
   | sprout_ir.IRAbortMatch -> false

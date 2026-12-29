@@ -194,8 +194,9 @@ fn is_rooted_decl(not_roots: Dict String String, d: typed_ast.TypedDecl) -> Bool
   match d with
   | typed_ast.TFnDecl name _ _ _ _ _ -> source.is_entry_main(name)
   | typed_ast.TExternFnDecl name _ _ _ -> !dict_member(name, not_roots)
-  # Order-sensitive: a kept `let` is initialised in the order init_order gave it.
-  | typed_ast.TLetDecl _ _ -> true
+  # Order-sensitive: a kept `let` is initialised in the order init_order gave it. A slot's `let` is not a
+  # root: it writes a word, a thunk and a dispatch, so an unreferenced one is dropped with them.
+  | typed_ast.TLetDecl _ value -> !typed_ast.is_closure_slot_init(value)
   | typed_ast.TInstanceDecl _ _ _ -> true
   | typed_ast.TPassThrough _ -> true
 

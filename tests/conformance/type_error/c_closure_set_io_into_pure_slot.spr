@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot, c_closure_set)
+
+# Subsumption runs one way: a pure closure fits an `{IO}` slot, an `{IO}` one does not fit a pure slot.
+
+let pure_slot: CClosureSlot (Int -> Int) = c_closure_slot()
+
+fn main() -> Unit !{IO} =
+  match c_closure_set(pure_slot, \x -> let _ = print("x") in x) with
+  | Ok _ -> ()
+  | Err _ -> ()

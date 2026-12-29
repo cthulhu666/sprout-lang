@@ -262,9 +262,10 @@ write `range_down(5, 1)`
   ([c-structs-v0.md](./docs/c-structs-v0.md), #925).
 - **C calling Sprout** — `c_callback(f)` gives C a function pointer to a top-level Sprout function
   with scalar, `Ptr` and by-value extern-type (struct) parameters and result, for libraries such as
-  `qsort` and WebGPU (a struct needs `--target`). A closure, a name C can look up and a call from a
-  thread the runtime did not start are not supported (the last exits the process, and names
-  `c_listener`); a callback that would park the task (a channel, sleep or
+  `qsort` and WebGPU (a struct needs `--target`). A closure becomes a C pointer only through a declared
+  slot (`c_closure_slot`, [c-closures-v0.md](./docs/c-closures-v0.md): one slot per pointer, installed
+  from a known count of places, not one per runtime closure), a name C can look up is not supported, and a
+  call from a thread the runtime did not start exits the process (`c_listener` takes those); a callback that would park the task (a channel, sleep or
   socket wait) stops the program. See [c-callbacks-v0.md](./docs/c-callbacks-v0.md), #926.
 - **C calling Sprout from its own threads** — `c_listener(f, capacity)` gives C a function pointer any
   thread may call: the call is queued and the program runs `f` on its own task with

@@ -69,3 +69,15 @@ long long tty_is_raw(void) {
   if (tcgetattr(0, &t) != 0) return 0;
   return (t.c_lflag & (ICANON | ECHO)) == 0;
 }
+
+/* closure slots (docs/c-closures-v0.md): a slot's pointer with a by-value struct parameter. */
+typedef struct { long long a, b; } SlotPair;
+
+long long call_pair_cb(const void* cb) { return ((long long (*)(SlotPair))cb)((SlotPair){1, 2}); }
+
+typedef struct { long long a, b; } SlotPairResult;
+
+long long call_mk_pair_cb(const void* cb) {
+  SlotPairResult r = ((SlotPairResult (*)(long long))cb)(3);
+  return r.a + r.b;
+}

@@ -1,8 +1,8 @@
 # C closures v0: a Sprout closure as a C function pointer
 
 Stage 2C of `docs/c-callbacks-v0.md` (#926). Builds on stage 1 (`c_callback`) and the value
-handles (`docs/c-handles-v0.md`). Status: **decisions K1a, K2a, K3a, K4a approved (2026-12-29)**;
-no new runtime builtin.
+handles (`docs/c-handles-v0.md`). Status: **landed (2026-12-29)** with decisions K1a, K2a, K3a, K4a;
+no new runtime builtin. §11 lists where the implementation differs from the text above it.
 
 ## 1. Problem
 
@@ -417,3 +417,34 @@ c-handles and c-listeners stage lists, compiler-internals (the slot), gates, and
 is deleted on landing; "a count of live closures known only at run time" (K1c or K1d) becomes a P3
 entry, and K2c if not built. Spec §5.2 gains `c_closure_slot` as the allocation its soundness note
 anticipates.
+
+## 11. As landed
+
+The implementation follows §6 and §7. Where it differs or fills a gap:
+
+- **The unchecked apply is a sibling op**, `IRApplyClosureUnchecked`, not a flag on `IRApplyClosure`: the
+  existing op's pattern has no spare field, and a flag would have touched every arm that matches it.
+  The arity check is a second new op, `IRClosureArityCheck`, because `sprout_closure_arity_check`
+  returns `void` (an `IRCall` of it is ill-typed) and an op that opened a block would break the phi
+  after it.
+- **The static arity check reaches fewer functions than §6.1 says.** A named function with fewer
+  parameters than the slot has arrows (`fn f(a: Int) -> Int -> Unit`) or a lambda written
+  `\a -> \b -> e` has the slot's type and gets the arity message. A named function with more
+  parameters than the slot has arrows has another type, and `infer` reports the plain type mismatch
+  before the post-pass runs. The `_` partial is a lambda by then.
+- **A slot whose type is a thunk** (`() -> Unit !{IO}`) is a `TThunk`, not a `TFunc`, in the checker's
+  type, and is read as a function of no parameters.
+- **DCE** drops an unreferenced slot, as designed; the IR test (`C11`) and the e2e test
+  (`tests/stdlib/test_c_closure_modules.spr`, an unused slot with a struct signature in an imported
+  module) pin it. A module with a struct-signature slot compiles without `--target` until the slot is used.
+- **The struct gate** runs a second callee-side fixture, `tests/extern_abi_struct/closures.spr`, with a slot
+  per prototype of `shapes.c` (206), in the same loop as `callbacks.spr`.
+
+### Measurement (§5.5)
+
+`bench/c_closure/bench.sh 7`: libc `qsort` over 10^6 `I32` (20.9 x 10^6 comparisons), linked at `-O2`,
+the comparator a C function, a `c_callback` function and a slot's closure doing the same work. Numbers
+are in `bench/results-2026-12-29-closure.md`. The slot's thunk and dispatch are the callback's plus a
+word load and a zero test, and the apply has no arity check, so the two Sprout paths agree: at load 4 the median was 3.75 ns per
+comparison for C and 5.45 ns for both `c_callback` and the slot.
+

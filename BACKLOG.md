@@ -1954,10 +1954,14 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
 - [ ] `P3` **One open C listener per function.** The thunk finds its queue through one global per
   function, so a binding cannot serve two pools with one `on_done` at once, and a late call after a
   reopen runs under the new listener. Route by a userdata parameter (`docs/c-listeners-v0.md` L4d).
-- [ ] `P3` **A closure cannot be a C function pointer.** `c_callback(f)` takes a top-level function;
-  state goes through a value handle in userdata (`docs/c-handles-v0.md`), so an API with no
-  userdata (`qsort`, process-wide hooks) sees no program state. Stage 2C, designed in
-  `docs/c-closures-v0.md`.
+- [ ] `P3` **A C closure pointer needs a slot declared at compile time.** A closure reaches C
+  only through a `c_closure_slot()` `let`, one pointer per slot, so a count of live closures
+  known only at run time (one callback per connection or request) has no form. Options K1c (a
+  pool of N stubs per signature) and K1d (run-time trampolines): `docs/c-closures-v0.md` §4.
+- [ ] `P3` **No scoped C closure install.** `c_closure_set` and `c_closure_clear` are paired by
+  hand, so a failure between them leaves a closure in the slot. A `with_c_closure(slot, f,
+  body)` that restores the previous closure (K2c, `docs/c-closures-v0.md`) was left out of
+  stage 2C.
 - [ ] `P3` **C cannot call Sprout by name or embed it.** No C-visible symbol for a Sprout function
   and no runtime init entry for a C `main` (GHC `foreign export`, `hs_init`). Stage 2D of
   `docs/c-callbacks-v0.md`; separate design.

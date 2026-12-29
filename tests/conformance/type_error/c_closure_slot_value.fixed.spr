@@ -1,0 +1,9 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_slot)
+
+# `c_closure_slot` names a word and a thunk of its own, so it has no value.
+
+let made: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} = print("ok")

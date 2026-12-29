@@ -1,0 +1,23 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_set, c_closure_fn)
+import stdlib.task (task_yield)
+
+# A closure a slot holds runs inside a callback: a parking operation in it traps, named, as in a callback.
+
+extern fn call_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+let hook: CClosureSlot (() -> Int !{IO}) = c_closure_slot()
+
+fn body() -> Int !{IO} =
+  do
+    task_yield()
+    0
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    match c_closure_set(hook, body) with
+    | Ok _ -> print(to_string(call_cb(c_closure_fn(hook))))
+    | Err _ -> print("busy")
+    print("not reached")

@@ -1,0 +1,11 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_fn)
+
+let slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+# The pointer runs what the slot holds, which `set` and `clear` change under `{IO}`: reading it is `{IO}`.
+
+fn pointer() -> Ptr Const Unit = c_closure_fn(slot)
+
+fn main() -> Unit !{IO} = print("ok")

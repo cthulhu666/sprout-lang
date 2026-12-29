@@ -641,6 +641,14 @@ other though it declares no struct extern, and on the host a callback-only modul
 another ABI fails to link naming that marker. The unit cases are `tests/extern_abi_gate/struct/callback_*`
 (`just test-check-extern-abi`).
 
+**The callee side, closure slots.** `tests/extern_abi_struct/closures.spr` is `callbacks.spr` with a closure
+slot of the same name and signature for every prototype (`let p_Sz1: CClosureSlot (Sz1 -> Int !{IO}) =
+c_closure_slot()`), and the same script runs the same checks over it: `check_extern_abi.sh --callbacks
+--require` reads each quoted `define internal @"<module>.<name>$cl"(` as C function `<name>`, the module
+compiles `clang -c` at `-O0` and `-O2` per triple, and its object has the triple's marker and no other.
+A slot's thunk takes its ABI from `callback_thunk_text`'s parameter and result rules, so a change to
+those is compared against clang for slots too.
+
 Fixtures for the checker itself: `tests/extern_abi_gate/struct/` (`accept_*`, `reject_*`, with the
 target in `<name>.target`), run by `just test-check-extern-abi`. The gate is in `just dod` and
 `ci-fast-gates`. It was built against clang 23.1.1 and runs under clang 22, which CI installs. The
@@ -708,6 +716,9 @@ unbuffered and stdout line-buffered, so a merged capture orders them by accident
 | `terminal_restore` | the same exit path puts the terminal back: the case forks, the child holds a pseudo-terminal in raw mode and panics in a callback, and the parent compares the terminal's modes with the ones it started with. Removing `term_restore_on_exit()` from `sprout_callback_exit` makes it print `terminal left raw` |
 | `foreign_thread` | C calling from a pthread exits 70 with the message, which names `c_listener`, before any Sprout code runs |
 | `listener_poll_parks`, `listener_wait_in_callback`, `listener_wait_queued` | a C listener inside a callback (`docs/c-listeners-v0.md` §6): `c_listener_poll` runs an `f` that parks and it traps; `c_listener_wait` traps on entry, with the queue empty or with a call queued |
+| `closure_empty_scalar`, `closure_empty_struct`, `closure_empty_struct_result` | C calls the pointer of an empty closure slot (`docs/c-closures-v0.md` K3a): the thunk traps naming the slot, for a scalar signature, a struct parameter and a struct result |
+| `closure_foreign_thread`, `closure_park` | a slot's thunk is a callback: a pthread call exits 70 before the closure runs, and a parking operation in the closure traps, named |
+| `closure_arity_set`, `closure_arity_in_callback` | a curried closure held in a variable fails at `c_closure_set` with the arity message, outside a callback and on the callback exit path inside one (K4a) |
 | `depth_restored` | two nested callbacks that return leave the depth at zero: a channel operation after them works |
 | `nested_park` | the converse: an inner callback that returns lowers the depth by one, not to zero, so the outer callback, still running, traps on a channel operation after it. A thunk that stored 0 at its decrement passes `depth_restored` and fails this |
 

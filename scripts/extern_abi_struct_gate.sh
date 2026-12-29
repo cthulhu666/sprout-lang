@@ -20,6 +20,9 @@
 #                callee side of the classifier), the module is compiled `clang -c` at -O0 and -O2, and its
 #                object has this ABI's undefined marker and no other, although it declares no struct
 #                extern; on the host the same marker link test as above is run on it.
+#   Closures:    tests/extern_abi_struct/closures.spr is callbacks.spr with a closure slot of the same name and
+#                C signature for every prototype (docs/c-closures-v0.md §7). The same checks, over the thunk
+#                of each slot (`<name>$cl`): against clang's `define`, `clang -c` at -O0 and -O2, the marker.
 #
 # env: SPROUT_STAGE1 (the compiler), CLANG, LLVM_NM, CLANG_EXTRA (host link flags), RUNTIME_SRC.
 set -uo pipefail
@@ -111,36 +114,40 @@ for entry in "${TRIPLES[@]}"; do
   fi
 done
 
-# The callee side: the thunks of callbacks.spr, a callback-only module, against the `define`s of shapes.c.
+# The callee side: the thunks of callbacks.spr, a callback-only module, and of closures.spr, a module of
+# closure slots only, against the `define`s of shapes.c. A callback's thunk is `<name>$cb`, a slot's `<name>$cl`.
+for fixture in "callbacks cb" "closures cl"; do
+fx="${fixture% *}"; suffix="${fixture#* }"
 for entry in "${TRIPLES[@]}"; do
   t="${entry%%	*}"
   marker="${entry##*	}"
-  ll="$TMPD/callbacks_$t.ll"
-  if ! "$DRV" --emit-ir --target "$t" "$STDLIB" "$FIX/callbacks.spr" > "$ll" 2> "$TMPD/emit.err"; then
-    bad "$t: emitting the callback fixture failed"; head -3 "$TMPD/emit.err"; continue
+  ll="$TMPD/${fx}_$t.ll"
+  if ! "$DRV" --emit-ir --target "$t" "$STDLIB" "$FIX/$fx.spr" > "$ll" 2> "$TMPD/emit.err"; then
+    bad "$t: emitting $fx.spr failed"; head -3 "$TMPD/emit.err"; continue
   fi
-  if [ "$(grep -c '^define internal .*\$cb(' "$ll")" -ne "$(wc -l < "$TMPD/required.names")" ]; then
-    bad "$t: the callback fixture does not have one thunk per prototype"
+  if [ "$(grep -cE "^define internal .*[$]${suffix}\"?[(]" "$ll")" -ne "$(wc -l < "$TMPD/required.names")" ]; then
+    bad "$t: $fx.spr does not have one thunk per prototype"
   fi
   if out=$(bash scripts/check_extern_abi.sh "$ll" --callbacks --require "$TMPD/required.names" --c "$FIX/shapes.c" --cflags "--target=$t -ffreestanding" 2>&1); then
-    pass "$t: thunks: $out"
+    pass "$t: $fx thunks: $out"
   else
-    bad "$t: a callback thunk disagrees with clang's definition"; echo "$out" | head -20
+    bad "$t: a $fx thunk disagrees with clang's definition"; echo "$out" | head -20
   fi
   for opt in -O0 -O2; do
-    obj="$TMPD/callbacks_$t$opt.o"
+    obj="$TMPD/${fx}_$t$opt.o"
     if "$CLANG" --target="$t" "$opt" -Wno-override-module -c "$ll" -o "$obj" 2> "$TMPD/cc.err"; then
-      pass "$t: clang -c $opt accepts the callback module"
+      pass "$t: clang -c $opt accepts the $fx module"
     else
-      bad "$t: clang -c $opt rejects the callback module"; head -5 "$TMPD/cc.err"
+      bad "$t: clang -c $opt rejects the $fx module"; head -5 "$TMPD/cc.err"
     fi
   done
-  undefined=$("$LLVM_NM" "$TMPD/callbacks_$t-O2.o" 2>/dev/null | awk '$1 == "U" && $2 ~ /sprout_abi_/ { print $2 }' | sed 's/^_\(__sprout\)/\1/')
+  undefined=$("$LLVM_NM" "$TMPD/${fx}_$t-O2.o" 2>/dev/null | awk '$1 == "U" && $2 ~ /sprout_abi_/ { print $2 }' | sed 's/^_\(__sprout\)/\1/')
   if [ "$undefined" = "$marker" ]; then
-    pass "$t: the callback-only object references $marker and no other marker"
+    pass "$t: the $fx-only object references $marker and no other marker"
   else
-    bad "$t: callback-only object: undefined markers are [$undefined], want $marker"
+    bad "$t: $fx-only object: undefined markers are [$undefined], want $marker"
   fi
+done
 done
 
 # A nested HFA is declared flat. LLVM must treat `{ {float,float}, {float,float} }` and

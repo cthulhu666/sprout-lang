@@ -40,7 +40,8 @@ Goals:
   thread, fail at their first occurrence with a message, not later and elsewhere.
 
 Non-goals (stage 1):
-- A closure as a C function pointer (GHC `"wrapper"`, Java `upcallStub`, Dart `NativeCallable`).
+- A closure as a C function pointer made at run time (GHC `"wrapper"`, Java `upcallStub`, Dart
+  `NativeCallable`). Stage 2C gives one declared slot per pointer instead (`docs/c-closures-v0.md`).
 - A GC-safe handle for a Sprout value in userdata (Go `cgo.Handle`, GHC `StablePtr`): stage 2, D5.
 - Calls from an OS thread the runtime did not start (stage 2: a queue drained on the runtime thread,
   as Node-API's `napi_call_threadsafe_function` or Dart's `NativeCallable.listener`).
@@ -486,8 +487,8 @@ named `c_callback` is tested in §8. IR without callbacks is byte-identical.
    Landed.
 4. ~~**Separate PR** — the `pump_loop` hardening (§3).~~ Landed.
 5. ~~**Stage 2A** — userdata handles (D5b/D5c): `docs/c-handles-v0.md`.~~ Landed. ~~**2B** the
-   foreign-thread queue: `docs/c-listeners-v0.md`.~~ Landed. **2C** closures:
-   `docs/c-closures-v0.md`. **2D** C-visible names: a BACKLOG entry, a separate design.
+   foreign-thread queue: `docs/c-listeners-v0.md`.~~ Landed. ~~**2C** closures:
+   `docs/c-closures-v0.md`.~~ Landed. **2D** C-visible names: a BACKLOG entry, a separate design.
 
 ## 12. Spec and docs
 

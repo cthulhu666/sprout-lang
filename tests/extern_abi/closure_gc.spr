@@ -1,0 +1,60 @@
+module main
+
+import stdlib.foreign (Ptr, Const)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_replace)
+import stdlib.foreign (c_closure_fn, c_closure_clear, c_closure_held)
+
+# What a slot holds stays alive (docs/c-closures-v0.md §7): the word is a permanent root, so a closure
+# that only the slot refers to survives every collection, a `replace` that allocates its `Just` does
+# not lose the old closure, and a closure that empties its own slot keeps running on what it captured.
+# The recipe runs this under SPROUT_GC_STRESS=1.
+
+extern fn c_call_one(f: Ptr Const Unit, a: Int) -> Int !{IO}
+extern fn c_call_sum(f: Ptr Const Unit, n: Int) -> Int !{IO}
+
+let slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+
+fn churn(n: Int) -> Int = list_length(list_map(\k -> k + n, [1, 2, 3, 4, 5, 6, 7, 8]))
+
+fn total(xs: List Int) -> Int = list_fold(\ (a, b) -> a + b, 0, xs)
+
+fn must_set(r: Result CClosureError Unit) -> Unit !{IO} =
+  match r with
+  | Ok _ -> ()
+  | Err SlotBusy -> print("busy")
+
+# A closure that holds a list the slot alone keeps alive.
+fn capturing(k: Int) -> Int -> Int !{IO} =
+  let xs = list_map(\i -> i * k, [1, 2, 3, 4])
+  in \x -> total(xs) + x + churn(k) - churn(k)
+
+# The closure empties its own slot, then reads the list it captured.
+fn self_clearing(xs: List Int, x: Int) -> Int !{IO} =
+  do
+    c_closure_clear(slot)
+    print(`inside ${churn(x)}`)
+    total(xs) + churn(x) + x
+
+fn main() -> Unit !{IO} =
+  do
+    must_set(c_closure_set(slot, capturing(1)))
+    a <- c_call_one(c_closure_fn(slot), 0)
+    print(`first ${a}`)
+    # Replace with a closure allocated a moment ago: the returned old one and the new one both run.
+    let old = c_closure_replace(slot, capturing(10))
+    b <- c_call_one(c_closure_fn(slot), 0)
+    print(`second ${b}`)
+    match old with
+    | Just f -> print(`returned ${f(1)}`)
+    | Nothing -> print("lost")
+    # A run of calls, each allocating, from C.
+    s <- c_call_sum(c_closure_fn(slot), 20)
+    print(`sum ${s}`)
+    # The closure empties its own slot, collects, then reads what it captured.
+    c_closure_clear(slot)
+    let xs = list_map(\i -> i + 1, [1, 2, 3])
+    must_set(c_closure_set(slot, self_clearing(xs, _)))
+    inner <- c_call_one(c_closure_fn(slot), 5)
+    print(`self-clearing ${inner}`)
+    held <- c_closure_held(slot)
+    print(`held ${held}`)

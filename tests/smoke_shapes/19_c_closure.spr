@@ -1,0 +1,41 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, F32, CClosureSlot, CClosureError, SlotBusy, i32_to_int, f32_to_double)
+import stdlib.foreign (c_closure_slot, c_closure_set, c_closure_replace, c_closure_fn, c_closure_clear, c_closure_held)
+
+# C closure slot shape: the word, thunk and dispatch of two slots, one with a narrow integer, a float, a
+# double and a pointer parameter and one with none, and every entry of the surface, so the golden IR pins
+# the `internal` word, the thunk (thread check, depth counter, conversions, the zero test and the trap),
+# the dispatch (an apply with no arity check) and the install sequences (the arity check, the load, the
+# store). Its IR also feeds `check-approved-builtins` and `extern-abi-check` (docs/c-closures-v0.md §7).
+
+extern fn shape_call(cb: Ptr Const Unit) -> Unit !{IO}
+
+let shape_slot: CClosureSlot (I32 -> F32 -> Double -> Ptr Const Unit -> Double !{IO}) = c_closure_slot()
+
+let shape_hook: CClosureSlot (() -> Unit !{IO}) = c_closure_slot()
+
+fn shape_fn(a: I32, b: F32, c: Double, d: Ptr Const Unit) -> Double = to_double(i32_to_int(a)) + f32_to_double(b) + c
+
+fn shape_install() -> Int !{IO} =
+  match c_closure_set(shape_slot, \ (a, b, c, d) -> shape_fn(a, b, c, d)) with
+  | Ok _ -> 0
+  | Err SlotBusy -> 1
+
+fn shape_swap() -> Int !{IO} =
+  match c_closure_replace(shape_hook, \ () -> print("hook")) with
+  | Just _ -> 1
+  | Nothing -> 0
+
+fn shape_run() -> Int !{IO} =
+  do
+    let a = shape_install()
+    let b = shape_swap()
+    shape_call(c_closure_fn(shape_slot))
+    shape_call(c_closure_fn(shape_hook))
+    let held = c_closure_held(shape_slot)
+    c_closure_clear(shape_slot)
+    c_closure_clear(shape_hook)
+    a + b + (if held then 1 else 0)
+
+fn main() -> Unit !{IO} = print(to_string(shape_run()))

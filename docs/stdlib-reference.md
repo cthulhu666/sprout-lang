@@ -440,6 +440,14 @@ Design: [foreign-memory-v0.md](foreign-memory-v0.md).
   `c_listener_refused(l)`, `c_listener_late(l)` and the process-wide `c_listener_unheard()` read while
   open. `CListenerError` is `ListenerBusy` (the function already has an open listener),
   `ListenerCapacity n` or `ListenerResources`. `CListener` is linear.
+- C closure slots, `!{IO}` ([c-closures-v0.md](c-closures-v0.md)): `let s: CClosureSlot (A -> B -> R !{IO}) =
+  c_closure_slot()` declares a C function pointer, at the top level only, that runs a Sprout closure (a
+  `c_callback` signature, structs by value included, arrows `!{IO}` or pure). `c_closure_set(s, f) ->
+  Result CClosureError Unit` stores `f` in an empty slot (`Err SlotBusy` otherwise);
+  `c_closure_replace(s, f) -> Maybe t` stores it and returns the displaced closure; `c_closure_clear(s)`
+  empties the slot; `c_closure_held(s) -> Bool`; `c_closure_fn(s) -> Ptr Const Unit` is the pointer to hand
+  to C. The three intrinsics are calls, not values. C calling an empty slot stops the program, and an
+  install checks that `f` takes as many arguments per call as the signature has (spec §3 "C closures").
 - `unsafe_copy(n, src, dst: Ptr Mut b)` — the ranges may overlap. `unsafe_fill(n, byte, p)` — the low
   8 bits of `byte`. Both do nothing for `n <= 0`.
 - `buffer_alloc(n) -> Buffer !{IO}` — `n` zeroed bytes; a negative `n` counts as 0.

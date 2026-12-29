@@ -96,11 +96,11 @@ declare i16 @shape_unsigned(i64)
 @.str.1 = private unnamed_addr constant { i64, [13 x i8] } { i64 196618, [13 x i8] c" is outside \00" }
 @.str.2 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"..\00" }
 @.str.3 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"i8\00" }
-@.str.4 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 48, column 48)\00" }
+@.str.4 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 51, column 48)\00" }
 @.str.5 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"i16\00" }
-@.str.6 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 49, column 52)\00" }
+@.str.6 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 52, column 52)\00" }
 @.str.7 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"i32\00" }
-@.str.8 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 50, column 52)\00" }
+@.str.8 = private unnamed_addr constant { i64, [45 x i8] } { i64 720906, [45 x i8] c"Int overflow in unary - (line 53, column 52)\00" }
 @.str.9 = private unnamed_addr constant { i64, [3 x i8] } { i64 32778, [3 x i8] c"u8\00" }
 @.str.10 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"u16\00" }
 @.str.11 = private unnamed_addr constant { i64, [4 x i8] } { i64 49162, [4 x i8] c"u32\00" }
@@ -174,6 +174,10 @@ declare i16 @shape_unsigned(i64)
 @.cfkinds.31 = private unnamed_addr constant [1 x i8] c"\00"
 @.cname.32 = private unnamed_addr constant [27 x i8] c"stdlib.foreign.WaitStopped\00"
 @.cfkinds.32 = private unnamed_addr constant [1 x i8] c"\00"
+@.cname.34 = private unnamed_addr constant [28 x i8] c"stdlib.foreign.CClosureSlot\00"
+@.cfkinds.34 = private unnamed_addr constant [3 x i8] c"ii\00"
+@.cname.35 = private unnamed_addr constant [24 x i8] c"stdlib.foreign.SlotBusy\00"
+@.cfkinds.35 = private unnamed_addr constant [1 x i8] c"\00"
 @"sprout_tag$Nothing" = constant i64 0
 @"sprout_tag$Just" = constant i64 1
 @"sprout_tag$TemplateLit" = constant i64 2
@@ -207,6 +211,8 @@ declare i16 @shape_unsigned(i64)
 @"sprout_tag$stdlib$foreign$WaitRan" = constant i64 30
 @"sprout_tag$stdlib$foreign$WaitTimedOut" = constant i64 31
 @"sprout_tag$stdlib$foreign$WaitStopped" = constant i64 32
+@"sprout_tag$stdlib$foreign$CClosureSlot" = constant i64 34
+@"sprout_tag$stdlib$foreign$SlotBusy" = constant i64 35
 @list_builder_empty = global i64 zeroinitializer
 @pow10_clamp = private constant i64 400
 @max_int = private constant i64 9223372036854775807
@@ -714,6 +720,12 @@ entry:
   %cname_ptr_32 = getelementptr inbounds [27 x i8], ptr @.cname.32, i64 0, i64 0
   %cfkinds_ptr_32 = getelementptr inbounds [1 x i8], ptr @.cfkinds.32, i64 0, i64 0
   %creg_32 = call i64 @sprout_register_ctor(i64 32, ptr %cname_ptr_32, i64 0, ptr %cfkinds_ptr_32)
+  %cname_ptr_34 = getelementptr inbounds [28 x i8], ptr @.cname.34, i64 0, i64 0
+  %cfkinds_ptr_34 = getelementptr inbounds [3 x i8], ptr @.cfkinds.34, i64 0, i64 0
+  %creg_34 = call i64 @sprout_register_ctor(i64 34, ptr %cname_ptr_34, i64 2, ptr %cfkinds_ptr_34)
+  %cname_ptr_35 = getelementptr inbounds [24 x i8], ptr @.cname.35, i64 0, i64 0
+  %cfkinds_ptr_35 = getelementptr inbounds [1 x i8], ptr @.cfkinds.35, i64 0, i64 0
+  %creg_35 = call i64 @sprout_register_ctor(i64 35, ptr %cname_ptr_35, i64 0, ptr %cfkinds_ptr_35)
   call void @__sprout_init_globals()
   call i64 @__sprout_user_main()
   ret i32 0

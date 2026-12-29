@@ -1,0 +1,1 @@
+closure slot `near_slot`: parameter 2 has type `Bool`, which C cannot hold; use `U8`

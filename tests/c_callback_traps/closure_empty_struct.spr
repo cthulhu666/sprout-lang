@@ -1,0 +1,18 @@
+module main
+
+import stdlib.foreign (Ptr, Const, CClosureSlot, c_closure_slot, c_closure_fn)
+
+# The same through a thunk that takes a struct by value, which converts its parameter before the word is
+# read (`closure_empty_struct_result` has one that returns a struct).
+
+extern type Pair = (a: Int, b: Int)
+
+extern fn call_pair_cb(cb: Ptr Const Unit) -> Int !{IO}
+
+let take: CClosureSlot (Pair -> Int !{IO}) = c_closure_slot()
+
+fn main() -> Unit !{IO} =
+  do
+    print("start")
+    print(to_string(call_pair_cb(c_closure_fn(take))))
+    print("not reached")

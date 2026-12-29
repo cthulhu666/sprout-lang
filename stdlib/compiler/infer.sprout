@@ -2097,6 +2097,8 @@ fn infer_var(
       else if is_declared_listener(name, env) then InferErr(pos, source.listener_value_message)
       # Nor the three C value handle calls: each takes the type key of its call site (docs/c-handles-v0.md §6).
       else if is_declared_c_handle(name, env) then InferErr(pos, source.handle_value_message(name))
+      # Nor the three C closure slot calls: each is checked and lowered against the slot it names (docs/c-closures-v0.md §6).
+      else if is_declared_c_closure(name, env) then InferErr(pos, source.closure_value_message(name))
       else
       match value_ref_eta(name, scheme, pos, env) with
       # Re-enter inference on the synthesized lambda, the same way the dotted-name case above
@@ -2677,6 +2679,12 @@ fn is_top_level_fn(name: String, env: Dict String types.Scheme) -> Bool =
 # markers as `is_declared_callback`.
 fn is_declared_c_handle(name: String, env: Dict String types.Scheme) -> Bool =
   source.is_keyed_handle_name(name) && dict_member(types.arity_marker_key(name), env)
+    && !dict_member(types.written_sig_key(name), env)
+
+# `c_closure_slot`, `c_closure_set` or `c_closure_replace` as `stdlib.foreign` declares it, under the same two
+# markers as `is_declared_callback`.
+fn is_declared_c_closure(name: String, env: Dict String types.Scheme) -> Bool =
+  source.is_closure_intrinsic_name(name) && dict_member(types.arity_marker_key(name), env)
     && !dict_member(types.written_sig_key(name), env)
 
 fn is_declared_callback(name: String, env: Dict String types.Scheme) -> Bool =

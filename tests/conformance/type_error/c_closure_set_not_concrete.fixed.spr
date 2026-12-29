@@ -1,0 +1,12 @@
+module main
+
+import stdlib.foreign (CClosureSlot, c_closure_set)
+
+# The C arity comes from the slot's type, so a helper that leaves it open has none to check.
+
+fn install(s: CClosureSlot (Int -> Int !{IO}), f: Int -> Int !{IO}) -> Unit !{IO} =
+  match c_closure_set(s, f) with
+  | Ok _ -> ()
+  | Err _ -> ()
+
+fn main() -> Unit !{IO} = print("ok")

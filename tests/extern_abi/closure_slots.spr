@@ -1,0 +1,78 @@
+module main
+
+import stdlib.foreign (Ptr, Const, I32, i32, i32_to_int)
+import stdlib.foreign (CClosureSlot, CClosureError, SlotBusy, c_closure_slot, c_closure_set, c_closure_replace)
+import stdlib.foreign (c_closure_fn, c_closure_clear, c_closure_held)
+
+# Closure slots (docs/c-closures-v0.md §6): C calls a function pointer that runs a Sprout closure. Two
+# slots live at once; a capture-free lambda and a named function; a `() -> Unit` hook; a `Double` and
+# an `I32` position; `set` refusing a full slot and taking an emptied one; `replace` swapping and
+# restoring. The recipe runs this at -O0, -O2 and under SPROUT_GC_STRESS=1.
+
+extern fn c_call_bin(f: Ptr Const Unit, a: Int, b: Int) -> Int !{IO}
+extern fn c_call_one(f: Ptr Const Unit, a: Int) -> Int !{IO}
+extern fn c_fire(f: Ptr Const Unit, times: Int) -> Unit !{IO}
+extern fn c_call_dbl(f: Ptr Const Unit, x: Double, k: I32) -> Double !{IO}
+
+let add_slot: CClosureSlot (Int -> Int -> Int !{IO}) = c_closure_slot()
+let one_slot: CClosureSlot (Int -> Int !{IO}) = c_closure_slot()
+let hook_slot: CClosureSlot (() -> Unit !{IO}) = c_closure_slot()
+let dbl_slot: CClosureSlot (Double -> I32 -> Double !{IO}) = c_closure_slot()
+
+fn plain(x: Int) -> Int = x * 3
+
+fn say(what: String) -> Unit !{IO} = print(what)
+
+fn installed(r: Result CClosureError Unit) -> String =
+  match r with
+  | Ok _ -> "installed"
+  | Err SlotBusy -> "busy"
+
+fn old_result(r: Maybe (Int -> Int !{IO})) -> String =
+  match r with
+  | Just _ -> "had one"
+  | Nothing -> "was empty"
+
+fn main() -> Unit !{IO} =
+  do
+    # Two slots, a capturing closure in one and a capture-free lambda in the other.
+    let base = list_length(list_map(\k -> k, [1, 2, 3, 4, 5]))
+    say(installed(c_closure_set(add_slot, \ (a, b) -> a + b + base)))
+    say(installed(c_closure_set(one_slot, \x -> x * 2)))
+    r1 <- c_call_bin(c_closure_fn(add_slot), 10, 20)
+    r2 <- c_call_one(c_closure_fn(one_slot), 21)
+    say(`bin ${r1} one ${r2}`)
+    # A second install into a full slot is refused and leaves the first in place.
+    say(installed(c_closure_set(one_slot, plain)))
+    r3 <- c_call_one(c_closure_fn(one_slot), 7)
+    say(`still ${r3}`)
+    # Emptied, it takes a named function.
+    c_closure_clear(one_slot)
+    held0 <- c_closure_held(one_slot)
+    say(`held ${held0}`)
+    say(installed(c_closure_set(one_slot, plain)))
+    r4 <- c_call_one(c_closure_fn(one_slot), 7)
+    say(`named ${r4}`)
+    # `replace` answers the old closure, and the old closure still runs.
+    let old = c_closure_replace(one_slot, \x -> x + 1000)
+    say(old_result(old))
+    r5 <- c_call_one(c_closure_fn(one_slot), 7)
+    say(`replaced ${r5}`)
+    match old with
+    | Just f -> say(`old again ${f(5)}`)
+    | Nothing -> ()
+    let back = c_closure_replace(one_slot, plain)
+    say(old_result(back))
+    r6 <- c_call_one(c_closure_fn(one_slot), 7)
+    say(`restored ${r6}`)
+    c_closure_clear(one_slot)
+    let empty_replace = c_closure_replace(one_slot, plain)
+    say(old_result(empty_replace))
+    # A hook with no parameters, called more than once, counting through a heap value.
+    let seen = [0]
+    say(installed(c_closure_set(hook_slot, \() -> say(`hook ${list_length(list_map(\k -> k, seen))}`))))
+    c_fire(c_closure_fn(hook_slot), 3)
+    # A `Double` and an `I32` position.
+    say(installed(c_closure_set(dbl_slot, \ (x, k) -> x * to_double(i32_to_int(k)) + 0.5)))
+    d <- c_call_dbl(c_closure_fn(dbl_slot), 2.5, i32(-4))
+    say(`double ${d}`)
