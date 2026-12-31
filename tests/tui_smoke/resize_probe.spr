@@ -8,8 +8,8 @@ module main
 # arms the handler, and SIGWINCH's default disposition is ignore. The window
 # never has to change size — the runtime reports the flag, not a measurement.
 #
-# The observable is the repaint. `screen_resize` blanks both buffers, so the
-# next `diff_to_ansi` re-emits the whole frame: MARKER appears twice in stdout
+# The observable is the repaint. `screen_resize` forgets the last frame, so the
+# next `diff_to_ansi` re-emits every cell: MARKER appears twice in stdout
 # with the signal and once without. `--no-winch` is that control.
 
 import stdlib.args as args

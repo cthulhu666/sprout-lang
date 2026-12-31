@@ -43,8 +43,13 @@ export type Screen (..) =
 
 let blank = Cell(32, Nil, style.style_default)
 
-export fn screen_new(size: geometry.Size) -> Screen !{IO} = do
-  front <- mutmatrix_new(geometry.size_rows(size), geometry.size_cols(size), blank)
+# Blank in both buffers, so it is only for a terminal that is itself blank, as
+# one just switched to the alternate screen is: blank cells are not sent.
+export fn screen_new(size: geometry.Size) -> Screen !{IO} = screen_over(size, blank)
+
+# A blank screen over a terminal whose every cell is taken to show `shown`.
+fn screen_over(size: geometry.Size, shown: Cell) -> Screen !{IO} = do
+  front <- mutmatrix_new(geometry.size_rows(size), geometry.size_cols(size), shown)
   back <- mutmatrix_new(geometry.size_rows(size), geometry.size_cols(size), blank)
   clip <- ref_new(geometry.region_at_origin(size))
   Screen(front, back, clip)
@@ -344,12 +349,16 @@ fn style_prefix(acc: List String, last: Maybe style.Style,
   | Just prev -> if prev == st then acc else Cons(style.style_to_ansi(st), acc)
   | Nothing -> Cons(style.style_to_ansi(st), acc)
 
-# A resized screen is a NEW screen, blank in both buffers: the terminal's
-# contents after a resize are not something a program can know, so the next
-# frame has to be a full repaint. That is also the recovery path when a
-# terminal's idea of a character's width disagrees with ours.
+# A resized screen is a NEW screen whose next frame is a full repaint: the
+# terminal's contents after a resize are not something a program can know. That
+# is also the recovery path when a terminal's idea of a character's width
+# disagrees with ours.
+#
+# The front buffer starts as all `Continuation`, which differs from every cell
+# that emits anything, so blank cells are sent too. A blank front would skip
+# them, and the old frame would show through the gaps.
 export fn screen_resize(s: Screen, size: geometry.Size) -> Screen !{IO} =
-  screen_new(size)
+  screen_over(size, Continuation)
 
 # ── Clipping ────────────────────────────────────────────────────────────────
 
