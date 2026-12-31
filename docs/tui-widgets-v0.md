@@ -401,9 +401,10 @@ for the reason this paragraph used to give: the runtime reports a *flag* set by 
 handler, not a measured size, so an ordinary `kill -WINCH` exercises the arm — what needs the
 tty is `term_raw_enter`, which returns early on a non-tty and never installs the handler. The
 fixture runs under `script(1)`, has a child `sh` signal it (`proc_run` fork+execs directly, so
-`$PPID` is the app), and counts frames: `screen_resize` blanks both buffers, so the next
-`diff_to_ansi` re-emits the whole frame. The marker appears twice with the signal and once in
-the control run. Green 10/10 on macOS and 3/3 on Linux (epoll backend, via `just linux-run`).
+`$PPID` is the app), and counts frames: `screen_resize` forgets the last frame, so the next
+`diff_to_ansi` re-emits every cell, blanks included. The marker appears twice with the signal
+and once in the control run. Green 10/10 on macOS and 3/3 on Linux (epoll backend, via
+`just linux-run`).
 
 Still uncovered: that a **changed** size is adopted. That needs `TIOCSWINSZ` on the pty
 master, which `script(1)` owns and does not expose.

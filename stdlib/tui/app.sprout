@@ -202,7 +202,7 @@ fn on_event_sig(lp: Loop m, s: screen.Screen, w: widget.Widget m,
   | event.ResizeEvent ns -> resized(lp, s, w, ns)
   | _ -> advance(lp, s, size, step(lp.update, w, ev))
 
-# A resized screen is blank in both buffers, so the next paint is a full
+# A resized screen sends every cell, blanks included, so the next paint is a full
 # repaint — the terminal's contents after a resize are not knowable.
 fn resized(lp: Loop m, s: screen.Screen, w: widget.Widget m,
            ns: geometry.Size) -> Unit !{IO} = do

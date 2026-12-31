@@ -9,8 +9,8 @@
 # window size: the runtime reports a flag, not a measurement, so an ordinary
 # `kill -WINCH` at the process exercises the whole arm.
 #
-# The observable is the repaint. `resized` replaces the screen, and a fresh screen
-# is blank in both buffers, so the next `diff_to_ansi` re-emits the whole frame.
+# The observable is the repaint. `resized` replaces the screen with one that
+# has forgotten the last frame, so the next `diff_to_ansi` re-emits every cell.
 # The marker therefore appears TWICE with the signal. The control run — same
 # binary, same pty, no signal — is the load-bearing half: one occurrence alone
 # would not distinguish a repaint from the initial paint.
