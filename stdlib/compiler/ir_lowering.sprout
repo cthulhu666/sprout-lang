@@ -40,12 +40,9 @@ fn push_run(s: String, start: Int, stop: Int, parts: List String) -> List String
 # Sprout-IR → LLVM IR text lowering.
 # ---------------------------------------------------------------------------
 #
-# Milestone 1, PR 1.5 (see docs/gc-rooting-model-c-plan-2026-06-02.md).
-#
-# Mechanical lowering of the scalar-program subset (IRConst, IRRet,
-# IRIAdd/Sub/Mul/Cmp, IRBr/IRCondBr/IRPhi, IRCall) into textual LLVM.
-# Produces enough boilerplate that `clang -x ir -` accepts the output and
-# the linked binary can run.
+# Renders each IROp as text; the op's own comment in sprout_ir.sprout says what it
+# lowers to. No rooting decisions are made here: ir_rooting has already inserted
+# the root ops.
 #
 # IRCall is rendered as
 #   %r = call i64 @<fname>(i64 %a0, i64 %a1, ...)
@@ -57,20 +54,13 @@ fn push_run(s: String, start: Int, stop: Int, parts: List String) -> List String
 #
 # Calling convention: every IRFunction lowers to
 #   `define <ret-ty> @<name>(i64 %p, ...)`
-# where <ret-ty> is the LLVM return-type field of the IRFunction, which is
-# "i64" for every function post /code-review fix #2 (Bool flows as i64 too
-# — 0 or 1 in an i64 register). Each parameter is typed `i64`. A synthetic
-# C-ABI `main` shim is
-# appended unconditionally — for PR 1.4 it just returns 0 because we cannot
-# yet lower the user's `main` body (which would typically call into IO).
+# where <ret-ty> is the IRFunction's return-type field. Each parameter is typed `i64`.
+# A synthetic C-ABI `main` is always emitted (main_shim).
 #
 # Prefix convention for IRPhi pairs (see sprout_ir.sprout): the value name
 # arrives '%-prefixed already; the block label arrives bare and we prefix it
 # here.  IRBr/IRCondBr likewise receive bare labels and prefix them here;
 # the cond value-name on IRCondBr arrives '%-prefixed.
-#
-# This pass has no rooting decisions and no GC concerns: the supported ops
-# operate purely on Int/Bool scalars.
 
 # Render the [<value>, %<label>], [<value>, %<label>], ... portion of a phi.
 fn lower_phi_pairs(pairs: List (String, String)) -> String =
@@ -84,8 +74,6 @@ fn lower_phi_pairs(pairs: List (String, String)) -> String =
       | (v, lbl) -> "[" ++ v ++ ", %" ++ lbl ++ "], " ++ lower_phi_pairs(rest)
 
 # Render the comma-separated "i64 %a, i64 %b, ..." argument list of a call.
-# PR 1.5 emits `i64` for every arg (only Int args are supported at this
-# milestone; Bool args would need an explicit type tag).
 fn lower_call_args(args: List String) -> String =
   match args with
   | Nil -> ""
@@ -102,8 +90,8 @@ fn make_ctor_args_tail(args: List String) -> String =
 
 # Emit GEP+store pairs for each capture in an IRMkClosure env.
 # raw_name: the local ptr name (e.g. "%t5$raw"); idx: 1-based slot index.
-# FIX R4#2: slot temp names use "$slot$" (was "_slot_") so they cannot collide
-# with any source-level identifier (Sprout's lexer rejects '$' in identifiers).
+# Slot temp names use "$slot$" so they cannot collide with any source-level
+# identifier (Sprout's lexer rejects '$' in identifiers).
 # Returns a String starting with "\n" for each pair, or "" if caps is empty.
 # O(n) in number of captures.
 fn mk_closure_cap_stores(caps: List String, raw_name: String, idx: Int) -> String =
@@ -299,7 +287,6 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
   | sprout_ir.IRStrEq r a b ->
       # str_eq takes ptr/ptr; coerce both i64 String handles with inttoptr,
       # call @str_eq (returns i1), then zext to i64 (Bool ABI).
-      # Mirrors direct codegen's emit_ptr_comparison (codegen.sprout ~2097).
       "  " ++ r ++ "$lptr = inttoptr i64 " ++ a ++ " to ptr\n" ++
       "  " ++ r ++ "$rptr = inttoptr i64 " ++ b ++ " to ptr\n" ++
       "  " ++ r ++ "$i1 = call i1 @str_eq(ptr " ++ r ++ "$lptr, ptr " ++ r ++ "$rptr)\n" ++
@@ -324,8 +311,7 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       # slots are uninitialized until these stores run, so nothing that can
       # allocate may be emitted between the call and the last store.
       # The ctor-name field is intentionally not emitted — the tag is the
-      # only thing the runtime sees.  CPR-eligible ctors are rejected in
-      # ast_to_ir; this op is BOXED ADTs only.
+      # only thing the runtime sees.
       (if args == Nil
        then "  " ++ r ++ " = call i64 @sprout_alloc_obj(i64 " ++ int_to_string(tag) ++ ", i64 0)"
        else
@@ -355,14 +341,13 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       else
         # sz = (num_captures + 1) * 8 bytes; slot 0 holds the code pointer.
         # r is the i64 closure handle — directly the return of sprout_alloc_closure.
-        # FIX R4#2: derived SSA names use '$' separator (was '_') so they cannot
-        # collide with any user-written identifier. '$' is rejected by Sprout's lexer.
+        # Derived SSA names use a '$' separator so they cannot collide with any
+        # user-written identifier.
         # SYNC WITH runtime/sprout_runtime.c sprout_alloc_closure:
         #   IR computes size = (n_caps + 1) * 8.
         #   Runtime computes slots = (size / 8) - 1 = n_caps.
-        # Any layout change must update both formulas. (See also FIX R4#8.)
-        # The arity rides in the header's aux field, so it costs no payload slot and
-        # the capture slot indices below are unchanged.
+        # Any layout change must update both formulas.
+        # The arity rides in the header's aux field, so it costs no payload slot.
         "  " ++ r ++ " = call i64 @sprout_alloc_closure(i64 " ++
           int_to_string((list_length(caps) + 1) * 8) ++ ", i64 " ++
           int_to_string(arity) ++ ")\n" ++
@@ -370,9 +355,8 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
         "  store ptr @" ++ code_fn ++ ", ptr " ++ r ++ "$raw" ++
         mk_closure_cap_stores(caps, r ++ "$raw", 1)
   | sprout_ir.IRApplyClosure r callee args ->
-      # env (the closure handle) is passed as the implicit first arg per M2 ABI.
+      # env (the closure handle) is passed as the implicit first arg.
       # Opaque-pointer LLVM (15+) requires the function type spelled out at each indirect call.
-      # FIX R4#2: derived names use '$' separator.
       #
       # The guard call comes first: this is the one call site where the argument
       # count is not known to match the callee, because a Sprout function type
@@ -426,8 +410,7 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       "  " ++ tag ++ "$hi = lshr i128 " ++ tag ++ "$st, 64\n" ++
       "  " ++ val ++ " = trunc i128 " ++ tag ++ "$hi to i64"
   | sprout_ir.IRLoadEnvSlot r env slot _ ->
-      # kind field (FIX R4#7) is ignored at lowering — always emit load i64.
-      # FIX R4#2: derived names use '$' separator.
+      # The kind field is for ir_rooting; always emit load i64.
       "  " ++ r ++ "$env_ptr = inttoptr i64 " ++ env ++ " to ptr\n" ++
       "  " ++ r ++ "$slot_ptr = getelementptr i64, ptr " ++ r ++ "$env_ptr, i64 " ++ int_to_string(slot) ++ "\n" ++
       "  " ++ r ++ " = load i64, ptr " ++ r ++ "$slot_ptr"
@@ -529,7 +512,7 @@ fn lower_op(op: sprout_ir.IROp, ret_ty: String, str_table: Dict String (String, 
       lower_vec_noscan(v)
   | sprout_ir.IRAbortMatch ->
       "  call void @sprout_abort_match()\n  unreachable"
-  # W7/F-DIV: reuses the existing `panic` builtin. The call result is unused
+  # Reuses the `panic` builtin. The call result is unused
   # (panic is noreturn); the block ends with `unreachable`.
   | sprout_ir.IRPanic msg ->
       "  call i64 @panic(i64 " ++ msg ++ ")\n  unreachable"
@@ -1639,7 +1622,7 @@ fn emit_ctor_fkinds_global(tag: Int, fkinds: String) -> String =
     encode_str_for_ir(fkinds) ++ "\\00\"\n"
 
 # Emit one @sprout_register_ctor call for a single CtorReg.
-# Shape (verbatim from legacy codegen.sprout:3222-3226):
+# Shape:
 #   %ptrN   = getelementptr inbounds [<NAME_LEN> x i8], ptr @.cname.<tag>, i64 0, i64 0
 #   %fkptrN = getelementptr inbounds [<FKLEN> x i8], ptr @.cfkinds.<tag>, i64 0, i64 0
 #   %regN   = call i64 @sprout_register_ctor(i64 <tag>, ptr %ptrN, i64 <arity>, ptr %fkptrN)
@@ -1671,29 +1654,21 @@ fn emit_ctor_reg_calls(regs: List sprout_ir.CtorReg) -> String =
   string_concat_many(list_map(emit_ctor_reg_call, regs))
 
 # Synthetic C-ABI main shim.  Emits ctor registrations + optional init
-# call + optional call to @__sprout_user_main (produced by ast_to_ir when
-# the user's `fn main` body is non-trivial).
+# call + optional call to the user's main body.
 #
 # IMPORTANT: @sprout_register_ctor calls must run BEFORE any user code in
 # @main so the runtime's g_ctor_meta[] table is populated before any heap
 # allocation or GC tracing can occur.
 #
-# M3 PR 11: has_user_main signals that ast_to_ir translated the user's
-# `fn main` body into @__sprout_user_main.  The shim calls it after the
-# ctor/init preamble.  A forward declare is emitted so the call type-checks
-# even when @__sprout_user_main appears later in the output.
-#
-# main_returns_int signals that main's declared return type was `Int`
-# (ast_to_ir emits @__sprout_user_main_int instead of @__sprout_user_main in
-# that case — see ast_to_ir.translate_decl).  When true, the i64 result is
-# truncated to i32 and becomes the process exit code; otherwise the shim
-# always `ret i32 0`, exactly as before this distinction existed, so every
-# Unit-returning main keeps its current exit-code-0 behaviour unconditionally.
+# has_user_main: ast_to_ir translated a non-trivial `fn main` body into
+# @__sprout_user_main, or @__sprout_user_main_int when main's declared return type
+# is `Int` (main_returns_int). An Int result, truncated to i32, is the process exit
+# code; otherwise the exit code is 0.
 export fn main_shim(regs: List sprout_ir.CtorReg, has_init: Bool, has_user_main: Bool, main_returns_int: Bool) -> String =
   "define i32 @main(i32 %argc, ptr %argv) {\nentry:\n" ++
     # Stash argc/argv into the runtime before any user code so argv_all_bytes()/
-    # argv.all() work (mirrors direct codegen).  Allocates nothing, so its
-    # position relative to the ctor registrations below does not matter.
+    # argv.all() work.  Allocates nothing, so its position relative to the ctor
+    # registrations below does not matter.
     "  %argv_set = call i64 @sprout_set_argv(i32 %argc, ptr %argv)\n" ++
     emit_ctor_reg_calls(regs) ++
     init_call(has_init) ++
@@ -1717,8 +1692,7 @@ fn main_ret(has_user_main: Bool, main_returns_int: Bool) -> String =
   else "  ret i32 0\n}\n"
 
 # Emit the @__sprout_init_globals() call after ctor registration, if there
-# are any runtime-computed top-level lets to initialize.  M3 PR 5; mirrors
-# codegen.sprout:3093-3095.
+# are any runtime-computed top-level lets to initialize.
 fn init_call(has_init: Bool) -> String =
   if has_init then "  call void @__sprout_init_globals()\n"
   else ""
@@ -1727,7 +1701,6 @@ fn init_call(has_init: Bool) -> String =
 # Each IRGlobalDecl produces ONE LLVM `@name = ...` line.  Const-eligible
 # lets become `private constant`; runtime-computed lets become `global`
 # with zeroinit and are populated by @__sprout_init_globals at startup.
-# M3 PR 5; mirrors codegen.sprout:3950-3966.
 export fn lower_globals(globals: List sprout_ir.IRGlobalDecl) -> String =
   string_concat_many(list_map(lower_global, globals))
 

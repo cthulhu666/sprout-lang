@@ -4,7 +4,7 @@ import stdlib.linvec (LinVec)
 import stdlib.linvec as linvec
 
 # ---------------------------------------------------------------------------
-# IR rooting pass (Milestone 2, PR 2.2 — Model C plan).
+# IR rooting pass.
 #
 # Inserts IRRoot/IRUnroot ops around GC-triggering ops, and a per-function frame
 # of slots, to keep heap-typed values alive across runtime allocation calls.
@@ -42,13 +42,13 @@ import stdlib.linvec as linvec
 # externs that CANNOT allocate — they neither call any sprout_make*/
 # sprout_alloc_* nor sprout_gc_maybe_collect_threshold, so GC cannot fire at the
 # call.  Live pointers therefore need no rooting across them; a value live across
-# a REAL trigger elsewhere is still rooted there (root-once, PR #108), so eliding
+# a REAL trigger elsewhere is still rooted there, so eliding
 # here is safe and precise.  Each name is verified non-allocating in
 # runtime/sprout_runtime.c — only add a name after reading its body:
 #   vector_get_direct — v->data[index] + bounds check (NOT vector_get, which
 #                       boxes a Just/Nothing Maybe — that MUST stay a trigger).
-#   vector_mutset     — v->data[index] = value (plain store; Phase 2 GC's write
-#                       barrier will make this a trigger again — revisit then).
+#   vector_mutset     — v->data[index] = value plus sprout_gc_on_vec_store, whose write
+#                       barrier is a remembered-set push, no collection.
 #   vector_push       — growth is plain malloc/realloc (sprout_alloc_vector_data,
 #                       sprout_realloc_vector_data) plus sprout_vec_release_inline_tail, a
 #                       freelist edit; none reaches sprout_gc_maybe_collect_threshold.
@@ -99,19 +99,11 @@ fn is_nonallocating_read(fname: String) -> Bool =
 # bytes_get_unboxed and str_byte_at_unboxed are called only for a non-scalar payload kind; a scalar
 # one lowers inline (ast_to_ir.emit_inline_byte_read).
 #
-# Line numbers deliberately omitted.  This block used to cite one per name
-# (4342-4437); every one had drifted ~1100 lines out of date by 2026-08-19 while
-# still reading as authoritative — the same rot that had test_ir_rooting.spr's
-# Test 21 naming a function deleted three commits earlier.  Grep the name.
 # The first four names are the WHOLE of unboxed_maybe_extern_name — every CPR
 # variant the codegen can emit is non-allocating.  `sprout_chandle_get` is no
-# CPR variant: ast_to_ir emits it directly for `c_handle_get`.  The list had two exclusions until
-# 2026-08-19 (regex_find_match_unboxed, which built its Match via sprout_make2,
-# and term_read_line_unboxed, which registered a cstr); both were deleted rather
-# than kept as triggers, so there is no allocating variant left to exclude.
-# The `else true` fallback below still matters: it is what keeps an unrecognised
-# `_unboxed` name a trigger, so a future allocating variant is over-rooted rather
-# than silently trusted.
+# CPR variant: ast_to_ir emits it directly for `c_handle_get`.
+# An unlisted `_unboxed` name stays a trigger, so a future allocating variant is
+# over-rooted rather than silently trusted.
 fn is_nonallocating_unboxed_read(fname: String) -> Bool =
   fname == "vector_get_unboxed"
   || fname == "bytes_get_unboxed"
@@ -163,10 +155,9 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRPerformUnboxed2 _ _ _ _ _ _ -> true
   # IRLoadEnvSlot is a pure i64 load — does NOT trigger GC.
   | sprout_ir.IRLoadEnvSlot _ _ _ _ -> false
-  # PR 2.5: pattern-matching ops — all three are non-trigger by design.
+  # Pattern-matching ops — all three are non-trigger by design.
   # IRGetTag lowers to @sprout_tag, IRGetField to an inline load; both pure reads.
   # IRAbortMatch never allocates.
-  # See docs/archive/pr-2.5-pattern-matching-plan.md "Rooting" section.
   | sprout_ir.IRGetTag _ _ -> false
   | sprout_ir.IRGetField _ _ _ _ -> false
   # B1: raw i64 loads/store into a Vector's backing data; no allocation.
@@ -197,7 +188,7 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRAbortMatch -> false
   # IRPanic calls @panic then `unreachable`; panic exits, so no GC.
   | sprout_ir.IRPanic _ -> false
-  # /code-review-v2 fix #3: width-conversion ops are pure casts; NOT triggers.
+  # Width-conversion ops are pure casts; NOT triggers.
   | sprout_ir.IRZextI1ToI64 _ _ -> false
   | sprout_ir.IRTruncI64ToI1 _ _ -> false
   # TCO ops: alloca/store/load/stacksave/stackrestore/br — never collect.
@@ -325,7 +316,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRCallUnboxed3 _ _ _ _ _ _ -> Nothing
   # IRRetUnboxed3 is a terminator — it produces no SSA def to root.
   | sprout_ir.IRRetUnboxed3 _ _ _ _ -> Nothing
-  # FIX R4#7: honour the kind field. IRTScalar slots (Int, Bool, Char) are
+  # Honour the kind field. IRTScalar slots (Int, Bool, Char) are
   # not heap; IRTHeap slots (String, ADT, closure) are; IRTUnknown is
   # treated as heap (conservative). This avoids over-rooting scalar captures
   # in deep-recursive closures with many Int/Char captures.
@@ -333,7 +324,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
       match kind with
       | sprout_ir.IRTScalar _ -> Nothing
       | _ -> Just(r)
-  # PR 2.5: IRGetField result is heap-typed iff its kind is IRTHeap or
+  # IRGetField result is heap-typed iff its kind is IRTHeap or
   # IRTUnknown (the kind is decoded by translate_match from the ctors-dict
   # field_kinds_string via field_kinds.field_kind_char_to_irtype).
   # IRGetTag returns an i64 tag, not a heap handle — never heap.
@@ -382,7 +373,7 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
       match kind with
       | sprout_ir.IRTScalar _ -> Nothing
       | _ -> Just(r)
-  # IRAbortMatch defines no value (/code-review fix #15: void noreturn).
+  # IRAbortMatch defines no value.
   | sprout_ir.IRAbortMatch -> Nothing
   # IRPanic defines no value (noreturn terminator).
   | sprout_ir.IRPanic _ -> Nothing
@@ -464,7 +455,7 @@ export fn op_successors(op: sprout_ir.IROp) -> List String =
   match op with
   | sprout_ir.IRBr lbl -> Cons(lbl, Nil)
   | sprout_ir.IRCondBr _ t e -> [t, e]
-  # PR 2.5: pattern-matching ops are not control-flow terminators.
+  # Pattern-matching ops are not control-flow terminators.
   # (IRAbortMatch emits `unreachable` at lowering time but is not a
   # successor-bearing branch op — the block simply ends.)
   | sprout_ir.IRGetTag _ _ -> Nil
@@ -594,7 +585,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRLoadEnvSlot _ env _ _ -> Cons(env, Nil)
   | sprout_ir.IRRoot _ v _ -> Cons(v, Nil)
   | sprout_ir.IRUnroot _ _ -> Nil
-  # PR 2.5: pattern-matching ops — the scrutinee handle MUST appear here
+  # Pattern-matching ops — the scrutinee handle MUST appear here
   # for IRGetTag / IRGetField, otherwise liveness drops the scrutinee
   # across nested allocations inside branch bodies (silent GC bug).
   | sprout_ir.IRGetTag _ s -> Cons(s, Nil)
@@ -629,7 +620,7 @@ export fn op_uses(op: sprout_ir.IROp) -> List String =
   | sprout_ir.IRAbortMatch -> Nil
   # IRPanic reads its message operand (keep it live for the @panic call).
   | sprout_ir.IRPanic msg -> Cons(msg, Nil)
-  # /code-review-v2 fix #3: width-conversion ops use their single source.
+  # Width-conversion ops use their single source.
   | sprout_ir.IRZextI1ToI64 _ s -> Cons(s, Nil)
   | sprout_ir.IRTruncI64ToI1 _ s -> Cons(s, Nil)
   # TCO ops: entry uses the incoming params; load uses its slot; back uses the
@@ -710,9 +701,9 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRLoadEnvSlot r _ _ _ -> Just(r)
   | sprout_ir.IRRoot _ _ discard -> Just(discard)
   | sprout_ir.IRUnroot _ discard -> Just(discard)
-  # PR 2.5: pattern-matching ops register their result name so liveness
+  # Pattern-matching ops register their result name so liveness
   # can reason about field bindings. IRAbortMatch is field-less (void
-  # noreturn — /code-review fix #15) and falls through to the catch-all.
+  # noreturn) and falls through to the catch-all.
   | sprout_ir.IRGetTag r _ -> Just(r)
   | sprout_ir.IRGetField r _ _ _ -> Just(r)
   # B1: each defines its result (explicit — do not lean on the `_` catch-all, or
@@ -737,7 +728,7 @@ export fn op_def(op: sprout_ir.IROp) -> Maybe String =
   | sprout_ir.IRKeepAlive _ -> Nothing
   # IRVecNoscan defines no value.
   | sprout_ir.IRVecNoscan _ -> Nothing
-  # IRAbortMatch no longer defines anything (/code-review fix #15).
+  # IRAbortMatch defines nothing.
   | sprout_ir.IRZextI1ToI64 r _ -> Just(r)
   | sprout_ir.IRTruncI64ToI1 r _ -> Just(r)
   # IRTcoLoad defines the re-loaded param value; IRTcoEntry/IRTcoBack define no
@@ -1172,10 +1163,10 @@ fn live_across(pending_rev: List String, i: Int, bl: BlockLive) -> List String =
 #   IRMkClosure   -> @sprout_alloc_closure: allocate env, then store caps.
 #   IRMkFrame     -> @sprout_alloc_closure: allocate the frame, then store label, code, caps.
 # IRCall is in the SAME class: a runtime builtin may collect BEFORE consuming
+# IRCall is in the SAME class: a runtime builtin may collect BEFORE consuming
 # its operands.  @ref_new calls sprout_gc_maybe_collect_threshold() and
-# allocates the RefVal before `r->value = value`, so an unrooted heap operand is
-# swept and a dangling pointer is stored (PR 11 item 4 GC-UAF).  The direct
-# --emit-ir path roots call operands across the call; the typed path must match.
+# allocates the RefVal before `r->value = value`, so an unrooted heap operand would
+# be swept and a dangling pointer stored.
 # We can't cheaply know which callees alloc-before-store, so root the operands of
 # ALL calls — matching the summary's "a callee not proven pure may allocate" default.
 # Purely additive (only adds roots; can never cause a UAF, at worst over-retains).
@@ -1604,8 +1595,6 @@ fn op_without_stack_reset(op: sprout_ir.IROp) -> sprout_ir.IROp =
 # ---------------------------------------------------------------------------
 # Seed heap_origin from function parameters.
 #
-# Filters by per-param IRType (added in BACKLOG.md:367 follow-up to close
-# the PR 2.3 "over-roots all params" gap noted previously in this comment).
 # IRTScalar params are skipped (Int/Bool/Char — never heap pointers);
 # IRTHeap and IRTUnknown params are seeded (heap or conservative).
 # The IRFunction param list holds bare source names, so the SSA name is built

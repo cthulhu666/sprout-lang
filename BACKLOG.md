@@ -2956,11 +2956,6 @@ acting.
   `long long` definitions; the Sprout-side gate no longer does. Delete the C, then
   `just c-runtime-test`. Not dead: `read_int_lines`, `string_join_newlines`,
   `sprout_gc_push_ptr_root`, `sprout_chan_make_*` (C tests or the scheduler call them).
-- [ ] `P3` **46 compiler comments cite `codegen.sprout`, deleted 2026-07-12 in `5f29b9da`.** Spread
-  over `ast_to_ir` (31), `ir_lowering` (7), `sprout_ir` (6), `type_kind` and `field_kinds` (1 each),
-  mostly as "mirrors codegen.sprout:<fn>" provenance notes whose target cannot be opened. They read
-  as live cross-references and send a reader looking for a file that is two months gone. Either
-  re-anchor each to the surviving definition or drop the citation; decide once and sweep.
 - [ ] `P3` **`ast_to_ir.sra_escape_ok_go` builds a free-variable Set per do-step to test one
   name.** Up to two full `compute_free_vars` Sets per step, only to ask whether `name` occurs. An
   early-exit "does `e` mention `name`" walk does the same job. Same family as #599.
