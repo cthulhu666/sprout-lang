@@ -241,7 +241,7 @@ rest relative to itself:
 | `bin/sproutd` | the REPL; finds `stdlib/` beside `bin/` and exports it as `SPROUT_STDLIB_ROOT` |
 | `libexec/sprout/compile_driver` | the stage-1 driver |
 | `lib/sprout/runtime/*.o` | the runtime, compiled once at install |
-| `stdlib/`, `runtime/` | sources; the REPL compiles `runtime/` per session |
+| `stdlib/`, `runtime/` | sources; the REPL compiles `runtime/` and caches the objects |
 
 `sprout` passes the file's directory as `--package-root`, links with `$SPROUT_CLANG` (the
 flake sets clang 22) or `clang` on `PATH`, and execs `run`'s binary from

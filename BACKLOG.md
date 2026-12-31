@@ -2548,6 +2548,12 @@ normative text in `docs/spec-v0.md` §5.8. Deferred, in the order they matter:
   resolve; the REPL says "not available while a file is loaded". Fix: a `session_instances` op
   that bundles under the session's root and open target. It needs a new C request builder in
   `runtime/sprout_runtime.c` and an `APPROVED_BUILTINS` entry. `docs/repl-load-v0.md`.
+- [ ] `P2` **Deleting a `:load`ed file breaks every later prompt expression, even `1 + 1`.** Each
+  session op opens the loaded file as an import, so the bundle fails with `cannot read`; only a
+  `:load` of another file recovers. `scripts/repl_smoke.sh` ("the session goes on after a failed
+  reload") should catch it, but `answer_has` looks for `2` anywhere, and the error quotes the
+  `mktemp` path, so it passes when that name holds a `2`. Fix: decide what a session does without
+  its file (`docs/repl-load-v0.md`), and match whole lines (`-x`) in that check.
 - [ ] `P3` **Tab completion does not offer the names of a loaded file.**
   `repl.unqualified_candidates` reads the session's own imports and declarations, not what `:load`
   opened, so a private function of the loaded file is callable but never offered. Fix: complete

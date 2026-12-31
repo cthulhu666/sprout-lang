@@ -42,7 +42,7 @@ fn dotfile_case(state: TestState, use_darwin: Bool) -> Unit !{IO} =
         assert_true(state, "write the stray file", is_ok(fs.write_text(rt_dir ++ "/._sprout_runtime.c", "this is not C\n")))
         assert_true(state, "write the IR", is_ok(fs.write_text(dir ++ "/eval.ll", trivial_main_ir)))
         match service.compile_runtime_and_link_eval(
-          intake, rt_dir, dir ++ "/eval.ll", dir ++ "/eval_bin", objs_dir, objs_ref, use_darwin) with
+          intake, rt_dir, dir ++ "/eval.ll", dir ++ "/eval_bin", objs_dir, objs_ref, Nothing, use_darwin) with
         | Ok _ -> assert_true(state, "a dot-prefixed .c file is not compiled", !fs.exists(objs_dir ++ "/._sprout_runtime.o"))
         | Err emsg ->
             do
@@ -76,33 +76,135 @@ fn stale_objects_case(state: TestState, use_darwin: Bool) -> Unit !{IO} =
         intake <- service.new_intake()
         copy_runtime(state, rt_dir)
         assert_true(state, "write the IR", is_ok(fs.write_text(ir_path, trivial_main_ir)))
-        let first = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, use_darwin)
+        let first = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, Nothing, use_darwin)
         assert_true(state, "the first link succeeds", is_ok(first))
         assert_true(state, "the IR is compiled to an object file of its own", fs.is_file(ir_path ++ ".o"))
         let recorded = ref_read(objs_ref)
         assert_true(state, "the runtime objects are recorded", is_just(recorded))
         assert_true(state, "write IR that does not compile", is_ok(fs.write_text(ir_path, not_ir)))
-        let bad_ir = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, use_darwin)
+        let bad_ir = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, Nothing, use_darwin)
         assert_true(state, "IR that does not compile fails", is_err(bad_ir))
         let kept = ref_read(objs_ref)
         assert_true(state, "unchanged sources and bad IR keep the objects", is_just(kept))
         match fs.read_text(rt_dir ++ "/sprout_runtime.c") with
         | Err _ -> assert_true(state, "read the runtime source", false)
         | Ok text -> assert_true(state, "edit a runtime source", is_ok(fs.write_text(rt_dir ++ "/sprout_runtime.c", text ++ "\n/* edited */\n")))
-        let bad_again = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, use_darwin)
+        let bad_again = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, Nothing, use_darwin)
         assert_true(state, "bad IR fails again", is_err(bad_again))
         let dropped = ref_read(objs_ref)
         assert_true(state, "a failed link after a source changed forgets the objects", is_nothing(dropped))
         assert_true(state, "write the IR again", is_ok(fs.write_text(ir_path, trivial_main_ir)))
-        let healed = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, use_darwin)
+        let healed = service.compile_runtime_and_link_eval(intake, rt_dir, ir_path, bin_path, objs_dir, objs_ref, Nothing, use_darwin)
         assert_true(state, "the next link compiles the runtime again and succeeds", is_ok(healed))
         let again = ref_read(objs_ref)
         assert_true(state, "the objects are recorded again", is_just(again))
         assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
 
+# A one-file runtime whose object depends on `probe.inc`, which the cache key does not cover (only
+# `.c` and `.h` files are hashed). With `#error` in it a compile fails, so a link that succeeds
+# used cached objects.
+fn write_probe_runtime(state: TestState, rt_dir: String) -> Unit !{IO} =
+  do
+    assert_true(state, "make the probe runtime dir", is_ok(fs.make_dir_all(rt_dir)))
+    write_probe_source(state, rt_dir, 0)
+    allow_compile(state, rt_dir)
+
+fn write_probe_source(state: TestState, rt_dir: String, version: Int) -> Unit !{IO} =
+  assert_true(state, "write the probe source", is_ok(fs.write_text(rt_dir ++ "/probe.c",
+    "#include \"probe.inc\"\nint sprout_probe(void) { return " ++ int_to_string(version) ++ "; }\n")))
+
+fn allow_compile(state: TestState, rt_dir: String) -> Unit !{IO} =
+  assert_true(state, "let the probe compile", is_ok(fs.write_text(rt_dir ++ "/probe.inc", "\n")))
+
+fn forbid_compile(state: TestState, rt_dir: String) -> Unit !{IO} =
+  assert_true(state, "stop the probe from compiling", is_ok(fs.write_text(rt_dir ++ "/probe.inc", "#error compiled\n")))
+
+# The link of a new session: nothing recorded and an objects dir of its own.
+fn new_session_link(dir: String, session: String, cache_root: Maybe String, use_darwin: Bool) -> Result String Unit !{IO} =
+  do
+    objs_ref <- ref_new(Nothing)
+    intake <- service.new_intake()
+    service.compile_runtime_and_link_eval(
+      intake, dir ++ "/runtime", dir ++ "/eval.ll", dir ++ "/eval_bin", dir ++ "/objs-" ++ session, objs_ref, cache_root, use_darwin)
+
+fn entry_names(cache: String) -> List String !{IO} =
+  match fs.list_dir(cache) with
+  | Ok names -> names
+  | Err _ -> Nil
+
+fn corrupt_entry(state: TestState, cache: String, name: String) -> Unit !{IO} =
+  assert_true(state, "overwrite a cached object", is_ok(fs.write_text(cache ++ "/" ++ name ++ "/probe.o", "not object code\n")))
+
+fn fill_cache(state: TestState, dir: String, cache: String, use_darwin: Bool, version: Int) -> Unit !{IO} =
+  if version > 10 then ()
+  else
+    do
+      write_probe_source(state, dir ++ "/runtime", version)
+      let linked = new_session_link(dir, "fill", Just(cache), use_darwin)
+      assert_true(state, "a changed source links", is_ok(linked))
+      fill_cache(state, dir, cache, use_darwin, version + 1)
+
+# The compiled runtime is kept between sessions, and is used only when it is what a compile would give.
+fn cache_case(state: TestState, use_darwin: Bool) -> Unit !{IO} =
+  match fs.make_temp_dir("sprout-eval-cache-") with
+  | Err e -> assert_true(state, "make a temp dir (" ++ fs.fs_error_message(e) ++ ")", false)
+  | Ok dir ->
+      do
+        let rt_dir = dir ++ "/runtime"
+        let cache = dir ++ "/cache/runtime-objs"
+        write_probe_runtime(state, rt_dir)
+        assert_true(state, "write the IR", is_ok(fs.write_text(dir ++ "/eval.ll", trivial_main_ir)))
+        let first = new_session_link(dir, "first", Just(cache), use_darwin)
+        assert_true(state, "the first session compiles the runtime", is_ok(first))
+        forbid_compile(state, rt_dir)
+        let second = new_session_link(dir, "second", Just(cache), use_darwin)
+        assert_true(state, "a second session uses the cached objects", is_ok(second))
+        let uncached = new_session_link(dir, "uncached", Nothing, use_darwin)
+        assert_true(state, "a session with no cache compiles", is_err(uncached))
+
+        list_each(\n -> corrupt_entry(state, cache, n), entry_names(cache))
+        let corrupt = new_session_link(dir, "corrupt", Just(cache), use_darwin)
+        assert_true(state, "a damaged cached object is not used", is_err(corrupt))
+        allow_compile(state, rt_dir)
+        let repaired = new_session_link(dir, "repaired", Just(cache), use_darwin)
+        assert_true(state, "a damaged entry costs one compile", is_ok(repaired))
+        forbid_compile(state, rt_dir)
+        let after_repair = new_session_link(dir, "after-repair", Just(cache), use_darwin)
+        assert_true(state, "the damaged entry was replaced", is_ok(after_repair))
+
+        write_probe_source(state, rt_dir, 1)
+        let changed = new_session_link(dir, "changed", Just(cache), use_darwin)
+        assert_true(state, "a changed source is not served from the cache", is_err(changed))
+
+        allow_compile(state, rt_dir)
+        fill_cache(state, dir, cache, use_darwin, 1)
+        entries <- entry_names(cache)
+        assert_true(state, "the cache keeps a bounded number of entries", list_length(entries) == 8)
+        forbid_compile(state, rt_dir)
+        let newest = new_session_link(dir, "newest", Just(cache), use_darwin)
+        assert_true(state, "the newest entry is among those kept", is_ok(newest))
+
+        # A file where the cache dir should be: the cache cannot be used, and the eval still works.
+        allow_compile(state, rt_dir)
+        assert_true(state, "write a file at the cache path", is_ok(fs.write_text(dir ++ "/blocked", "")))
+        let blocked = new_session_link(dir, "blocked", Just(dir ++ "/blocked"), use_darwin)
+        assert_true(state, "an unusable cache dir does not fail the eval", is_ok(blocked))
+        assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
+
+fn cache_root_cases(state: TestState) -> Unit !{IO} =
+  do
+    assert_true(state, "XDG_CACHE_HOME comes first",
+      service.runtime_cache_root(Just("/x"), Just("/h")) == Just("/x/sprout/runtime-objs"))
+    assert_true(state, "HOME is next", service.runtime_cache_root(Nothing, Just("/h")) == Just("/h/.cache/sprout/runtime-objs"))
+    assert_true(state, "an empty or relative XDG_CACHE_HOME is ignored",
+      service.runtime_cache_root(Just(""), Just("/h")) == Just("/h/.cache/sprout/runtime-objs")
+        && service.runtime_cache_root(Just("rel"), Just("/h")) == Just("/h/.cache/sprout/runtime-objs"))
+    assert_true(state, "with no absolute dir there is no cache", is_nothing(service.runtime_cache_root(Nothing, Just(""))))
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
+    cache_root_cases(state)
     have_clang <- clang_available()
     match have_clang with
     | false ->
@@ -127,7 +229,7 @@ fn main() -> Unit !{IO} =
                   # Match the IO-Result action directly: a `<-` do-bind would strip
                   # the Result wrapper (do-block Result-unwrap quirk).
                   match service.compile_runtime_and_link_eval(
-                    intake, "runtime", ir_path, bin_path, objs_dir, objs_ref, use_darwin) with
+                    intake, "runtime", ir_path, bin_path, objs_dir, objs_ref, Nothing, use_darwin) with
                   | Ok _ ->
                       assert_true(state, "eval path links the whole runtime (scheduler_park_on_fd resolves)", true)
                   | Err emsg ->
@@ -139,5 +241,6 @@ fn main() -> Unit !{IO} =
               assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
               dotfile_case(state, use_darwin)
               stale_objects_case(state, use_darwin)
+              cache_case(state, use_darwin)
 
     summary(state)

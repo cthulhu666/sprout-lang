@@ -629,7 +629,8 @@ fn type_of_in_env(src: String, expr: String, state: StartupState, env: CheckEnv)
 #      `eval_source_path` only names the buffer.
 #   4. Write the IR to `<scratch>/eval.ll`.
 #   5. Link IR against every runtime object (whole runtime/*.c) with clang, into
-#      `<scratch>/eval_bin`.
+#      `<scratch>/eval_bin`. The objects are compiled once and kept between sessions
+#      (`runtime_cache_root`).
 #   6. Execute the binary, capture stdout, return as a JSON array of lines. If stdin ends first,
 #      the binary is killed and the request gets an error (`run_child`).
 #
@@ -927,51 +928,180 @@ fn sorted_names_ending(dir: String, suffix: String) -> Result fs.FsError (List S
 fn object_name(c_name: String) -> String =
   string.drop_last(2, c_name) ++ ".o"
 
+# How the runtime is optimised; part of the cache key (`cache_entry`).
+let runtime_opt_flag: String = "-O2"
+
 fn compile_runtime_sources(intake: Ref Intake, rt_dir: String, objs_dir: String, c_names: List String) -> Result String Unit !{IO} =
   match c_names with
   | Nil -> Ok(())
   | Cons name rest ->
       let _ = try run_checked(intake, "runtime compile failed",
-                ["clang", "-c", fspath.join(rt_dir, name), "-O2", "-o", fspath.join(objs_dir, object_name(name))])
+                ["clang", "-c", fspath.join(rt_dir, name), runtime_opt_flag, "-o", fspath.join(objs_dir, object_name(name))])
       in compile_runtime_sources(intake, rt_dir, objs_dir, rest)
 
-# The runtime sources as hashable pieces: each file's name and size, then its bytes.
-fn source_pieces(rt_dir: String, names: List String, acc: List Builder) -> Result fs.FsError (List Builder) !{IO} =
+# The files `names` of `dir`, each with its content.
+fn read_named_files(dir: String, names: List String, acc: List (String, Bytes)) -> Result fs.FsError (List (String, Bytes)) !{IO} =
   match names with
   | Nil -> Ok(list_reverse(acc))
   | Cons name rest ->
-      let data = try fs.read_bytes(fspath.join(rt_dir, name))
-          head = bytes.from_string(name ++ " " ++ int_to_string(bytes.length(data)) ++ "\n")
-      in source_pieces(rt_dir, rest, Cons(bytes.builder_bytes(data), Cons(bytes.builder_bytes(head), acc)))
+      let data = try fs.read_bytes(fspath.join(dir, name))
+      in read_named_files(dir, rest, Cons((name, data), acc))
+
+fn write_named_files(dir: String, files: List (String, Bytes)) -> Result fs.FsError Unit !{IO} =
+  match files with
+  | Nil -> Ok(())
+  | Cons (name, data) rest ->
+      let _ = try fs.write_bytes(fspath.join(dir, name), data)
+      in write_named_files(dir, rest)
+
+# A file as hashable pieces: its name and size, then its bytes.
+fn file_pieces(file: (String, Bytes)) -> Builder =
+  let (name, data) = file
+      head = bytes.from_string(name ++ " " ++ int_to_string(bytes.length(data)) ++ "\n")
+  in bytes.builder_concat([bytes.builder_bytes(head), bytes.builder_bytes(data)])
+
+fn files_digest(files: List (String, Bytes)) -> String =
+  crypto.base64url_encode(crypto.sha256(bytes.builder_build(bytes.builder_concat(list_map(file_pieces, files)))))
 
 # A hash of the `.c` files `c_names` and every `.h` in `rt_dir`, names and contents. It tells
 # whether the runtime sources are still the ones the objects were compiled from.
 fn runtime_fingerprint(rt_dir: String, c_names: List String) -> Result String String !{IO} =
   let h_names = try fs_failure("runtime sources", sorted_names_ending(rt_dir, ".h"))
-      pieces = try fs_failure("runtime sources", source_pieces(rt_dir, sort_strings(list_append(c_names, h_names)), Nil))
-  in Ok(crypto.base64url_encode(crypto.sha256(bytes.builder_build(bytes.builder_concat(pieces)))))
+      files = try fs_failure("runtime sources", read_named_files(rt_dir, sort_strings(list_append(c_names, h_names)), Nil))
+  in Ok(files_digest(files))
 
-# Compile every runtime .c in `rt_dir` into its own object under `objs_dir`, and record the objects
-# in `objs_ref` once all of them are built. There is no `cd`: `rt_dir` may be relative, and then
-# resolves against the service's working directory.
-fn compile_runtime_objs(intake: Ref Intake, rt_dir: String, objs_dir: String,
-                        objs_ref: Ref (Maybe RuntimeObjects)) -> Result String RuntimeObjects !{IO} =
+# ---------------------------------------------------------------------------
+# The runtime object cache, shared by every service of the user. An entry is the directory
+# `<cache root>/<key>`: the objects, and a `digest` file that hashes them. A service copies an
+# entry into its own scratch dir and links the copy. The cache only saves time: when it cannot be
+# read or written, the runtime is compiled as if there were none.
+
+let max_cache_entries: Int = 8
+
+let cache_digest_name: String = "digest"
+
+# The cache dir under `$XDG_CACHE_HOME`, else under `$HOME/.cache`. An unset, empty or relative
+# value is ignored, as the XDG spec asks. `Nothing` means no cache; a shared temp dir is no
+# substitute, since another user could put objects there.
+export fn runtime_cache_root(xdg_cache_home: Maybe String, home: Maybe String) -> Maybe String =
+  match (absolute_dir(xdg_cache_home), absolute_dir(home)) with
+  | (Just cache, _) -> Just(fspath.join(cache, "sprout/runtime-objs"))
+  | (Nothing, Just dir) -> Just(fspath.join(dir, ".cache/sprout/runtime-objs"))
+  | (Nothing, Nothing) -> Nothing
+
+fn absolute_dir(value: Maybe String) -> Maybe String =
+  match value with
+  | Just dir -> if fspath.is_absolute(dir) then Just(dir) else Nothing
+  | Nothing -> Nothing
+
+# A value that is not valid UTF-8 counts as unset: it cannot name a cache dir here.
+fn env_text(name: String) -> Maybe String !{IO} =
+  result_with_default(Nothing, env.get(name))
+
+# The entry for these sources: they, the compiler and its flags decide what the objects are.
+# `clang --version` names the version, the target and the install dir. `Nothing` when there is no
+# cache or clang does not answer.
+fn cache_entry(intake: Ref Intake, cache_root: Maybe String, fingerprint: String) -> Maybe String !{IO} =
+  let Just root = cache_root else Nothing
+      Ok r = run_child(intake, "clang --version", ["clang", "--version"]) else Nothing
+      version = process.proc_stdout_or(r, "")
+      key = files_digest([("sources", bytes.from_string(fingerprint)),
+                          ("clang", bytes.from_string(version)),
+                          ("flags", bytes.from_string(runtime_opt_flag))])
+  in if process.proc_ok(r) && version != "" then Just(fspath.join(root, key)) else Nothing
+
+# Copy the entry's objects into `objs_dir`. False when there is no entry, or its objects are not
+# the ones its digest was made from.
+fn restore_objects(entry: String, o_names: List String, objs_dir: String) -> Bool !{IO} =
+  match (read_named_files(entry, o_names, Nil), fs.read_text(fspath.join(entry, cache_digest_name))) with
+  | (Ok files, Ok digest) -> digest == files_digest(files) && is_ok(write_named_files(objs_dir, files))
+  | _ -> false
+
+# Put the objects in the cache. The entry is written beside its place and renamed into it, so a
+# reader never sees half of one. An entry already there is damaged (it was not restored) or was
+# just made by another service; either way this one replaces it. The scratch dir's random name
+# keeps two services from staging in the same place.
+fn store_objects(entry: String, o_names: List String, objs_dir: String) -> Result fs.FsError Unit !{IO} =
+  let files = try read_named_files(objs_dir, o_names, Nil)
+      staged = entry ++ "." ++ fspath.basename(fspath.dirname(objs_dir))
+      _ = try fs.make_dir_all(staged)
+  in match publish_entry(staged, entry, files) with
+     | Ok _ -> prune_cache(fspath.dirname(entry), fspath.basename(entry))
+     | Err e ->
+         do
+           let _ = fs.remove_dir_all(staged)
+           Err(e)
+
+fn publish_entry(staged: String, entry: String, files: List (String, Bytes)) -> Result fs.FsError Unit !{IO} =
+  let _ = try write_named_files(staged, files)
+      _ = try fs.write_bytes(fspath.join(staged, cache_digest_name), bytes.from_string(files_digest(files)))
+      _ = try (if fs.exists(entry) then fs.remove_dir_all(entry) else Ok(()))
+  in fs.rename(staged, entry)
+
+# Remove the oldest entries over `max_cache_entries`, never `newest`, the one just stored.
+fn prune_cache(root: String, newest: String) -> Result fs.FsError Unit !{IO} =
+  let entries = try fs.read_dir(root)
+      others = sort(list_filter_map(\e -> dated_entry(newest, e), entries))
+  in remove_oldest(root, others, list_length(others) + 1 - max_cache_entries)
+
+fn dated_entry(newest: String, entry: (String, fs.Entry)) -> Maybe (Int, String) =
+  let (name, info) = entry
+  in if name == newest then Nothing else Just((fs.entry_mtime(info), name))
+
+fn remove_oldest(root: String, oldest_first: List (Int, String), count: Int) -> Result fs.FsError Unit !{IO} =
+  match oldest_first with
+  | Cons (_, name) rest ->
+      if count <= 0 then Ok(())
+      else
+        let _ = try fs.remove_dir_all(fspath.join(root, name))
+        in remove_oldest(root, rest, count - 1)
+  | Nil -> Ok(())
+
+# Compile the runtime into `objs_dir` and store the objects. Sources edited during the compile no
+# longer match `fingerprint`, and the objects are then not stored under it.
+fn compile_and_store(intake: Ref Intake, rt_dir: String, objs_dir: String, c_names: List String,
+                     fingerprint: String, entry: Maybe String) -> Result String Unit !{IO} =
+  let _ = try compile_runtime_sources(intake, rt_dir, objs_dir, c_names)
+  in match entry with
+     | Nothing -> Ok(())
+     | Just path ->
+         do
+           if runtime_fingerprint(rt_dir, c_names) == Ok(fingerprint)
+           then report_store(store_objects(path, list_map(object_name, c_names), objs_dir))
+           else ()
+           Ok(())
+
+fn report_store(stored: Result fs.FsError Unit) -> Unit !{IO} =
+  match stored with
+  | Ok _ -> ()
+  | Err e -> eprint("analysis service: runtime object cache: " ++ fs.fs_error_message(e))
+
+# Fill `objs_dir` with one object per runtime .c in `rt_dir`, from the cache or by compiling, and
+# record the objects in `objs_ref` once all of them are there. There is no `cd`: `rt_dir` may be
+# relative, and then resolves against the service's working directory.
+fn build_runtime_objs(intake: Ref Intake, rt_dir: String, objs_dir: String,
+                      objs_ref: Ref (Maybe RuntimeObjects), cache_root: Maybe String) -> Result String RuntimeObjects !{IO} =
   let c_names = try fs_failure("runtime compile failed", sorted_names_ending(rt_dir, ".c"))
       fingerprint = try runtime_fingerprint(rt_dir, c_names)
       _ = try fs_failure("runtime compile failed", fs.make_dir_all(objs_dir))
-      _ = try compile_runtime_sources(intake, rt_dir, objs_dir, c_names)
-      objects = RuntimeObjects(paths = list_map(\n -> fspath.join(objs_dir, object_name(n)), c_names),
+      o_names = list_map(object_name, c_names)
+      entry = cache_entry(intake, cache_root, fingerprint)
+      restored = match entry with
+                 | Just path -> restore_objects(path, o_names, objs_dir)
+                 | Nothing -> false
+      _ = try (if restored then Ok(()) else compile_and_store(intake, rt_dir, objs_dir, c_names, fingerprint, entry))
+      objects = RuntimeObjects(paths = list_map(\n -> fspath.join(objs_dir, n), o_names),
                                fingerprint = fingerprint)
   in do
        ref_write(objs_ref, Just(objects))
        Ok(objects)
 
-# The recorded objects, or the result of compiling them now.
+# The recorded objects, or the result of building them now.
 fn ensure_runtime_objs(intake: Ref Intake, rt_dir: String, objs_dir: String,
-                       objs_ref: Ref (Maybe RuntimeObjects)) -> Result String RuntimeObjects !{IO} =
+                       objs_ref: Ref (Maybe RuntimeObjects), cache_root: Maybe String) -> Result String RuntimeObjects !{IO} =
   match ref_read(objs_ref) with
   | Just objects -> Ok(objects)
-  | Nothing -> compile_runtime_objs(intake, rt_dir, objs_dir, objs_ref)
+  | Nothing -> build_runtime_objs(intake, rt_dir, objs_dir, objs_ref, cache_root)
 
 fn all_exist(paths: List String) -> Bool !{IO} =
   match paths with
@@ -1002,14 +1132,14 @@ fn link_eval(intake: Ref Intake, ir_path: String, objs: List String, bin_path: S
   in run_checked(intake, "clang link failed",
        concat_all([["clang", eval_obj], objs, frameworks, ["-o", bin_path]]))
 
-# Compile the full runtime into `objs_dir` (once: `objs_ref` holds the objects after that) and
-# link `ir_path` against every runtime object into `bin_path`.  Exported so a
+# Put the full runtime's objects in `objs_dir` (once: `objs_ref` holds them after that), from the
+# cache at `cache_root` when it has them, and link `ir_path` against every runtime object into `bin_path`.  Exported so a
 # regression test can drive the real link path: linking only sprout_runtime.o
 # leaves scheduler_park_on_fd (defined in sprout_scheduler.c) undefined.
 export fn compile_runtime_and_link_eval(
     intake: Ref Intake, rt_dir: String, ir_path: String, bin_path: String, objs_dir: String,
-    objs_ref: Ref (Maybe RuntimeObjects), use_darwin: Bool) -> Result String Unit !{IO} =
-  let objects = try ensure_runtime_objs(intake, rt_dir, objs_dir, objs_ref)
+    objs_ref: Ref (Maybe RuntimeObjects), cache_root: Maybe String, use_darwin: Bool) -> Result String Unit !{IO} =
+  let objects = try ensure_runtime_objs(intake, rt_dir, objs_dir, objs_ref, cache_root)
   in match link_eval(intake, ir_path, objects.paths, bin_path, use_darwin) with
      | Ok _ -> Ok(())
      | Err msg ->
@@ -1105,7 +1235,8 @@ fn link_and_run_eval(ir_result: compiler.IrFullResult, state: StartupState) -> j
         else Err msg -> error_response("eval_expr_in_source: " ++ msg)
       Ok _ = compile_runtime_and_link_eval(
                state_intake_ref(state), runtime_dir(state_stdlib_root(state)), ir_path, bin_path,
-               fspath.join(scratch.dir, "objs"), scratch.objects, use_darwin)
+               fspath.join(scratch.dir, "objs"), scratch.objects,
+               runtime_cache_root(env_text("XDG_CACHE_HOME"), env_text("HOME")), use_darwin)
         else Err msg -> error_response("eval_expr_in_source: " ++ msg)
   in run_eval_binary(state_intake_ref(state), bin_path)
 
