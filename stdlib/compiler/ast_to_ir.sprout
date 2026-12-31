@@ -37,22 +37,18 @@ import stdlib.sort (sort_by)
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# Free-variable computation helpers (mirrored from codegen.sprout — not
-# exported there, so duplicated here; follow-up cleanup: move to a shared
-# typed_ast_utils module).
+# Free-variable computation helpers.
 #
 # compute_free_vars(expr, bound) -> Set String
 #   A name is FREE if it appears as TVar and is not in `bound` (lambda params /
 #   enclosing function params at this nesting level).
 #   For TLambda sub-expressions the lambda's own params are added to `bound`
 #   before recursing into the body.
-#   Top-level names are NOT excluded. Excluding them was WRONG: an enclosing parameter that collides with
-#   a top-level fn name (e.g. `body` in `with_timeout(ms, body)` when the program
-#   also defines `fn body`) would be dropped from the free set, hence never
-#   captured, then re-resolved inside the lifted lambda to the top-level fn and
-#   eta-expanded — a silent miscompile. The sole caller filters the result through
-#   `filter_capturable` (params ∪ captures), which already drops genuine globals,
-#   so the top_level exclusion was redundant everywhere except at a collision.
+#   Top-level names are NOT excluded, and must not be: an enclosing parameter may
+#   share a top-level fn's name (`body` in `with_timeout(ms, body)` beside a
+#   `fn body`). Dropping it here would leave it uncaptured, and the lifted lambda
+#   would silently call the top-level fn instead. `filter_capturable`
+#   (params ∪ captures) is what drops genuine globals.
 # O(n * log(n)) where n = number of TVar nodes.
 
 # O(n * log(n)).
@@ -207,12 +203,7 @@ fn build_top_level_fn_set(decls: List typed_ast.TypedDecl) -> Set String =
           set_insert(name, build_top_level_fn_set(rest))
       | typed_ast.TExternFnDecl name _ _ _ ->
           set_insert(name, build_top_level_fn_set(rest))
-      # FIX R4#4: TLetDecl names are top-level and must not be treated as free
-      # variables inside nested lambdas. Adding them here prevents compute_free_vars
-      # from classifying them as captures (filter_capturable drops them because
-      # they appear in top_level but not in params).
-      # NOTE: TVar resolution for top-level let names still requires a follow-up
-      # decision — see T20 gap note in final review report.
+      # A top-level `let` is a global name too, never a capture.
       | typed_ast.TLetDecl name _ ->
           set_insert(name, build_top_level_fn_set(rest))
       | _ -> build_top_level_fn_set(rest)
@@ -325,7 +316,7 @@ fn param_irtype_pair(table: type_kind.TransparentTable, p: ast.Param) -> (String
 # Build the IRLoadEnvSlot ops for the lifted lambda entry block.
 # Each free var at index i gets: IRLoadEnvSlot(temp base+i, "%p$env$", i+1, kind).
 # (Slot 0 is the code pointer; captures start at slot 1.)
-# FIX R4#7: accepts a `kinds` list (parallel to frees) for scalar vs heap.
+# `kinds` is parallel to `frees`: scalar vs heap, for ir_rooting.
 # O(n).
 fn build_load_env_ops(frees: List String, kinds: List sprout_ir.IRType, base_idx: Int) -> List sprout_ir.IROp =
   build_load_env_ops_go(frees, kinds, base_idx, 0)
@@ -344,124 +335,60 @@ fn build_load_env_ops_go(frees: List String, kinds: List sprout_ir.IRType, base_
                build_load_env_ops_go(rest_frees, rest_kinds, base_idx, i + 1))
 
 # ---------------------------------------------------------------------------
-# Constructor table — name → (tag, actual_arity, max_arity_of_owning_ADT).
+# Constructor table — name → sprout_ir.CtorInfo (fields documented there).
 #
-# Built once at program-translation entry by mirroring
-# `build_ctor_sigs_from_decls` in `codegen.sprout`: tags are assigned
-# sequentially across all `TPassThrough (TypeDecl …)` declarations in
-# program order, starting from 0.  Matching codegen's numbering exactly is
-# load-bearing: it lets the legacy and IR codegen paths be cross-checked.
-#
-# `actual_arity` is the number of fields of this specific constructor.
-# It is used to validate ctor application arity (Bug B fix) and to guard
-# bare TVar references to non-zero-arity ctors (Bug A fix).
-#
-# `max_arity_of_owning_ADT` is the largest field-count among the ADT's
-# constructors.  `cpr_width_for_type_expr` in codegen.sprout classifies an
-# ADT as CPR-eligible when this is 1 or 2 (yielding unboxed widths 2 and 3
-# respectively).  Currently unused by ast_to_ir (M3 PR 2 routes CPR-eligible
-# ctors through the boxed path); reserved for PR 2b which will use it to
-# choose between boxed and sret lowering at the IRMakeCprCtor site.
+# Built once at program-translation entry. Tags are assigned sequentially across
+# the program's type and record declarations in program order, starting from 0.
 
 # ---------------------------------------------------------------------------
 # AST → Sprout-IR translator.
 # ---------------------------------------------------------------------------
 #
-# Milestone 1, PR 1.5 (see docs/gc-rooting-model-c-plan-2026-06-02.md).
+# Lowers the typed AST, after dictionary-passing lowering, to Sprout-IR. Every Sprout
+# value is an i64 (see llvm_ret_type). A construct with no lowering returns Err
+# with a message: the translator never silently produces wrong IR.
 #
-# Supports the scalar subset of Sprout used for the IR-codegen bring-up:
-#   - fn foo() -> Int = <intlit>            → IRConst + IRRet
-#   - fn id(x: Int) -> Int = x              → IRRet "%p$x" (parameter reference)
-#   - fn add1(x: Int) -> Int = x + 1        → IRConst, IRCheckedArith, IRRet
-#   - fn sub1, mul2 — likewise for Sub / Mul
-#     (IRIAdd/IRISub/IRIMul have no construction site: bigint-v0 Stage 1 routes
-#     every Int `+`/`-`/`*` through IRCheckedArith instead.)
-#   - fn is_zero(x: Int) -> Bool = x == 0   → IRConst, IRICmp, IRRet
-#     (all named SSA values at function boundaries are i64 per
-#     /code-review fix #2. IRICmp's lowering produces an i1 that LLVM
-#     accepts as the IRRet operand only when the function ret_ty is i1;
-#     because llvm_ret_type returns i64 unconditionally, Bool-returning
-#     functions whose body ends in a comparison currently rely on the
-#     fact that comparison-ending function bodies aren't yet exercised
-#     by translator-driven tests. /code-review-v2 finding #3 tracks the
-#     IRZext insertion that will close this case.)
-#     (and the rest of the comparison family: !=, <, <=, >, >=)
-#   - fn abs(x: Int) -> Int = if x < 0 then 0 - x else x
-#       → IRICmp, IRCondBr, then-block, else-block, IRPhi, IRRet
-#   - nested if-then-else, with each branch contributing its own blocks.
-#   - direct calls: fn f(x: Int) -> Int = g(x + 1)  →  IRCall site after
-#     arg eval; method / closure / typeclass dispatch are out of scope at
-#     this milestone and produce a clear Err.
-#   - self-recursive scalar calls: fn fact(n) = if n == 0 then 1 else n * fact(n - 1).
-#     Recursion needs no special handling — the callee name `fact` is just
-#     the TVar inside the TCall.
-#
-# The user-declared `main` function is special-cased here.  Its LLVM
-# calling convention (i32 @main(i32, ptr)) differs from Sprout fns, and
-# ir_lowering emits a synthetic shim for it that ignores the user body.
-# That synthetic shim is silent: if the user wrote a non-trivial main
-# body (e.g. one that calls print), the shim would still emit a no-op
-# binary and the user would be confused.  To prevent that, translate_decl
-# REJECTS any main whose body is not literally the unit literal `()`.
-# A trivially-Unit main is skipped (Ok Nothing); any other main body
-# returns Err with a clear message.
-#
-# Any other AST construct returns Err with a clear message — we never
-# silently produce wrong IR.
+# The entry module's `main` is special-cased in translate_decl_with_idx: the C
+# `@main` is ir_lowering.main_shim, which calls the user's body under another name.
 #
 # ---------------------------------------------------------------------------
-# translate_expr contract (PR 1.4)
+# translate_expr contract
 # ---------------------------------------------------------------------------
 #
-# Multi-block-aware expression translator.  The signature is:
+# An expression may span blocks, so the open block is threaded through:
 #
-#   translate_expr(expr, params, ctors, idx, cur_label, cur_ops) ->
-#     Result String (List IRBlock, String, List IROp, String, Int)
-#                    completed-blocks, new-cur-label, new-cur-ops,
-#                    result-name, next-idx
+#   translate_expr(expr, params, env, idx, cur_label, cur_ops, captures) ->
+#     Result String (completed-blocks, new-cur-label, new-cur-ops, result-name, next-idx)
 #
 # Inputs:
-#   cur_label  — the label of the block currently being assembled (e.g.
-#                "entry" at the function start, or a fresh join-label after
-#                a previous if).
-#   cur_ops    — the ops accumulated so far for cur_label (in forward
-#                order).  Pure expressions append to it; control-flow
-#                constructs seal it into a completed block and start a new
-#                "current" block.
+#   params      — names of the enclosing function's parameters.
+#   env         — TxEnv: per-program tables plus the per-user-fn lifted-lambda
+#                 accumulator; nested lambdas share it and stay flat.
+#   idx         — the fresh-name counter.
+#   cur_label   — the label of the block being assembled.
+#   cur_ops     — the ops accumulated so far for cur_label. Pure expressions append
+#                 to it; control flow seals it into a completed block and opens a
+#                 new current one.
+#   captures    — source name → SSA name, for names bound inside the function:
+#                 env slots of a lifted lambda, `let`, pattern and do binders.
 #
 # Outputs:
-#   completed-blocks — any blocks introduced by this sub-expression that
-#                are NOT the current one.  These are FULLY SEALED — each
-#                ends with IRBr or IRCondBr.  Order is the order they
-#                should appear in the function (then before else before
-#                join, for the if-case).
-#   new-cur-label, new-cur-ops — the block label and forward-ordered ops
-#                that the caller continues appending to.  For a pure
-#                expression this is just (cur_label, cur_ops ++ new_ops).
-#                For an if-expression this is the freshly-started join
-#                block, whose first op is the merging IRPhi.
-#   result-name — the value-name (with '%' prefix) holding the expression's
-#                result.  For an if this is the phi's result-name.
+#   completed-blocks — blocks this sub-expression introduced, in function order and
+#                 fully sealed (each ends in a terminator). Never the current one.
+#   new-cur-label, new-cur-ops — the block the caller continues appending to. After
+#                 an `if` it is the join block, whose first op is the merging IRPhi.
+#   result-name — the value-name (with '%' prefix) holding the result.
 #   next-idx    — the updated fresh-name counter.
 #
-# Invariant: the function-level driver (translate_body) is responsible for
-# sealing the final "current" block with IRRet and collecting the produced
-# (List IRBlock).  Sub-expressions never emit IRRet.
-
-# field_kinds helpers (ctor_field_kind, ctor_field_kinds_string,
-# field_kind_char_to_irtype, fk_at) and their leaf utilities moved to
-# stdlib.compiler.field_kinds (/code-review fix #10). Call sites below
-# use fk.* prefix.
+# Invariant: the function-level driver (translate_body) seals the final current
+# block with IRRet. Sub-expressions never emit IRRet.
 
 # ---------------------------------------------------------------------------
-# Build the ctor-table by walking program declarations once.  Tag assignment
-# mirrors `register_ctors` in codegen.sprout exactly: sequential across all
-# TPassThrough (TypeDecl _) declarations in program order, starting at 0.
+# Build the ctor-table by walking program declarations once.
 #
-# Returns both the lookup dict (3-tuple, no field_kinds needed for dispatch)
-# and the flat CtorReg list (with field_kinds) used by ir_lowering for
-# @sprout_register_ctor emission.  Every ctor is registered — both boxed and
-# CPR-eligible — so the runtime's find_ctor(tag) never returns NULL.
+# Returns both the lookup dict and the flat CtorReg list used by ir_lowering for
+# @sprout_register_ctor emission.  Every sum constructor is registered, so the
+# runtime's find_ctor(tag) never returns NULL for one.
 # cenv = (class_order, super_map): class→methods and class→direct-supers, in
 # declaration order. Threaded so register_ctor_entries can size a constrained
 # existential's packed witness fields via types.witness_slots_for_class (the SAME
@@ -502,7 +429,7 @@ fn build_ctor_table_acc(decls: List typed_ast.TypedDecl, table: type_kind.Transp
                                      acc, regs, cenv) with
           | Err msg -> Err(msg)
           | Ok (acc1, new_tag, regs1) -> build_ctor_table_acc(rest, table, new_tag, acc1, regs1, cenv)
-      # Wrap types: synthetic ctor with tag sentinel -1 (mirrors codegen.sprout wrap_tag() = -1).
+      # Wrap types: synthetic ctor with tag sentinel -1.
       # Not added to regs — wrap types have no runtime allocation or tag.
       # next_tag is not incremented: wrap consumes no numeric tag slot.
       | typed_ast.TPassThrough (ast.WrapDecl type_name _ inner _ mult _ _) ->
@@ -627,13 +554,8 @@ fn register_ctor_entries(ctors: List ast.TypeConstructor, table: type_kind.Trans
           register_ctor_one(ctor_name, ctor_args, witness_slot_count(exist_constraints, cenv),
                             rest, table, next_tag, max_ar, sole, linear, type_name, acc, regs, cenv)
 
-# /code-review fix #9: helper that computes arity and fks ONCE per ctor.
-# Without this, register_ctor_entries called list_length(ctor_args) and
-# ctor_field_kinds_string(ctor_args) twice each (one pair for the dict
-# tuple, one for CtorReg) — doubled traversal/allocation with no benefit.
-# Sprout's `where` clauses don't see names bound by inner match arms, so
-# we factor the duplicate computation into this helper where the where
-# binding is visible to the call body.
+# One constructor: a function of its own so `arity` and `fks`, each used in both the
+# CtorInfo and the CtorReg, are computed once.
 fn register_ctor_one(ctor_name: String, ctor_args: List ast.TypeExpr, witness_slots: Int,
                      rest: List ast.TypeConstructor, table: type_kind.TransparentTable,
                      next_tag: Int, max_ar: Int,
@@ -1047,38 +969,22 @@ fn is_int_or_char_type(t: types.Type) -> Bool =
   is_int_type(t) || is_char_type(t)
 
 # True iff t is a Maybe type (TApp (TConst "Maybe") _).
-# Mirrors codegen.sprout:is_maybe_type; duplicated here because codegen
-# does not export it.
 fn is_maybe_type(t: types.Type) -> Bool =
   match t with
   | types.TApp (types.TConst name) _ -> types.type_id_name(name) == "Maybe"
   | _ -> false
 
 # True iff t is a List type (TApp (TConst "List") _).
-# Mirrors codegen.sprout:is_list_type; duplicated here because codegen
-# does not export it.
 fn is_list_type(t: types.Type) -> Bool =
   match t with
   | types.TApp (types.TConst name) _ -> types.type_id_name(name) == "List"
   | _ -> false
 
 
-# Map an inferred return type to the LLVM type used for `define`/`ret`.
-# PR 1.3 only emits i64 (Int) and i1 (Bool); anything else falls back to i64
-# but the translator will already have rejected unsupported bodies before
-# we get here.
-# /code-review fix #2: all SSA values flow as i64 at function boundaries.
-# Bool values use i64 encoding (0 or 1), not i1. Reasons:
-#   - lower_params unconditionally emits 'i64 %p' for every parameter,
-#     so any function with a Bool parameter would otherwise have a
-#     parameter SSA name typed i64 in the signature but used as i1 in
-#     the body (e.g. in match arm tests) — invalid LLVM IR.
-#   - lower_call_args unconditionally emits 'i64 <arg>' for every call
-#     argument, so Bool return values must also be i64 to round-trip.
-# The i1 representation only appears as the implicit result of icmp /
-# the cond operand of br i1, both of which are local to a block.
-# LLVM return-type string for IRPhi / IRFunction fields — always i64 under the
-# uniform-value ABI.
+# The LLVM type of a value of type `t` at a `define`, `ret` or phi: i64 for every
+# type, Bool included (0 or 1). Parameters and call arguments are always emitted as
+# i64, so an i1 Bool would mismatch the signature. i1 appears only as the result of
+# an icmp and the operand of `br i1`, both local to a block.
 fn llvm_ret_type(t: types.Type) -> String =
   "i64"
 
@@ -1098,17 +1004,8 @@ fn ret_irtype(table: type_kind.TransparentTable, t: types.Type) -> sprout_ir.IRT
 # with a generic arity mismatch.
 let closure_arity_any: Int = 262143
 
-# Translate a TypedExpr in a multi-block-aware fashion.  See the contract
-# block at the top of this file for the full signature description.
-#
-# Returns: (completed-blocks, new-cur-label, new-cur-ops, result-name, next-idx)
-#
-# PR 2.4 threading additions (all read-only or write-only side-channels):
-#   captures   — Dict String — maps a free var's source name to the SSA name
-#                produced by IRLoadEnvSlot in the enclosing lifted body.
-#                Empty dict_empty() for top-level user fns.
-#   env        — TxEnv — per-program tables plus the per-user-fn lifted-lambda
-#                accumulator; nested lambdas share it and stay flat.
+# Translate a TypedExpr. The contract block at the top of this file describes the
+# parameters and the result.
 fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                   env: TxEnv, idx: Int,
                   cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
@@ -1137,9 +1034,6 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
           else
             match dict_get(name, env.prog.ctors) with
             | Just entry ->
-                # M3 PR 2: CPR-eligible ctors route through the same boxed
-                # allocation path as non-CPR ctors (@sprout_alloc_obj).
-                # The unboxing sret optimization lands in PR 2b.
                 if entry.arity == 0
                 then translate_zero_arity_ctor(name, entry.tag, idx, cur_label, cur_ops)
                 # Unreachable from source: infer's value_ref_eta rewrites a bare
@@ -1150,9 +1044,8 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                 # value with no code pointer.
                 else Err("ast_to_ir: internal: bare reference to non-zero-arity ctor '" ++ name ++ "' survived eta-expansion in infer")
             | Nothing ->
-                # M3 PR 5: top-level `let x = expr` declarations are stored in
-                # LLVM globals; TVar references load from the global slot.
-                # Mirrors codegen.sprout's `load i64, ptr @<name>` emission.
+                # Top-level `let x = expr` declarations are stored in LLVM globals;
+                # TVar references load from the global slot.
                 if set_member(name, env.prog.let_names)
                 then Ok((Nil, cur_label,
                           list_builder_add(sprout_ir.IRLoadGlobal(fresh_name(idx), name), cur_ops),
@@ -1162,7 +1055,7 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                 else if dict_member(name, env.prog.ops)
                 then translate_op_value(name, env, idx, cur_label, cur_ops)
                 else
-                  # M3 PR 6: top-level fn reference (eta-expansion).
+                  # Top-level fn reference (eta-expansion).
                   # Synthesize a wrapper IRFunction that takes Sprout's closure ABI signature
                   # (i64 env + N user args) and forwards to the original fn,
                   # then emit IRMkClosure to package the wrapper as a value.
@@ -1200,26 +1093,18 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
                       # before lowering. `lowering` mints `__unresolved_<Class>...`
                       # TVars for inner typeclass dicts whose type var is free
                       # (e.g. `ToString a` for `to_string(Empty)`, `Empty : Box a`).
-                      # Such a dict is provably never invoked: it goes unresolved
-                      # iff its type var is free iff no value of that type is present
-                      # iff the method body never reaches the dict. Null-fill with
-                      # `i64 0`, matching the unresolved-dict slot direct codegen emits.
-                      # Every OTHER unknown name stays a hard error — keeping this
-                      # path stricter than direct codegen, a backstop for future
-                      # compiler regressions.
+                      # Such a dict should never be invoked: its type var is free
+                      # only when no value of that type is present, so the method
+                      # body never reaches it.
+                      # Every OTHER unknown name is a hard error, a backstop for
+                      # compiler bugs.
                       if string.starts_with("__unresolved_", name)
                       then
-                        # Poison the unresolved dict instead of null-filling it.
-                        # The slot is provably dead for the legitimate free-tyvar
-                        # case (the method body never reaches it), so the poison
-                        # is inert there.  But the "never invoked" invariant has
-                        # been violated before (the missing-superclass SIGSEGV,
-                        # PR #268); a bare `i64 0` turns any future violation into
-                        # a SILENT crash when the null dict is applied.  Emit a
-                        # closure whose code pointer PANICS on apply, naming the
-                        # dictionary and its call site — mirroring the eta-wrapper
-                        # synthesis above.
-                        # Reuses @panic (IRPanic); no runtime change, no builtin.
+                        # Poison the dict instead of null-filling it. For a free type
+                        # var the slot is dead and the poison inert. If a compiler bug
+                        # ever does reach it, `i64 0` would be a silent crash; this
+                        # closure's code pointer PANICS on apply, naming the
+                        # dictionary and its call site.
                         do
                           ctr <- ref_read(env.prog.lambda_ctr_ref)
                           ref_write(env.prog.lambda_ctr_ref, ctr + 1)
@@ -1243,10 +1128,7 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
       translate_call(callee, args, ty, params, env, idx, cur_label, cur_ops,
                      captures)
   | typed_ast.TBool b _ _ ->
-      # /code-review fix #2: Bool uses i64 encoding uniformly through the
-      # IR (0 or 1). The earlier IRConstBool emitted 'add i1 0, N' which
-      # mismatched the i64-typed function parameter SSA produced by
-      # lower_params when a Bool param was matched on.
+      # Bool is an i64 (0 or 1), like every other value: see llvm_ret_type.
       Ok((Nil, cur_label,
            list_builder_add(sprout_ir.IRConst(fresh_name(idx),
                                                        if b then 1 else 0), cur_ops),
@@ -1263,17 +1145,15 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
            list_builder_add(sprout_ir.IRConst(fresh_name(idx), ch), cur_ops),
            fresh_name(idx), idx + 1))
   | typed_ast.TUnit _ _ ->
-      # Direct codegen convention: Unit has no meaningful value; emit i64 0
-      # sentinel (mirrors codegen.sprout val_make(ll_i64(), "0")).  The
-      # callee's parameter slot is filled; the value is never observed.
+      # Unit has no meaningful value; emit an i64 0 sentinel.  The callee's
+      # parameter slot is filled; the value is never observed.
       Ok((Nil, cur_label,
            list_builder_add(sprout_ir.IRConst(fresh_name(idx), 0), cur_ops),
            fresh_name(idx), idx + 1))
   | typed_ast.TTuple items _ _ ->
-      # M3 PR 7: tuple construction.  Translate each element in left-to-right
-      # order, then emit IRMakeTuple which lowers to sprout_alloc_tuple_blob
-      # + N per-element GEP+store.  Result is the heap-allocated blob's i64
-      # pointer.  Mirrors codegen.sprout:940-968.
+      # Tuple construction.  Translate each element in left-to-right order, then
+      # emit IRMakeTuple which lowers to sprout_alloc_tuple_blob + N per-element
+      # GEP+store.  Result is the heap-allocated blob's i64 pointer.
       translate_tuple_items(items, params, env, idx, cur_label, cur_ops, Nil, Nil,
                             captures)
   | typed_ast.TMatch scrut arms match_ty _ ->
@@ -1284,15 +1164,15 @@ fn translate_expr(expr: typed_ast.TypedExpr, params: List String,
   | typed_ast.TLambda lparams body _ _ ->
       translate_lambda(lparams, body, params, env, idx, cur_label, cur_ops, captures)
   | typed_ast.TUnary op operand _ pos ->
-      # Parser produces TUnary "!" (boolean negation, parser.sprout:665) and
-      # TUnary "-" (arithmetic negation, parser.sprout:661).  No other unary ops.
+      # The parser produces TUnary "!" (boolean negation) and TUnary "-"
+      # (arithmetic negation).  No other unary ops.
       # !x lowers to IRBoolNot (`xor i64 %x, 1`).  -x lowers to IRFNeg (`fneg
       # double`) for Double (negating a double's i64 bit-pattern with `sub`
-      # would corrupt it, so dispatch on type), or — bigint-v0 Stage 1,
-      # docs/bigint-v0.md §5.1 — an overflow-checked `0 - %x` for Int
-      # (IRCheckedArith "ssub" via finish_checked_arith, reusing the same
-      # guard as binary `-`; INT_MIN is the one Int with no positive
-      # counterpart, so plain IRINeg would silently wrap it back to itself).
+      # would corrupt it, so dispatch on type), or, for Int, to an
+      # overflow-checked `0 - %x` (docs/bigint-v0.md §5.1: IRCheckedArith "ssub"
+      # via finish_checked_arith, the same guard as binary `-`; INT_MIN is the one
+      # Int with no positive counterpart, so plain IRINeg would silently wrap it
+      # back to itself).
       do
         (oblocks, ocur_lbl, ocur_ops, o_name, idx1) <-
           translate_expr(operand, params, env, idx, cur_label, cur_ops, captures)
@@ -1416,27 +1296,21 @@ fn field_index(names: List String, field: String, i: Int) -> Maybe Int =
   | Cons nm rest -> if nm == field then Just(i) else field_index(rest, field, i + 1)
 
 # ---------------------------------------------------------------------------
-# translate_do — M3 PR 11
+# translate_do
 # ---------------------------------------------------------------------------
 #
 # Lower a TDo step list into the flat SSA / block stream used throughout
-# this translator.  Mirrors codegen.sprout's emit_do for the three pure-IO
-# step kinds.  Maybe/Result bind is deferred (it requires multi-block phi
-# merge; those arms are guarded by a clear Err for now).
+# this translator.  Returns what translate_expr returns.
 #
-# Signature matches translate_expr: returns
-#   (completed_blocks, cur_label, cur_ops, result_ssa, next_idx)
-#
-# Step semantics (mirrors codegen.sprout:emit_do):
+# Step semantics:
 #   TDoExprStep e      — emit e for side-effects; if last step the result IS
 #                        the do-block value; otherwise discard result.
 #   TDoLetStep name e  — emit e, bind name → SSA in captures; recurse; rest
 #                        provides the do-block value.
-#   TDoBindStep pat e m — PlainBind: emit e; bind VarPattern/Wildcard directly
-#                        to the i64 SSA result; recurse.  MaybeBind/ResultBind
+#   TDoBindStep pat e m — PlainBind: emit e; bind the pattern to the i64 SSA result
+#                        (do_bind_captures); recurse.  MaybeBind/ResultBind
 #                        route to translate_do_bind_short.
-#   Nil                — emit IRConst 0 (unit sentinel; mirrors codegen
-#                        zero_val / val_make(ll_i64(), "0")).
+#   Nil                — emit IRConst 0 (unit sentinel).
 #
 # The ordinary (boxed) do-expr-step: last step → its value is the do value; non-last → emit for
 # side-effects then continue. Factored so the SRA-consumer path reuses it with a substituted
@@ -1846,22 +1720,22 @@ fn find_capture_type(expr: typed_ast.TypedExpr, name: String) -> Maybe types.Typ
   | typed_ast.TCall callee args _ _ ->
       find_capture_type_list(Cons(callee, args), name)
   | typed_ast.TLambda lparams body _ _ ->
-      # FIX R4#1: if `name` is shadowed by the inner lambda's own param, stop —
-      # the inner body's TVar resolves to the param, not the outer capture.
+      # If `name` is shadowed by the inner lambda's own param, stop — the inner
+      # body's TVar resolves to the param, not the outer capture.
       if param_known(name, ast.param_names(lparams))
       then Nothing
       else find_capture_type(body, name)
   | typed_ast.TRange s e _ _ ->
       find_capture_type_list([s, e], name)
   | typed_ast.TDo steps _ _ ->
-      # FIX R4#6: mirror compute_free_vars_do_steps; walk steps threading shadow info.
+      # Mirror compute_free_vars_do_steps; walk steps threading shadow info.
       find_capture_type_do_steps(steps, name)
   | typed_ast.TDict _ _ _ _ -> Nothing
   | typed_ast.TMethodRef _ _ _ _ _ -> panic("ast_to_ir.find_capture_type: TMethodRef survived lowering (internal error)")
   | typed_ast.TRecord _ fields _ _ ->
       find_capture_type_fields(fields, name)
   | typed_ast.TMatch scrut arms _ _ ->
-      # FIX R4#6: mirror compute_free_vars_match_arms; walk arm bodies with pattern shadowing.
+      # Mirror compute_free_vars_match_arms; walk arm bodies with pattern shadowing.
       match find_capture_type(scrut, name) with
       | Just t -> Just(t)
       | Nothing -> find_capture_type_match_arms(arms, name)
@@ -1893,7 +1767,7 @@ fn find_capture_type_field(field: typed_ast.TypedRecordField, name: String) -> M
   match field with
   | typed_ast.TypedRecordField _ e -> find_capture_type(e, name)
 
-# FIX R4#6: walk TMatch arms, respecting pattern shadowing.
+# Walk TMatch arms, respecting pattern shadowing.
 # If the arm pattern binds `name`, skip the arm body (the reference resolves
 # to the pattern variable, not the outer capture).
 # O(n * k) where n = arm count, k = arm body size.
@@ -1910,7 +1784,7 @@ fn find_capture_type_match_arms(arms: List typed_ast.TypedMatchBranch, name: Str
             | Just t -> Just(t)
             | Nothing -> find_capture_type_match_arms(rest, name)
 
-# FIX R4#6: walk TDo steps, threading shadow information left-to-right.
+# Walk TDo steps, threading shadow information left-to-right.
 # TDoBindStep and TDoLetStep add new names to the shadowed set; once `name`
 # is bound in a step, stop searching subsequent steps (mirroring
 # compute_free_vars_do_steps which removes a newly-bound name from free vars).
@@ -2353,20 +2227,17 @@ fn branch_capture_loads(own: List String, body: typed_ast.TypedExpr, table: type
                                         capture_kind(table, v, body)), acc),
            dict_set(v, sprout_ir.temp_ssa(i), names))
 
-# Translate `left <op> right` into IR ops.  Op must be one of
-# +, -, *, ==, !=, <, <=, >, >=.  Both operands must be Int-typed
-# (Char comparison is intentionally rejected at this milestone).
+# Translate `left <op> right` into IR ops. `&&` and `||` branch; `==`, `!=` and the
+# orderings on String call the runtime; `==` and `!=` on Bool compare the i64s; the
+# rest (arithmetic and comparison) takes two Int/Char or two Double operands.
 fn translate_binary(op: String, left: typed_ast.TypedExpr, right: typed_ast.TypedExpr,
                     params: List String, env: TxEnv, idx: Int,
                     cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                     captures: Dict String String,
                     pos: source.SourcePos) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
-  # M3 PR 4: `&&` and `||` are short-circuit operators.  Desugar into the
-  # equivalent TIf and reuse translate_if, which produces the canonical
-  # `br i1 + label + phi` LLVM pattern.  This mirrors direct codegen's
-  # emit_short_circuit (codegen.sprout:2046+) structurally; the differential
-  # framework (PR 1.5) reports 0 divergence on shared-OK files.
+  # `&&` and `||` are short-circuit operators.  Desugar into the equivalent
+  # TIf and reuse translate_if.
   #   a && b  ≡  if a then b else false
   #   a || b  ≡  if a then true else b
   # Synthetic TBool literal carries the LHS position (used only for diagnostics).
@@ -2382,23 +2253,14 @@ fn translate_binary(op: String, left: typed_ast.TypedExpr, right: typed_ast.Type
                     right, types.type_bool(),
                     params, env, idx, cur_label, cur_ops,
                     captures)
-  # There is deliberately NO `op == "++"` arm here, and a String peephole that
-  # used to be one was unreachable. `++` never reaches this function:
-  # `infer.check_binary` (`infer.sprout:3188`) routes it to
-  # `append_via_semigroup`, which returns `TCall(TVar("append"), [TDict, l, r])`
-  # and never builds a `TBinary`. Every other `TBinary(` site in the compiler —
-  # `dce`, `lowering`, `resolve`, and infer's own `apply_subst` /
-  # `resolve_dispatch` — is a structural rebuild copying an existing `op`, so no
-  # `op == "++"` can be introduced downstream either. The live append lowering is
-  # `translate_append_operands`, on the `TCall` path.
-  # ---- end of the `++` note; the next arm is unrelated ----
-  # M3 PR 9: `==` and `!=` on String operands lower to @str_eq (i1 result,
-  # zext'd to i64 for Bool ABI).  Must be before the Int-type guard below.
-  # Direct codegen's equivalent: emit_ptr_comparison (codegen.sprout ~2094).
+  # There is deliberately NO `op == "++"` arm: `infer.append_via_semigroup` types
+  # `++` as a TCall on `append`, so it never arrives as a TBinary. Its lowering is
+  # `translate_append_operands`.
+  #
+  # `==` and `!=` on String operands lower to @str_eq (i1 result, zext'd to i64);
+  # `!=` adds an IRBoolNot.  Must be before the Int-type guard below.
   # Char is NOT here: it is an immediate i64 codepoint and compares via integer
   # icmp through the Int/Char path below.
-  # `!=` is `==` followed by IRBoolNot (xor i64 %r, 1) — same as other Bool
-  # negation in the IR pipeline (PR 3's IRBoolNot op).
   else if (op == "==" || op == "!=")
        && is_string_type(typed_ast.typed_expr_type(left))
        && is_string_type(typed_ast.typed_expr_type(right))
@@ -2495,11 +2357,8 @@ fn finish_binary(op: String,
   else
     match cmp_predicate(op) with
     | Just pred ->
-        # /code-review-v2 fix #3: comparison op emits IRICmp (produces i1 by
-        # LLVM semantics) followed by IRZextI1ToI64 to widen the result to
-        # the i64-uniform Bool representation. Downstream consumers (phi,
-        # ret, ctor arg, IRMakeCtor arg, IRCondBr after narrow) all see
-        # i64. The "value" of the binary expression is the zext result.
+        # IRICmp produces an i1; IRZextI1ToI64 widens it to the i64 Bool every
+        # consumer expects, and is the value of the expression.
         Ok((blocks, cur_lbl,
              list_builder_extend(Cons(sprout_ir.IRICmp(result, pred, l_name, r_name),
                Cons(sprout_ir.IRZextI1ToI64(zext_result, result), Nil)), cur_ops),
@@ -2561,7 +2420,7 @@ fn float_cmp_predicate(op: String) -> Maybe String =
 fn panic_loc(pos: source.SourcePos) -> String =
   " (line " ++ int_to_string(pos.line) ++ ", column " ++ int_to_string(pos.column) ++ ")"
 
-# W7/F-DIV: `/` lowers to a guarded division. A bare `sdiv i64 _, 0` is LLVM
+# `/` lowers to a guarded division. A bare `sdiv i64 _, 0` is LLVM
 # undefined behavior, so the current block is sealed with a check `divisor == 0`
 # that branches either to a panic block (build the message String, call @panic
 # via IRPanic, then `unreachable`) or to a chk2 block. The continuation block
@@ -2751,9 +2610,7 @@ fn finish_if(if_ty: types.Type,
         phi_op = sprout_ir.IRPhi(phi_name, phi_ty,
                                  Cons((t_name, tcur_lbl),
                                  Cons((e_name, ecur_lbl), Nil)))
-        # /code-review-v2 fix #3: narrow the i64-Bool cond to i1 before IRCondBr.
-        # Every cond source (comparison + IRZext, TBool IRConst, Bool param/call)
-        # produces i64 post fix #2 + fix #3; LLVM's `br i1` requires i1.
+        # `br i1` requires an i1 and every Bool is an i64: narrow the condition.
         cond_i1_name = fresh_name(idx)
         # Seal the entry/condition block with IRTrunc + IRCondBr.
         cond_block = sprout_ir.IRBlock(ccur_lbl,
@@ -2776,7 +2633,7 @@ fn finish_if(if_ty: types.Type,
                          list_append(eblocks, Cons(else_final, Nil))))))
 
 # ---------------------------------------------------------------------------
-# translate_match — PR 2.5
+# translate_match
 # ---------------------------------------------------------------------------
 #
 # Block layout for `match scrut with | P0 -> B0 | P1 -> B1 | ...`:
@@ -2825,10 +2682,6 @@ fn is_sole_ctor_match(arms: List typed_ast.TypedMatchBranch,
               | Just entry -> entry.sole
               | Nothing -> is_sole_ctor_match(rest, ctors)
           | _ -> is_sole_ctor_match(rest, ctors)
-
-# field_kind_char_to_irtype and fk_at moved to stdlib.compiler.field_kinds
-# (/code-review fix #10). Call sites below use fk.field_kind_char_to_irtype /
-# fk.fk_at.
 
 # Where a pattern's sub-values come from: a constructor's fields, whose kinds
 # are `fks` (one byte per field), a tuple's elements, or a tuple literal's
@@ -3070,8 +2923,6 @@ fn bind_after_test(fetch: List sprout_ir.IROp, test_ops: List sprout_ir.IROp, cm
 
 # Bind the single inner pattern arg of a wrap-ctor match arm to the scrutinee SSA.
 # Wrap types are zero-cost: the scrutinee IS the inner value, so no IRGetField is needed.
-# Mirrors codegen.sprout emit_pattern_bind wrap branch (line 1253):
-#   "Wrap destructuring is identity: the scrut value IS the inner value."
 # Supports VarPattern (add var → s_name to captures) and WildcardPattern (no-op).
 # Any other pattern inside a wrap is rejected — it would require the recursive
 # tag/field ops this function deliberately avoids.
@@ -3152,17 +3003,9 @@ fn fresh_body_label(branch_idx: Int, base_idx: Int) -> String =
 # load-bearing property, not a coincidence: it is what lets the runtime's CPR block
 # assert the strong "no GC can trigger inside these" invariant, and what lets
 # ir_rooting.is_nonallocating_unboxed_read treat the whole list as non-triggers.
-# Do not add an extern here that allocates GC memory.
-#
-# `argv_get` and `env_get` were on this list until they were retired for `argv_get_bytes` and
-# `env_get_bytes`, which copy into a Bytes object and so allocate.
-#
-# `regex_find_match` and `term_read_line` WERE on this list until 2026-08-19 and
-# were the only two that allocated their payload.  Both were removed: measured at
-# ~10 ns against a ~1200 ns regexec-dominated call (0.8%, sign-inconsistent over
-# five rounds), and `term_read_line` blocks on stdin, so neither had a bottleneck
-# to justify the runtime surface (AGENTS.md "Builtin vs Stdlib" rule 6).  They now
-# lower to the ordinary boxed call.  Pinned by
+# Do not add an extern here that allocates GC memory: `argv_get_bytes`,
+# `env_get_bytes`, `regex_find_match` and `term_read_line` do, so they take the
+# ordinary boxed call.  Pinned by
 # tests/stdlib/test_ir_codegen_cpr_maybe_externs.spr.
 fn unboxed_maybe_extern_name(base: String) -> Maybe String =
   if base == "vector_get" || base == "bytes_get" || base == "str_char_at"
@@ -3777,7 +3620,7 @@ fn translate_argw_call(fname: String, site: ArgwSite, args: List typed_ast.Typed
 # --- Tuple-CPR (docs/scalar-replacement-v0.md, Stage 1) ---------------------
 # `match f(args) with | (a, b) -> body` over a top-level fn returning a 2-tuple of non-heap scalars
 # unboxes to `@f_worker` returning `i128`, so the tuple never touches the heap. All-scalar
-# fields ⇒ the two returned slots carry no GC-rooting obligation (the milestone-1 guard). The tuple
+# fields ⇒ the two returned slots carry no GC-rooting obligation (the guard). The tuple
 # pattern is irrefutable (one arm, no tag test), so the call site is simpler than the Maybe path.
 
 # A 2-tuple whose fields are both non-heap scalars (Int/Bool/Char, or a `wrap` of one).
@@ -4248,15 +4091,6 @@ fn translate_match_after_scrut(arms: List typed_ast.TypedMatchBranch,
   # Hoist IRGetTag once up-front if an arm tests a ctor of a multi-ctor type;
   # a sole-ctor or wrap match never reads the tag.
   # This SSA name is reused in every ctor branch test.
-  #
-  # /code-review-v2 #9: s_ops arrives in SOURCE ORDER from translate_expr
-  # (translate_expr accumulates via list_append throughout). The Cons-prepend
-  # convention introduced by /code-review fix #7/#8 lives INSIDE
-  # translate_match_arms only — it does not extend to translate_expr's outputs.
-  # This list_append is O(|s_ops|) but is called ONCE per match expression
-  # (not once per arm), so it is bounded and is NOT the O(N²) pattern that
-  # fix #7/#8 eliminated. Widening the Cons-prepend convention upstream into
-  # translate_expr is a broader refactor and is out of scope here.
   if arms_have_ctor_anchor(arms) && !is_sole_ctor_match(arms, env.prog.ctors)
   then
     translate_match_dispatch(arms, match_ty, params, env, s_blocks, s_cur_lbl,
@@ -4311,11 +4145,9 @@ fn translate_match_arms(arms: List typed_ast.TypedMatchBranch,
   match arms with
   | Nil ->
       # No more arms: current dispatch_lbl is the "miss all" block → IRAbortMatch.
-      # IRAbortMatch is field-less (/code-review fix #15: void noreturn).
-      # /code-review fix #8: acc_blocks is built REVERSED internally
-      # (Cons-prepended per arm — O(B_i) instead of O(|acc_blocks|) per arm).
-      # The abort block joins at the head, then a single list_reverse
-      # restores source order before returning to the caller.
+      # acc_blocks is built REVERSED (prepending costs O(that arm), appending would
+      # cost O(all arms so far)); the abort block joins at the head, then one
+      # list_reverse restores source order for the caller.
       Ok((list_reverse(Cons(sprout_ir.IRBlock(fresh_arm_label(branch_idx, base_idx),
                               Cons(sprout_ir.IRAbortMatch, Nil)),
                             acc_blocks)),
@@ -4579,18 +4411,11 @@ fn finish_match(match_ty: types.Type, s_blocks: List sprout_ir.IRBlock,
                 phi_incoming: List (String, String),
                 join_lbl: String, phi_name: String, idx: Int) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) =
-  # /code-review-v2 #10: s_blocks arrives in SOURCE ORDER from translate_expr
-  # (same reason as #9). arm_blocks is reversed inside translate_match_arms but
-  # list_reverse'd to source order before being returned (see translate_match_arms
-  # Nil base, line ~1415). The Cons-prepend convention is local to
-  # translate_match_arms' internal acc_blocks accumulator and does not extend
-  # here. Both list_append calls below are O(|s_blocks|) but called ONCE per
-  # match expression — bounded, not O(N²) per arm. Widening the convention
-  # upstream into translate_expr is a broader refactor and is out of scope.
+  # s_blocks and arm_blocks both arrive in source order.
   match phi_incoming with
   | Nil ->
       # All branches terminate (abort/unreachable); join is unreachable.
-      # Return phi_name = "undef" per plan (mirrors old codegen no-edges path).
+      # Return phi_name = "undef".
       Ok((list_append(s_blocks, Cons(s_final_block, arm_blocks)),
           join_lbl, list_builder_empty, "undef", idx))
   | _ ->
@@ -4661,26 +4486,6 @@ fn translate_unsafe_pure_call(args: List typed_ast.TypedExpr,
   in translate_call(lam, [typed_ast.TUnit(types.TConst(types.type_id("Unit")), lam_pos)],
                     typed_ast.typed_expr_type(lbody), params, env, idx, cur_label, cur_ops, captures)
 
-# Translate a TCall node.
-#
-# Dispatch on the callee shape:
-#   - TVar fname _ _ where fname is NOT a parameter → direct named call to
-#     @fname.  Recursion just works: a self-call's TVar carries the
-#     defining function's own name.
-#   - TVar fname _ _ where fname IS a parameter → first-class function
-#     value, out of scope for PR 1.5 (would need indirect call lowering).
-#   - TGetField _ _ _ _ → method/record-field call, out of scope.
-#   - TLambda _ _ _ _ → IIFE / closure application, out of scope.
-#   - TDict _ _ _ → typeclass-dictionary dispatch, out of scope.
-#   - anything else → "indirect call not yet supported".
-#
-# Each argument is translated left-to-right via translate_args; the resulting
-# (lbl, ops, idx) is the call site's current block.  PR 1.5 only handles
-# scalar (Int) arguments for IRCall; the IRCall lowering hard-codes `i64`
-# for every arg position.  The call's LLVM ret-type comes from `call_ty`
-# (the TCall node's own inferred type), mapped via llvm_ret_type, which
-# returns "i64" for every type post /code-review fix #2 (Bool flows as
-# i64 too — 0 or 1 encoded in an i64 register).
 # `to_double(n)` — compiler intrinsic (no runtime symbol).  Translate the single
 # Int arg, then emit IRSIToF (sitofp) to convert it to the equal Double value.
 # Recognized by name in translate_call.
@@ -5090,7 +4895,7 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
           then
             # Top-level `let` bound to a closure value: load the global slot,
             # then apply via IRApplyClosure.  Mirrors the bare-TVar IRLoadGlobal
-            # path (translate_expr ~706) followed by translate_closure_call.  A
+            # path followed by translate_closure_call.  A
             # direct `call @<name>` here would jump into the global's data slot
             # (SIGSEGV).  fresh_name is deterministic, so the load result and the
             # closure-call callee SSA agree; arg evaluation advances from idx + 1.
@@ -5100,11 +4905,7 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
                                    captures)
           else
             # Constructor application takes precedence over named-call dispatch
-            # because a ctor name is never simultaneously a function.  M3 PR 2:
-            # CPR-eligible ctors are routed through the same boxed allocation
-            # path as non-CPR ctors; the unboxing sret optimization lands in
-            # PR 2b alongside the IRMakeCprCtor op and the bulletproofing
-            # layers (CprAbi ADT, single-source ABI, post-codegen lint).
+            # because a ctor name is never simultaneously a function.
             match dict_get(fname, env.prog.ctors) with
             | Just entry ->
                 translate_boxed_ctor_call(fname, entry.tag, entry.arity, args, params,
@@ -5127,7 +4928,7 @@ fn translate_call(callee: typed_ast.TypedExpr, args: List typed_ast.TypedExpr,
   | typed_ast.TLambda lparams lbody _lam_ty _ ->
       # Directly-applied lambda (IIFE): (\x -> body)(arg) — the desugaring of
       # `let x = arg in body` and `where x = arg`.
-      # FIX #6: check arity before emitting any IR; partial application is not
+      # Check arity before emitting any IR; partial application is not
       # yet supported (each IRApplyClosure call is one application).
       if list_length(lparams) != list_length(args)
       then Err("ast_to_ir: closure arity mismatch (lambda expects " ++
@@ -5176,9 +4977,9 @@ fn translate_callee_then_apply(callee: typed_ast.TypedExpr, args: List typed_ast
     Ok((list_append(callee_blocks, call_blocks), call_lbl, call_ops, call_result, idx2))
 
 # Evaluate args left-to-right, then emit IRApplyClosure(result, callee_ssa, arg_names).
-# Used for: (a) fn-typed params, (b) captured free vars, (c) IIFE closures.
-# TODO(PR 2.5): reject partial application (fewer args than TFunc arity).
-# Currently accepts any arg count; callee type is not checked here.
+# Used when the callee is a value: a fn-typed param, a captured or let-bound name, or
+# an expression yielding a closure. The argument count is not checked here:
+# IRApplyClosure lowers with a run-time check (@sprout_closure_arity_check).
 # O(n) in number of args.
 fn translate_closure_call(callee_ssa: String, args: List typed_ast.TypedExpr,
                           params: List String, env: TxEnv,
@@ -5192,11 +4993,9 @@ fn translate_closure_call(callee_ssa: String, args: List typed_ast.TypedExpr,
          list_builder_add(sprout_ir.IRApplyClosure(fresh_name(idx1), callee_ssa, arg_names), arg_cur_ops),
          fresh_name(idx1), idx1 + 1))
 
-# Boxed n-arity constructor application.  Mirrors the legacy codegen's
-# `emit_ctor_call_expr` for the `n_args == n_arity` branch: evaluate args
-# left-to-right, then emit a single IRMakeCtor.  Partial application is NOT
-# supported at this milestone (legacy emits closures for `n_args < n_arity`,
-# IR codegen does not yet have closure infrastructure).
+# Boxed n-arity constructor application: evaluate args left-to-right, then emit a
+# single IRMakeCtor.  Under-application is an Err: a bare `C` or a `C(_, x)` is
+# already a lambda around the full application by the time it gets here.
 #
 # `actual_ar` is the per-ctor field count from the ctor-table.  We validate
 # that the call-site provides exactly that many arguments before emitting IR.
@@ -5208,9 +5007,7 @@ fn translate_boxed_ctor_call(name: String, tag: Int, actual_ar: Int,
                              captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
   # Wrap ctor: identity — evaluate the single inner arg and return its SSA unchanged.
-  # Mirrors codegen.sprout ctor_is_wrap path (emit_wrap_ctor_wrapper:1924):
-  #   "Wrap ctor used in value position: closure wrapper is identity."
-  # tag == -1 is the wrap sentinel (mirrors codegen.sprout wrap_tag() = -1).
+  # tag == -1 is the wrap sentinel.
   if tag == -1
   then
     do
@@ -5249,31 +5046,16 @@ fn recognize_string_builtin(fname: String) -> Maybe StringBuiltin =
 # [left, right] shape is also accepted, for a call that carries no dict witness.
 # The dict arg is skipped if present.
 #
-# WHICH OF THE THREE ARMS BELOW ACTUALLY RUNS is not obvious, and was measured
-# (2026-08-23) rather than assumed:
+# The trailing-witness `else` arm is the LIVE one: a polymorphic site such as
+# `fn twice(x: t) -> t where Semigroup t = x ++ x` applies the enclosing function's
+# dict parameter as a closure. Pinned by
+# `tests/conformance/run/str_append_dispatch_shapes.spr`.
 #
-#   * The trailing-witness `else` arm is the LIVE one. A polymorphic site — e.g.
-#     `fn twice(x: t) -> t where Semigroup t = x ++ x` — applies the enclosing
-#     function's dict parameter as a closure. Pinned by
-#     `tests/conformance/run/str_append_dispatch_shapes.spr`.
-#   * The String and List peephole arms did not fire in any shape tested.
-#     `lowering.try_devirt_concrete` (`lowering.sprout:1270`) runs first and, for
-#     a statically-known instance, retargets the callee to the concrete
-#     `__tc_Semigroup_<T>_append` — so the `fname == "__cm_Semigroup_append"`
-#     guard at the call site below never matches for exactly the monomorphic case
-#     the peepholes were written for. Where the guard DOES match, the site is
-#     polymorphic, so `is_string_type` / `is_list_type` are false and both arms
-#     are skipped anyway. The two conditions appear mutually exclusive.
-#
-# They are kept regardless, because the `else` arm's `Nothing` case is a hard
-# error: a concrete append arriving with no resolved witness would go from
-# compiling to failing. The peepholes cost nothing (`-O2` inlines the wrapper the
-# devirtualized path calls — 53 wrapper calls to 0 on `03_strconcat`'s golden),
-# so they stay as that fallback. Retiring them is filed in BACKLOG.
-#
-# A third mechanism USED to exist and was genuinely unreachable: a `++` arm in
-# `translate_binary`. `infer` never builds a `TBinary("++")`, so it was deleted;
-# see the note in `translate_binary` where it lived.
+# The String and List arms are a fallback no known program reaches:
+# `lowering.try_devirt_concrete` retargets a statically-known instance to
+# `__tc_Semigroup_<T>_append` first. They stay because a concrete append with no
+# resolved witness would otherwise hit the `else` arm's hard error. Retiring them is
+# filed in BACKLOG.
 fn translate_append_call(args: List typed_ast.TypedExpr, call_ty: types.Type,
                          params: List String,
                          env: TxEnv, idx: Int,
@@ -5373,9 +5155,6 @@ fn translate_plain_direct_call(fname: String, args: List typed_ast.TypedExpr,
                                cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
                                captures: Dict String String) ->
     Result String (List sprout_ir.IRBlock, String, ListBuilder sprout_ir.IROp, String, Int) !{IO} =
-  # FIX R4#3: removed the is_string_type(call_ty) rejection that was here.
-  # All IR values are i64 — String-returning user fns are i64 just like Int.
-  # The check was a placeholder from PR 1.5 that blocked capturing-IIFE-returning-String.
   do
     r <- translate_args(args, params, env, idx, cur_label, cur_ops, Nil, Nil, captures)
     match r with
@@ -5661,7 +5440,7 @@ fn translate_general_call(fname: String, call_ty: types.Type,
 
 # B1 Vector-Double gate. True when the first argument's static type is a
 # `Vector Double` where Double is the PRIMITIVE. Matches on EXACT canonical
-# `type_id_name` (mirroring is_maybe_type / is_list_type at ~600/616), NOT the
+# `type_id_name` (mirroring is_maybe_type / is_list_type), NOT the
 # last-segment `type_id_display`: a user `type Double = <heap ADT>` has canonical
 # name `main.Double` (dotted) and must NOT fire this scalar fast-path, or
 # IRVecGetD would load a heap pointer that ir_rooting classifies scalar and never
@@ -5858,7 +5637,7 @@ fn bce_set_ir(op: bce.BceOp, v: String, i: String, x: String,
   | bce.OpSet -> Ok(([sprout_ir.IRVecSetD(fresh_name(idx), v, i, x)], fresh_name(idx)))
   | _ -> Err("ast_to_ir: BCE op applied to the wrong number of arguments")
 
-# M3 PR 7: translate tuple elements left-to-right, accumulate SSAs, emit
+# Translate tuple elements left-to-right, accumulate SSAs, emit
 # IRMakeTuple at the end.  Each element gets its own translate_expr call;
 # blocks from intra-element control flow merge into acc_blocks.  Tuple
 # fields are i64-uniform, so no per-element type filtering needed.
@@ -6636,8 +6415,8 @@ fn tco_ops_have_empty_phi_in(blocks: List sprout_ir.IRBlock) -> Bool =
   | Just _ -> true
   | Nothing -> false
 
-# Apply TCO unless this is the program entry point (mirrors direct codegen's
-# is_entry exclusion). tco_rewrite is itself a no-op without a tail self-call.
+# Apply TCO unless this is the program entry point. tco_rewrite is itself a no-op
+# without a tail self-call.
 fn maybe_tco(name: String, f: sprout_ir.IRFunction, next_idx: Int) -> (sprout_ir.IRFunction, Int) =
   if source.is_entry_main(name) then (f, next_idx) else tco_rewrite(f, next_idx)
 
@@ -7139,7 +6918,7 @@ export fn pb_tail_callees(body: typed_ast.TypedExpr) -> Set String =
 # do-`let`/`<-` binders in scope for the tail step.  A tail call whose callee TVar
 # names such a local is an INDIRECT closure call, not a static edge to the
 # same-named top-level fn; recording it would fabricate a spurious SCC and later
-# route the `$u` rewrite to a global (finding #1: silent miscompile).  Mirrors
+# route the `$u` rewrite to a global (a silent miscompile).  Mirrors
 # translate_call's capture→param→let precedence; see callee_name_shadowed.
 fn pb_tail_callees_sc(body: typed_ast.TypedExpr, bound: Set String) -> Set String =
   match body with
@@ -7265,16 +7044,13 @@ fn pb_members_with_arity(members: List String, arity: Dict String Int) -> List (
 # non-empty ctor list.  Tuples/functions/type-vars are excluded (not the tested
 # single-i64-return shape).  See docs/mutual-tco-phase-b-v0.md §5b.
 fn pb_ret_unifiable(t: types.Type) -> Bool =
-  # The conjunct makes "Phase B detection ⇒ Phase A musttail-eligibility"
-  # structural rather than coincidental: Phase A's gate is llvm_ret_type == "i64"
-  # (mutual_tco_rewrite_fn), so Phase B must not unify anything that gate would
-  # reject.  Today llvm_ret_type ≡ "i64", so this conjunct is a no-op — but it
-  # future-proofs the reserved sret return work (PR 2b), where llvm_ret_type turns
-  # conditional and a bare shape test would silently unify sret cycles Phase A then
-  # declines.  The shape test stays the STRICTER half (also excludes TFunc/TVar).
-  # (Broadening the shape test to admit TTuple is a separate missed-optimization —
-  # deferred: a tuple return has no adt_index entry, so worker-repack would derive
-  # an empty ctor list. See BACKLOG §mutual-TCO follow-ups.)
+  # The first conjunct makes "Phase B detection ⇒ Phase A musttail-eligibility"
+  # structural: Phase A's gate is llvm_ret_type == "i64" (mutual_tco_rewrite_fn), so
+  # Phase B must not unify anything that gate would reject. llvm_ret_type is "i64" for
+  # every type, so it is always true now; it keeps the two gates tied if that changes.
+  # The shape test is the STRICTER half (also excludes TFunc/TVar). Admitting TTuple
+  # needs more than a wider test: a tuple return has no adt_index entry, so
+  # worker-repack would derive an empty ctor list.
   (llvm_ret_type(t) == "i64") &&
   (match t with
    | types.TConst _ -> true
@@ -7386,7 +7162,7 @@ fn pb_pad_to(args: List typed_ast.TypedExpr, m: Int, pos: source.SourcePos) -> L
 # `bound` is threaded identically to pb_tail_callees_sc: a callee whose name is a
 # local binding (param/IIFE/arm/do-binder) must NOT be retargeted to `<name>$u`
 # even when it collides with a member name, or the indirect closure call becomes a
-# direct global call (finding #1). Detection already drops such edges; this keeps
+# direct global call. Detection already drops such edges; this keeps
 # rewrite consistent when a legit SCC formed via other edges.
 # Only a call at the member's own arity is retargeted: padding an under-applied one
 # (a dictionary inference could not supply) would pass a null in its place, where
@@ -7493,7 +7269,7 @@ fn pb_unify_with(decls: List typed_ast.TypedDecl, index: Dict String (Int, Set S
 
 # translate_user_fn: returns (IRFunction, next-free-temp-index, lifted-lambdas).
 # The next-free index is the smallest idx never used as %tN/then_N/else_N/join_N
-# during body translation; the rooting pass (M2 PR 2.2) consumes it to allocate
+# during body translation; the rooting pass consumes it to allocate
 # fresh %tN names that do not collide with the translator's output.
 # The third field is the flat list of lambda IRFunctions lifted during this fn.
 # penv.lambda_ctr_ref is shared across all user fns, so lifted lambda names are
@@ -7519,7 +7295,6 @@ fn translate_user_fn(name: String, params: List ast.Param, body: typed_ast.Typed
 # Validate that no TInstanceDecl method name starts with "__sprout_".
 # TInstanceDecl carries a List TypedInstanceMethod; each method's first field
 # is the method name (TypedInstanceMethod String ...).
-# FIX R4#5.
 # O(n) where n = number of instance methods.
 fn validate_instance_methods(methods: List typed_ast.TypedInstanceMethod) -> Result String Unit =
   match methods with
@@ -7556,8 +7331,8 @@ export fn validate_reserved_namespace(decls: List typed_ast.TypedDecl) -> Result
           if string.starts_with("__sprout_", name)
           then Err("ast_to_ir: name '" ++ name ++ "' is reserved (cannot start with '__sprout_')")
           else validate_reserved_namespace(rest)
-      # FIX R4#5: TInstanceDecl methods were not checked. A user instance with a
-      # method named __sprout_ir_lambda_<N> would silently collide with lifted lambdas.
+      # An instance method named __sprout_ir_lambda_<N> would silently collide with
+      # a lifted lambda.
       | typed_ast.TInstanceDecl _ _ methods ->
           do
             _ <- validate_instance_methods(methods)
@@ -7574,9 +7349,8 @@ export fn translate_decl_with_idx(d: typed_ast.TypedDecl, penv: ProgEnv) ->
       # is called, so the @main shim finds it; an imported `<module>.main` is ordinary.
       if source.is_entry_main(name)
       then
-        # M3 PR 11: accept any main body.  A trivial TUnit body needs no IR
-        # (the C-ABI shim in ir_lowering handles @main); a non-trivial body
-        # (TCall, TDo, …) is translated as @__sprout_user_main with no params
+        # A trivial TUnit body needs no IR (the C-ABI shim in ir_lowering handles
+        # @main); any other body is translated under user_main_fn_name with no params
         # and called by the shim.  See ir_lowering.main_shim.
         match body with
         | typed_ast.TUnit _ _ -> Ok(Nothing)
@@ -7636,10 +7410,7 @@ fn merge_idx_dicts_keys(acc: Dict String Int, keys: List String, src: Dict Strin
       | Nothing -> Err("merge_idx_dicts: dict_keys/dict_get inconsistency for key '" ++ k ++ "' — this is unreachable")
       | Just v -> merge_idx_dicts_keys(dict_set(k, v, acc), rest, src)
 
-# M3 PR 5: top-level let binding helpers.
-#
-# Sprout's top-level `let x = expr` declarations lower to LLVM globals,
-# matching direct codegen's mechanism exactly (codegen.sprout:3895-3917).
+# Top-level let binding helpers. A top-level `let x = expr` lowers to an LLVM global.
 #
 # - eval_const_expr_ir(e) classifies an expression as compile-time-evaluable.
 #   Only TInt / TBool / TUnit literals qualify — anything else (binary ops,
@@ -7727,9 +7498,9 @@ fn cpr_result_known(name: String, fn_arities: Dict String FnInfo) -> Bool =
   | Just info -> info.cpr_result
   | Nothing -> false
 
-# M3 PR 6: build a Dict mapping every top-level fn name (user fns +
-# externs) to its FnInfo.  `arity` is used in translate_expr's TVar
-# fallthrough to synthesize an eta wrapper closure when a fn is passed as a
+# Build a Dict mapping every top-level fn name (user fns + externs) to its
+# FnInfo.  `arity` is used in translate_expr's TVar fallthrough to
+# synthesize an eta wrapper closure when a fn is passed as a
 # value (e.g. `list_map(parse_int, xs)`).  Top-level fns referenced by name
 # but not called need a wrapper because Sprout's closure ABI requires the
 # code-ptr fn to take `i64 %env` as its first argument — the original
@@ -8948,8 +8719,7 @@ fn load_field_list(penv: ProgEnv, fields: List c_layout.MarshalField, slot: Stri
           | Err msg -> Err(msg)
           | Ok (v, ops1, idx1) -> load_field_list(penv, rest, slot, base, ops1, idx1, Cons(v, acc))
 
-# M3 PR 6: synthesize the wrapper IRFunction for an eta-expanded named-fn
-# reference.  Mirrors codegen.sprout:1434-1444's emit_named_fn_wrapper_lines.
+# Synthesize the wrapper IRFunction for an eta-expanded named-fn reference.
 # Shape (arity N):
 #   define i64 @<wrapper_name>(i64 %env, i64 %a0, ..., i64 %a{N-1}) {
 #   entry:
@@ -9040,7 +8810,7 @@ fn classify_let_decls_ir_acc(decls: List typed_ast.TypedDecl,
 
 # Synthesize @__sprout_init_globals: evaluate each runtime-let body in
 # sequence, IRStoreGlobal the result into the corresponding @name slot,
-# end with `ret void`.  Mirrors codegen.sprout:3276-3297.
+# end with `ret void`.
 # Returns (init_fn, lifted) where `lifted` are functions synthesized while
 # translating the let-initializer bodies (eta wrappers and lifted lambdas).
 # Callers MUST emit `lifted` alongside init_fn — a top-level `let` bound to a

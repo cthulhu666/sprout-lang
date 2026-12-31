@@ -162,12 +162,14 @@ The checks below are easy to run together and are not the same thing:
 | `just seed-stale` | `shasum` of `stdlib/compiler/*.sprout` vs the `; seed-fingerprint:` line at the top of the seed | `.githooks/pre-commit`, when `stdlib/compiler/` is staged |
 | `just verify-bootstrap-fixed-point` | the re-emitted IR is byte-identical | **CI** (`.github/workflows/ci.yml`), and `.githooks/pre-push` when the pushed range touches `stdlib/` sources or the seed |
 
-Edit only a comment in a compiler source and the source bytes change while the emitted IR does not,
-so `seed-stale` reports STALE while the fixed point holds. **CI runs only the fixed-point check, so
+Edit only a comment in a compiler source, without adding or removing a line, and the source bytes
+change while the emitted IR does not, so `seed-stale` reports STALE while the fixed point holds. (If
+lines move, the IR changes too: panic messages embed `(line N, column N)`. Mask those numbers in the
+old and new seed; what is left must be identical.) **CI runs only the fixed-point check, so
 a red `seed-stale` is not evidence CI will fail.** The git pre-commit hook does run it, so a commit
-that stages `stdlib/compiler/` needs a reseed even then; its diff is the fingerprint line alone,
-which confirms the IR did not change. The verify-then-ack bypass above is for the seed gate, on an
-IR-unchanged edit to `stdlib/*.sprout` outside the compiler. Note the seed gate compares *tree hashes*,
+that stages `stdlib/compiler/` needs a reseed even then; if no line
+moved, its diff is the fingerprint line alone, which confirms the IR did not change. The
+verify-then-ack bypass above is for the seed gate, on an IR-unchanged edit to `stdlib/*.sprout` outside the compiler. Note the seed gate compares *tree hashes*,
 not fingerprints: `just seed-fp-ack` must be its own step with nothing touching the index between it
 and the commit, or the ack goes stale and the hook blocks for a reason unrelated to the seed.
 

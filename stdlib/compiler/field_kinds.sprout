@@ -13,10 +13,8 @@ module stdlib.compiler.field_kinds
 # A `wrap` or `type alias` takes the code of the type it stands for
 # (type_kind.repr_field_code).
 #
-# Prior to /code-review fix #10 this encoder was duplicated across
-# codegen.sprout and ast_to_ir.sprout, and the decoder lived only in
-# ast_to_ir.sprout — three independent copies of the same character set
-# with drift risk. Centralising them here closes the surface.
+# The encoder and the decoder live here together so the character set has one
+# definition.
 
 import stdlib.compiler.ast as ast
 import stdlib.compiler.sprout_ir as sprout_ir

@@ -334,6 +334,12 @@ Rules:
 - Use `#` comments for brief, local context.
 - Keep comments accurate when code changes.
 - Do not restate obvious syntax or types in comments.
+- State what holds now and why, not what changed: git has the history. If a past bug explains a
+  rule, state the rule and name the regression test.
+- No PR numbers, milestones or review labels ("M3 PR 7", "code-review fix #2").
+- Refer to code by name, never by file and line number: line numbers drift.
+- Keep a comment to about 15 lines. Put anything longer in a design doc and link it. A module
+  header that lists invariants or a data layout may run longer.
 
 Good:
 

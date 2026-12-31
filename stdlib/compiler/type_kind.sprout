@@ -16,10 +16,6 @@ module stdlib.compiler.type_kind
 # This module is also the only place a `ScalarWhy` can be built, and
 # `sprout_ir.IRTScalar` needs one.  A heap value tagged IRTScalar is never rooted
 # (use-after-free), so every scalar claim names its reason here.
-#
-# Prior to centralisation the predicate lived only in codegen.sprout; the
-# IR path conservatively over-rooted every param.  See BACKLOG.md:367 for
-# the bug this module exists to fix structurally.
 
 import stdlib.compiler.ast as ast
 import stdlib.compiler.typed_ast as typed_ast
