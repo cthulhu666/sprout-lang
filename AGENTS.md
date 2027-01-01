@@ -98,7 +98,8 @@ Both hooks scope to the worktree named by the session's `cwd`. Budgets, failure 
 4. Use repository-managed tools via `mise` and `just` (avoid ad-hoc global tool versions).
 5. Before making any non-trivial change, present a short high-level implementation overview and wait for user approval.
 6. Explicitly call out any proposal to add a new builtin or to keep functionality in the host runtime instead of implementing it in Sprout; builtin/runtime additions require user approval up front.
-7. Prefer fixing root-cause issues over introducing workarounds when the root cause is reasonably tractable.
+7. Fix the root cause, not the symptom, and prefer a fix that rules out the class of bug: see "Bug
+   Fix Process".
 8. When editing Sprout source examples, stdlib code, or user-facing snippets, follow `docs/style-guide-v0.md`; adhere to `docs/guidelines.md` for stdlib/compiler code; deviations require justification.
 9. Offer a fix at each layer — caller, function, representation — and say why the rejected ones
    lose. "X is Y underneath" points at the representation.
@@ -177,6 +178,25 @@ before asking for a call.
 **Choosing among options** — before recommending one of several design options, generate them
 widely, check and improve each against §Design invariants, and have a fresh reviewer look at them.
 The `design-decision` plugin, when installed, runs and enforces this.
+
+## Bug Fix Process
+
+Before choosing a fix, answer both, and put the answers in the PR description:
+
+1. **What is the root cause?** Name the wrong belief the code holds and the commit that introduced
+   it, not the line that misbehaved. Say why no test or gate caught it.
+2. **What would prevent this class of bug BY CONSTRUCTION?** Look for a change after which the
+   mistake cannot be written or does not compile: a constructor for the case the type could not
+   express, an abstract `wrap`, an API that makes the caller state what it assumed
+   (`docs/guidelines.md` #3, #4 and #7). Then look for other code with the same shape.
+
+Prefer the by-construction fix. If it loses on cost or size, say why, and add a check that catches
+the class and not only the reported case (a property test, a model, a gate). If it is only
+deferred, file it in `BACKLOG.md`. A small fix may land first when users are hitting the bug.
+
+Example: a resized TUI screen kept old characters because its "last frame" buffer could hold only
+definite cells, so "unknown" was written as "blank". The fix for the symptom sends blank cells; the
+fix for the class is an `Unknown` constructor that the frame comparison has to handle.
 
 ## Design invariants
 
