@@ -1,20 +1,13 @@
 import stdlib.test (check_eq, run_suite)
 
-# Regression (n-ary arity check, Package C-b): a LOCAL binding that shadows a
-# top-level function, then under-applies that local, must COMPILE.
+# A LOCAL binding that shadows a top-level function, then under-applies that local,
+# must COMPILE.
 #
-# The checker keys a function's declared arity by name (`@arity:{name}`, see
-# infer.pre_scan_fn_decls). A same-named local (a `let` binding or a parameter)
-# must NOT inherit the top-level function's arity: under-applying the local is a
-# value-level partial, which Package C-b permits (policing under-application
-# through function values is Approach A's job, deferred).
-#
-# The bug: the name-keyed `@arity` marker leaked onto the shadowing local, so when
-# surrounding context resolved the local's type to its arrow chain before the
-# check ran, `under_application_error` rejected `add3(1)` with a spurious
-# "'add3' expects 3 arguments, got 1". Fixed by having a local binding drop the
-# `@arity:{name}` marker (infer.bind_local_scheme). Both forms below returned 6
-# and now compile; before the fix `let_shadow` failed to compile.
+# The checker keys a function's declared arity by name (`@arity:{name}`). A same-named
+# local (a `let` binding or a parameter) must not inherit it: under-applying the local
+# is a value-level partial, which is legal. So a local binding drops the marker
+# (infer.bind_local_scheme); otherwise `call_arity_error` rejects `add3(1)` with a
+# spurious "'add3' expects 3 arguments, got 1".
 
 fn add3(a: Int, b: Int, c: Int) -> Int = a + b + c
 

@@ -833,10 +833,8 @@ fn template_own(t: types.Type) -> types.Ownership =
 # the effect.
 #
 # A hardcoded Pure would be a claim the call site cannot make: unifying
-# `list_each`'s innermost `!{e}` against it would bind e := Pure, a pure reading for
-# a call that may do IO. An obvious test misses it, since an IO argument that
-# reaches the same variable binds e first; it shows only for a callee whose effect
-# variable no parameter mentions.
+# `list_each`'s innermost `!{e}` against it would tie `e` to Pure, a pure reading for
+# a call that may do IO.
 #
 # A thunk is an arrow, so its effect is inherited like TFunc's. Only the genuinely
 # arrow-less types fall back to Pure.
@@ -4319,8 +4317,8 @@ fn trace_dispatch(callee: String, class_name: String, prog_var: String,
 # resolve_obligation: the principled path for constrained regular-function dict injection.
 # Uses prog_to_fresh (the instantiation mapping from programmer vars to fresh TVars) to
 # find the concrete type for the constraint variable, then looks up the instance.
-# Falls back to heuristic resolution if prog_var is not in prog_to_fresh (a
-# non-VarExpr callee) or if the constraint is still polymorphic after s3 is applied.
+# A constraint still polymorphic after s3 is never guessed: it takes its own variable's
+# forward marker, or a hole for the post-pass, or nothing (resolve_precise_head).
 #
 # When prog_var is absent from prog_to_fresh (mono-scheme call — recursive self-call
 # inside a constrained fn body), resolve_via_fwd_for_prog_var is called so that the
@@ -4329,8 +4327,8 @@ fn trace_dispatch(callee: String, class_name: String, prog_var: String,
 # prog_var finds the right marker for each obligation independently.
 #
 # Returns (chosen dict, path tag). The path tag names the resolving branch for the
-# SPROUT_TRACE_DISPATCH trace; `first_concrete_arg(guess)` marks the sole remaining
-# order-dependent heuristic (the legitimate concrete-constructor case).
+# SPROUT_TRACE_DISPATCH trace; `first_concrete_arg(guess)` marks the last resort, taken
+# only when prog_var is absent and no marker matches: the first concrete argument's instance.
 fn resolve_obligation(
   class_name: String,
   prog_var: ProgVarName,
@@ -4591,10 +4589,10 @@ fn resolve_concrete_head_tdict(class_name: String, head_name: String, env: Dict 
 # for each constraint, enabling polymorphic dispatch in check_instance_for_marker.
 # prog_to_fresh maps programmer type-var names (e.g., "a") to their fresh
 # instantiation TVars (e.g., TVar("a42")).
-# These per-function @fwd: entries are NOT folded into the global env directly.
-# Instead, extract_fwd_from_entries rewrites them to "@eta_fwd:" keys so lowering
-# can locate the correct forwarded dict slot for value-position eta-expansion
-# without colliding with resolve_via_fwd_for_prog_var's @fwd: scans.
+# These per-function @fwd: entries never reach the global env, where
+# resolve_via_fwd_for_prog_var would scan them from another function. What does is the
+# separate `@eta_fwd:` and `@eta_fwdvar:` markers (compute_eta_fwd_markers,
+# eta_fwdvar_markers); later passes read only the `@eta_fwdvar:` ones.
 
 fn seed_forward_markers(constraints: List ast.TypeConstraint, prog_to_fresh: Dict String types.Type, env: Dict String types.Scheme) -> Dict String types.Scheme =
   match constraints with
@@ -4820,7 +4818,7 @@ fn add_eta_for_constraint(c: ast.TypeConstraint, prog_to_fresh: Dict String type
               Just fresh = fresh_for_prog_var(prog_var, prog_to_fresh) else markers
           in
             # The @eta_fwd:* key is built from the fresh name, and the scheme
-            # value stores the program name for lowering to retrieve.
+            # value stores the program name.
             add_eta_with_supers(class_name, fresh, ProgVarName(prog_var), env,
               dict_set(types.eta_fwd_marker_key(fresh_tvar_str(fresh), class_name),
                        types.mono(types.TConst(types.type_id(prog_var))), markers))
@@ -9602,28 +9600,16 @@ fn method_sig_tyvars(acc: List String, m: ast.InstanceMethodImpl) -> List String
 # Executable entrypoint validation
 # ---------------------------------------------------------------------------
 #
-# The entry file's `main` (`source.entry_main_name` after bundling) is only ever
-# an intended process entrypoint, so if one is DEFINED it must be
-# well-formed: zero parameters, a `Unit` or `Int` return type, and a concrete
-# `!{IO}` effect (not pure, not effect-polymorphic). An `Int` return is the
-# process exit code (see ast_to_ir.user_main_fn_name); any other return type
-# would be forced through the Unit wrapper and miscompile.
+# The entry file's `main`, if DEFINED, must take no parameters, return `Unit` or `Int`
+# and declare `!{IO}` (docs/entrypoint-validation-v0.md). A missing `main` is not an error
+# here: a library defines none, and typecheck cannot tell the two apart.
 #
-# Runs as a FINAL gate on an otherwise-valid program (only when the body
-# typechecks), so a broken `main` body reports its own error first and this
-# check never masks it. A MISSING `main` is NOT an error here: a library
-# legitimately defines none, and typecheck cannot distinguish a library check
-# from an executable build. "missing main" is enforced only on the executable
-# codegen path.
+# Runs as a FINAL gate, only when the program typechecks, so a broken `main` body
+# reports its own error first. It reads the DECLARED signature off the parse tree, so an
+# unannotated `fn main() = ...` gets its own diagnostic instead of "wrong type".
 #
-# The gate reads the DECLARED signature off the parse tree, never the inferred
-# type, so an unannotated `fn main() = ...` fails it, with its own diagnostic
-# (`must declare its return type and effect`): "annotated with the wrong type" would
-# send the author to read a body that is fine. Every diagnostic here also carries
-# main_signature_hint, so one edit fixes the whole signature.
-#
-# `source.is_entry_main` names the entry, the same test DCE and codegen use. Only the
-# entry file's `main` passes it after bundling, so an imported `<module>.main` is not gated.
+# `source.is_entry_main` names the entry, the same test DCE and codegen use, so an
+# imported `<module>.main` is not gated.
 
 fn main_return_ok(ret: Maybe ast.TypeExpr) -> Bool =
   match ret with
@@ -9703,30 +9689,17 @@ fn instance_key_and_class(c: ast.TypeConstraint) -> Maybe (String, String) =
 # Duplicate top-level definition validation
 # ---------------------------------------------------------------------------
 #
-# Two top-level `fn`s sharing a name lower to two `define` blocks for one mangled
-# symbol, which nothing before LLVM would object to.
+# Every module value shares one namespace (spec-v0 §5.1): `fn`s, `let`s, constructors of
+# all three kinds, and class methods (docs/qualified-class-methods-v0.md, rule 2).
+# Codegen keys each by name, so a second declaration would clash or silently replace the
+# first. The SECOND occurrence is reported, the line to delete.
 #
-# Keyed on the NAME ALONE, not on (name, arity). Sprout has no overloading
-# (docs/currying-and-pipe-decision-v1.md §9a.5), so a same-name/different-arity
-# pair is two definitions of one symbol just the same.
-# Fixtures: tests/conformance/type_error/duplicate_fn_definition{,_arity}.spr.
+# Keyed on the NAME ALONE, not on (name, arity): Sprout has no overloading. Fixtures:
+# tests/conformance/type_error/duplicate_fn_definition{,_arity}.spr.
 #
-# Reports the SECOND occurrence, which is the line to delete.
-#
-# No false positive from bundling: `decls` here is post-bundler, where every
-# imported module's definitions carry their module prefix, so a local `map` and
-# the prelude's `map` are distinct keys.
-#
-# A class method is a module value too, so it may not share its name with a
-# top-level value or another class's method (docs/qualified-class-methods-v0.md,
-# rule 2). Instance methods are not declarations and never collide.
-#
-# Constructors share this namespace (spec-v0 §5.1, §5.6.4): a sum constructor, a
-# wrap's constructor and a record's constructor, which is named after its type. The
-# bundler binds all three in one value map, and codegen keys all three in one table
-# (ast_to_ir.build_ctor_table), so a second declaration of the name would silently
-# replace the first there. A sum TYPE's own name is not a constructor, so
-# `| JsonArray JsonArray` is fine when `JsonArray` is a sum type.
+# `decls` is post-bundler, so a local `map` and the prelude's are distinct keys. Instance
+# methods are not declarations, and a sum TYPE's own name is not a constructor
+# (`| JsonArray JsonArray` is fine when `JsonArray` is a sum type).
 type NameOwner =
   | OwnedByFn
   | OwnedByLet
@@ -9879,26 +9852,17 @@ fn label_text(label: MethodLabel) -> String =
 # Type-variable instance-head validation
 # ---------------------------------------------------------------------------
 #
-# `instance Boxer a` parses, and register_instance_marker registers it under
-# `@inst:Boxer:a` — a key no dispatch site looks up, because concrete_type_str
-# returns Nothing for a variable head. Every use would then fail with "No instance of
-# Boxer for T" at the CALL site, for a defect in the instance. Sprout has no
-# catch-all instances, so reject the head where it is written.
+# `instance Boxer a` would register under `@inst:Boxer:a`, a key no dispatch site looks
+# up, so every use would fail at the CALL site. Sprout has no catch-all instances:
+# reject the head where it is written.
 #
-# Discriminates on the AST head, NOT on type_from_ast: that is called here with
-# an empty local_vars, so an unbound `a` resolves to TConst("a"), which looks like a
-# nullary constructor. The lowercase-initial convention (source.is_lowercase_name) is
-# the discriminator resolve and bundler.type_name_starts_lower use too.
-#
-# The walk must mirror what type_from_ast does to the SAME TypeExpr, because the
-# marker key is derived from that type:
-#   - TypeEffect: an annotation never changes the head, so `a !{IO}` has the head of
-#     `a` (tests/conformance/type_error/tyvar_instance_head_effect.spr).
-#   - TypeArrow: becomes TFunc, which has no constructor head. Function types have no
-#     instances (spec §8.5), so reject the declaration.
-#   - TupleType: becomes TTuple, whose type_head_str is `TupleN`, a legitimate
-#     concrete head the prelude's `instance Eq (a, b)` depends on. Tuples pass even
-#     though their elements are variables.
+# Reads the AST head, not type_from_ast, which makes an unbound `a` a TConst that looks
+# like a nullary constructor. The walk must still mirror type_from_ast, because the
+# marker key is derived from its result:
+#   - TypeEffect never changes the head
+#     (tests/conformance/type_error/tyvar_instance_head_effect.spr).
+#   - TypeArrow has no constructor head: functions have no instances (spec §8.5).
+#   - TupleType has the concrete head `TupleN` (`instance Eq (a, b)`), so it passes.
 fn instance_head_problem(te: ast.TypeExpr) -> Maybe String =
   match te with
   | ast.TypeName n ->
@@ -13427,8 +13391,8 @@ fn apply_subst_handle_param(subst: Dict String types.Type, p: (String, types.Typ
 #
 # This walker runs AFTER check_fn_body's body-vs-return-type unification (s2). It
 # re-examines class method calls, computes the dispatch from s2 and the method's
-# scheme, and rewrites only the TDict's TypeConstraint. Original TCall.t values are
-# preserved.
+# scheme, and inserts a missing dictionary or rewrites an existing one. Original
+# TCall.t values are preserved.
 #
 # Constrained-function calls (`fn f … where C a`) go through
 # maybe_rewrite_constrained_fn_call, for the same reason: when `a` appears only in the
@@ -13447,12 +13411,11 @@ fn collect_all_tdicts(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExp
 # Mirrors maybe_rewrite_class_method_call for functions declared with
 # `where C a` constraints.
 #
-# For each @constrained_N:fn_name marker:
-#   - If the inference-time pass already injected a dict, keep it unchanged.
-#     This covers input-position constraints (correct at inference time) and
-#     return-position constraints inside constrained fn bodies (@fwd forwarding).
-#   - If no dict was injected (missing), scan the concrete return type `t`
-#     (post-s2) for a matching @inst entry and inject the correct dict.
+# For each constraint in the callee's Scheme:
+#   - A dict injected during inference is kept, except that one with a hole is
+#     rebuilt from the final substitution (settled_constrained_dict).
+#   - A missing one is built from the constraint's own variable (constraint_var_dict),
+#     else from an instance the concrete return type `t` (post-s2) has.
 #
 # Only called when @class:fn_name is absent (fn_ is not a class method).
 fn maybe_rewrite_constrained_fn_call(
@@ -13760,9 +13723,8 @@ fn return_dispatch_with(
       | Nothing -> keep_or_forward_dispatch(env, subst, fn_, args, t, pos, class_name, resolved_t)
       | Just _ -> concrete_dispatch_call(env, subst, fn_, drop_class_dict(args), t, pos, class_name, resolved_t)
 
-# Input-position dispatch resolves eagerly during inference, so a call that
-# already carries a dict keeps it: re-deriving it here could only disagree with a
-# decision made on better information.
+# Input-position dispatch resolves eagerly during inference, so a complete class dict
+# is kept. One with a hole is rebuilt (settled_dispatch_call), which only fills holes.
 #
 # What arrives here without its class dict resolves one of two ways.
 #
@@ -15438,36 +15400,21 @@ fn fn_body_env(name: String, params: List ast.Param, inst_type: types.Type, self
     dict_set(name, self_scheme, env)
   )
 
-# What a declaration's own name means INSIDE its own body — the single decision
-# that separates monomorphic from polymorphic recursion.
+# What a declaration's own name means INSIDE its own body: monomorphic or polymorphic
+# recursion (docs/binding-group-inference-v0.md §8).
 #
-# A COMPLETE signature (every parameter annotated AND the return annotated) binds
-# the declared, quantified scheme, so each self-call instantiates fresh and the
-# function may call itself at an INSTANCE of its declared type. That is the only way
-# to type a non-uniform datatype:
+# A COMPLETE signature (every parameter and the return annotated) binds the declared,
+# quantified scheme, so a self-call may be at an INSTANCE of the declared type. An
+# incomplete one stays monomorphic: an omitted slot is a `_unann@` placeholder, ONE
+# variable shared by every use, and quantifying over it would be unsound.
 #
-#   type Nest a = | NestNil | NestCons a (Nest (a, a))
-#   fn nest_size(n: Nest a) -> Int = ...  nest_size(rest)   # rest : Nest (a, a)
-#
-# An incomplete one keeps the monomorphic binding. An omitted slot is a `_unann@`
-# placeholder: ONE variable shared by every use, left out of the binder list.
-# Quantifying a scheme that still contains one would give each use its own copy,
-# which is unsound for a forward reference. `own_unann_vars` returning Nil is the
-# "no placeholders left" test.
-#
-# The signature is required, not only sufficient: inferring polymorphic recursion is
-# semi-unification, which is undecidable (Henglein, TOPLAS 15(2) 253-289, 1993;
-# Kfoury-Tiuryn-Urzyczyn, ibid. 290-311). Haskell 2010 §4.4.1 and OCaml's
-# `let rec f : 'a. …` demand it too.
-#
-# The declaration must also be CONSTRAINT-FREE. A `#pos:<k>` constraint token names a
-# scheme_vars position. Under the monomorphic binding that list is empty, so the token
-# decodes to nothing and the self-call FORWARDS the caller's dictionaries, which is
-# right for a same-type recursive call. Under the declared scheme it would decode to a
-# freshly instantiated variable and resolve against the wrong instance, a wrong ANSWER
-# rather than an error
-# (tests/stdlib/compiler/test_typeclass_recursive_forwarding.spr). Lifting this needs a
-# constraint solver: BACKLOG, "Allow polymorphic recursion for a CONSTRAINED declaration".
+# A CONSTRAINED declaration stays monomorphic too. Its constraint tokens are source
+# names, which a monomorphic binding's empty prog_to_fresh does not hold, so a self-call
+# takes the caller's own dictionary from the `@fwd` marker of that name. Under the
+# declared scheme the name would map to a fresh variable and resolve to the wrong
+# instance, a wrong ANSWER rather than an error
+# (tests/stdlib/compiler/test_typeclass_recursive_forwarding.spr). Lifting it: BACKLOG,
+# "Allow polymorphic recursion for a CONSTRAINED declaration".
 fn self_binding_scheme(
   name: String,
   params: List ast.Param,

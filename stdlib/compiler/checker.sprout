@@ -717,8 +717,8 @@ fn effect_too_many_vars_message(r: unifier.EffectReport, vars: List String) -> S
     ++ " e.g. `f: a -> Unit !{e}, g: b -> Unit !{e}`"
 
 # `!{IO, e}` satisfies the singleton count — one variable — so rule 9's "write the
-# same variable everywhere" advice does not apply. It is rejected because §7
-# defines no row form at all.
+# same variable everywhere" advice does not apply. It is rejected because §7 allows
+# only closed rows of labels, and this one holds a variable.
 fn effect_row_message(r: unifier.EffectReport) -> String =
   types.effect_row_undefined_message(
     "`" ++ unifier.effect_report_name(r) ++ "`",

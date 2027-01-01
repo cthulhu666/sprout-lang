@@ -666,13 +666,13 @@ that still contains one hands each use its own copy again and re-opens the
 forward-reference soundness hole the placeholder exists to close. The predicate is
 `own_unann_vars(...) == Nil` — the same one the generalization boundary uses.
 
-**Why (2).** A `#pos:<k>` constraint token means "generalized at `type_vars`
-position k". Under the monomorphic binding `type_vars` is `Nil`, `#pos:k` decodes
-to nothing, and the self-call falls through to the enclosing `@fwd` markers — it
-**forwards the caller's dictionaries**, which is right for a same-type recursive
-call. That fallback is load-bearing. Bind the declared scheme and `#pos:0` decodes
-successfully, to a *freshly instantiated* variable, which resolves against the
-wrong instance and returns a **wrong answer rather than an error**. Caught by
+**Why (2).** Inside its own body, a declaration's constraint tokens are source
+variable names (`constraint_source_tokens`). Under the monomorphic binding nothing is
+instantiated, so the name is not in `prog_to_fresh` and the self-call falls through to
+the enclosing `@fwd` marker of that name — it **forwards the caller's dictionaries**,
+which is right for a same-type recursive call. That fallback is load-bearing. Bind the
+declared scheme and the name maps to a *freshly instantiated* variable, which resolves
+against the wrong instance and returns a **wrong answer rather than an error**. Caught by
 `tests/stdlib/compiler/test_typeclass_recursive_forwarding.spr` during
 implementation, not by inspection.
 
