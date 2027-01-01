@@ -18,21 +18,13 @@ import stdlib.compiler.switches as switches
 # ---------------------------------------------------------------------------
 #
 # GlobalEnv is the environment that flows BETWEEN declarations: it accumulates
-# scheme entries for declared values, plus @eta_fwd:* markers folded in at
-# the end of each constrained FnDecl (see fold_fwd_markers).
+# scheme entries for declared values, plus the markers fold_fwd_markers adds.
 #
-# A raw Dict types.Scheme is used for body-scope environments that may also
-# carry @fwd:* markers (added by seed_forward_markers inside check_fn_body).
-# These markers are scoped to a single function body — they MUST NEVER flow
-# back into the GlobalEnv. The wrap encodes this invariant at the type
-# level: any value typed GlobalEnv is guaranteed to be a between-decl env,
-# and converting a body-scope Dict into a GlobalEnv requires an explicit
-# constructor call.
-#
-# Background: retros/2026-05-30-0037.md documents a bug caused by folding
-# @fwd: entries directly into the global env. With GlobalEnv distinct from
-# raw Dict, the same code pattern requires an explicit `GlobalEnv(body_dict)`
-# conversion, which is loud and reviewable.
+# A raw Dict types.Scheme is a body-scope environment, which may also carry
+# @fwd:* markers (seed_forward_markers, inside check_fn_body). Those are scoped to
+# one function body and MUST NEVER flow back into the GlobalEnv. The wrap states
+# that in the types: turning a body-scope Dict into a GlobalEnv takes an explicit
+# `GlobalEnv(...)`, which a reader can see.
 
 wrap GlobalEnv = Dict String types.Scheme
 
@@ -46,31 +38,17 @@ fn global_env_dict(env: GlobalEnv) -> Dict String types.Scheme =
 # Type-variable name wraps — ProgVarName vs FreshTVarName
 # ---------------------------------------------------------------------------
 #
-# Two semantically distinct kinds of type-variable identifier share the
-# underlying String representation, and confusing them is a documented
-# bug class (retros/2026-05-29-constrained-dict-injection-cascade.md).
+# ProgVarName is the type variable name the programmer wrote: "a" in
+# `fn foo(x: a) -> a where MyShow a`. It appears in `ast.TypeName` nodes and keys
+# `prog_to_fresh`, the instantiation mapping from programmer vars to fresh TVars.
 #
-# ProgVarName is the type variable name the programmer wrote in source —
-# for example "a" in `fn foo(x: a) -> a where MyShow a`. These names appear
-# in `ast.TypeName` nodes and as the keys of `prog_to_fresh` (the
-# instantiation mapping from programmer vars to fresh TVars). Functions
-# that resolve typeclass obligations look up by ProgVarName because that
-# is the name visible in the source constraint.
+# FreshTVarName is the unique name `unifier.fresh` makes at instantiation. It
+# appears inside `types.TVar` and in the @fwd:* and @eta_fwd:* marker keys.
+# `dict_get(prog_var, prog_to_fresh)` translates the first into the second.
 #
-# FreshTVarName is the compiler-generated unique name produced by
-# `unifier.fresh` during type instantiation — for example "a42". These
-# names appear inside `types.TVar` and are used as the key prefix in
-# @fwd:* and @eta_fwd:* env markers (e.g. "@fwd:a42:MyShow"). They are
-# globally unique within a single InferState.
-#
-# The translation between the two kinds goes through `prog_to_fresh`:
-# `dict_get(prog_var, prog_to_fresh)` returns the `TVar(fresh_name)` that
-# the programmer's `a` was instantiated to.
-#
-# Mixing the two kinds is a silent failure mode: a lookup keyed by
-# ProgVarName against a marker stored under FreshTVarName misses, falling
-# through to a fallback that may inject the wrong dict. The wrap makes
-# the swap a compile error at the function-signature boundary.
+# Both are Strings underneath, and mixing them up fails silently: a marker lookup
+# by the wrong kind misses and falls through to a fallback that may pick the wrong
+# dict. The wraps make the swap a compile error.
 
 wrap ProgVarName = String
 wrap FreshTVarName = String
@@ -192,17 +170,12 @@ export fn type_from_ast(te: ast.TypeExpr, local_vars: Dict String types.Type) ->
   | ast.TypeName name -> lookup_type_var(name, local_vars)
   | ast.TypeApply base arg -> type_apply_from_ast(base, arg, local_vars)
   | ast.TypeArrow param ret effs mode ->
-      # An UNMARKED arrow means consuming, which is what every arrow meant before
-      # `(borrowing T) -> R` was spellable; `mode` is ModeDefault there and maps
-      # to OwnConsume. A marked one says how the callee takes its parameter, so
-      # passing a borrowing function to a consuming annotation stays a mode
-      # mismatch — it is now a mismatch the author can fix by writing the mode.
+      # An UNMARKED arrow means consuming: `mode` is ModeDefault there and maps to
+      # OwnConsume. A marked one says how the callee takes its parameter, so passing
+      # a borrowing function to a consuming annotation is a mode mismatch.
       #
-      # `effs` was discarded here until 2026-08-16, which is why a parameter
-      # written `f: a -> Unit !{e}` typed as a plain `a -> Unit`: the parser has
-      # always recorded the effect (parser.make_type_arrow hoists a trailing
-      # annotation onto the arrow it is building, so `a -> b -> C !{IO}` puts it
-      # on the INNERMOST arrow), and inference threw it away one step later.
+      # parser.make_type_arrow hoists a trailing effect annotation onto the arrow it
+      # is building, so `a -> b -> C !{IO}` puts it on the INNERMOST arrow.
       types.TFunc(type_from_ast(param, local_vars), type_from_ast(ret, local_vars),
         types.effect_from_labels(effs),
         linear_check.ownership_of_param_mode(mode))
@@ -236,18 +209,15 @@ fn lookup_type_var(name: String, local_vars: Dict String types.Type) -> types.Ty
 # ---------------------------------------------------------------------------
 #
 # A parameterized alias is stored as its BODY with the parameters bound to
-# sentinel type variables, keyed by name and arity. Applying it is then a
-# SUBSTITUTION over that body, which works for a body of any shape — a tuple, an
-# arrow, a parameter that is not last. A type-level application only works when
-# the parameter can be eta-reduced off the end, which is why `Result String a`
-# used to be the only shape that expanded.
+# sentinel type variables, keyed by name and arity. Applying it is a SUBSTITUTION
+# over that body, which works for a body of any shape: a tuple, an arrow, a
+# parameter that is not last.
 #
 # The arity rides in the key because `alias_env` is a `Dict types.Type` shared
 # with the type-variable dict: one name holds one type, and `F a` and `F a b`
 # are different aliases. `@` and `:` cannot appear in a type name, so no user
-# name collides with a key. The
-# prefixes live in types (alias_fn_prefix, alias_param_prefix) because resolve reads
-# the same keys back.
+# name collides with a key. The prefixes live in types (alias_fn_prefix,
+# alias_param_prefix) because resolve reads the same keys back.
 export fn alias_fn_key(name: String, arity: Int) -> String =
   types.alias_fn_prefix ++ name ++ ":" ++ int_to_string(arity)
 
@@ -319,9 +289,7 @@ export fn register_alias(name: String, params: List String, rhs: ast.TypeExpr,
 
 # Every alias in the module, registered before anything else is checked and in
 # DEPENDENCY order — so a signature may name an alias declared below it, and an
-# alias may stand on one declared after it. Registration used to happen as the
-# declaration walk passed each alias, which made position a rule nobody had
-# written down.
+# alias may stand on one declared after it.
 type AliasEntry =
   | AliasEntry String (List String) ast.TypeExpr source.SourcePos
 
@@ -662,23 +630,18 @@ fn let_annotation_type(te: ast.TypeExpr, alias_env: Dict String types.Type) -> t
   type_from_ast(te, build_type_var_dict(collect_te_vars(te, Nil), alias_env))
 
 # `let x: T = e` where `e` is a lambda: CHECK the lambda against T instead of inferring it and
-# unifying afterwards. Haskell 2010 §4.4.1 states the rule this restores — "each use of f is
-# treated as having the declared type. It is a static error if the same type cannot also be
-# inferred for the defining occurrence" — a signature is checked against the definition.
+# unifying afterwards, as Haskell 2010 §4.4.1 checks a definition against its signature.
 #
-# It matters here because a dictionary is chosen DURING the body's inference. `apply_let_annotation`
-# runs after, so `let labeller: Int -> String = label` used to type-check clean while the eta-lambda
-# inside it had already resolved `ToString String` off `label`'s own return type — the annotation
-# arrived too late to be evidence. The parameter has to be `Int` before the constrained call in the
-# body is looked at, which is what `infer_lambda_expected`'s `expected` seeds.
+# A dictionary is chosen DURING the body's inference, and `apply_let_annotation` runs after it. In
+# `let labeller: Int -> String = label` the parameter has to be `Int` before the constrained call in
+# the eta-lambda's body is looked at, which `infer_lambda_expected`'s `expected` seeds; otherwise
+# the guess is `ToString String`, off `label`'s own return type.
+# Regression: tests/stdlib/test_constrained_let_binding.spr.
 #
-# The test is "is a lambda after the eta rewrite", not "was eta-rewritten": a hand-written
-# `\n -> label(n)` reaches the same dead end and gets the same fix. `eta_expand_constrained_arg`
-# leaves every other expression alone, so a non-lambda right-hand side takes the ordinary path and
-# `apply_let_annotation` remains its only annotation check.
-#
-# A local `let` has no annotation to push (its surface form binds a pattern and carries no
-# TypeExpr), so this is a top-level-declaration concern only.
+# The test is "is a lambda after the eta rewrite", so a hand-written `\n -> label(n)` takes this
+# path too. Any other right-hand side takes the ordinary path, where `apply_let_annotation` is the
+# only annotation check. A local `let` binds a pattern and carries no TypeExpr, so this concerns
+# top-level declarations only.
 fn typecheck_let_rhs(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -798,25 +761,19 @@ fn ret_from_maybe_with_vars(owner: String, maybe_te: Maybe ast.TypeExpr, local_v
   | Nothing -> types.TVar(types.tyvar_id(unann_ret_var(owner)))
   | Just te -> type_from_ast(te, local_vars)
 
-# DECLARATION side (M4.6): one ownership per declared parameter. This one call is
-# what puts `borrowing` (and, since M4.4a, `once`) into the type of every
-# top-level fn, extern fn, class method and instance method — they all reach
-# TFunc through here.
+# DECLARATION side: one ownership per declared parameter. Every top-level fn,
+# extern fn, class method and instance method reaches TFunc through here, so this
+# is what puts a written mode into its type.
 #
-# `eff` lands on the INNERMOST arrow, which is not an arbitrary pick: it is the
-# placement parser.make_type_arrow already gives a hand-written `a -> b -> C !{IO}`,
-# so a declared and a written signature produce the same type. It is also the only
-# placement consistent with §5.3, where a call is always saturated and never a
-# partial application — every arrow is consumed at once, so an outer-arrow effect
-# would describe an application that cannot be written.
+# `eff` lands on the INNERMOST arrow, where parser.make_type_arrow puts it in a
+# hand-written `a -> b -> C !{IO}`, so a declared and a written signature produce
+# the same type. A call is always saturated (spec §5.3) and consumes every arrow at
+# once, so an outer-arrow effect would describe an application that cannot be written.
 #
-# A ZERO-parameter function is `() -> ret`, not `ret`. An empty parameter list is
-# still an arrow — one with no parameter — and it holds the declared effect, so
-# `fn main() -> Unit !{IO}` types as `() -> Unit !{IO}`.
-#
-# The split matters: `Nil` means "no parameters at all" only at the entry, and
-# "end of the chain" in the recursion. Thunking the shared base case would wrap
-# every function's RETURN type.
+# A ZERO-parameter function is `() -> ret`, not `ret`, and that arrow holds the
+# declared effect: `fn main() -> Unit !{IO}` types as `() -> Unit !{IO}`. `Nil`
+# means "no parameters at all" only at the entry, and "end of the chain" in the
+# recursion: thunking the shared base case would wrap every function's RETURN type.
 fn build_fn_type_modes(params: List types.Type, modes: List ast.ParamMode, ret: types.Type,
                        eff: types.Effect) -> types.Type =
   match params with
@@ -848,10 +805,9 @@ fn mode_list_tail(modes: List ast.ParamMode) -> List ast.ParamMode =
   | Nil -> Nil
   | Cons _ rest -> rest
 
-# CALL side (M4.6): the arrow synthesized from the argument types, to unify
-# against the callee. Its ownership must be COPIED from the callee's own spine —
-# a fixed OwnConsume here would make every call to a borrowing function a
-# mismatch, and invariant unification would then reject the feature's own tests.
+# CALL side: the arrow synthesized from the argument types, to unify against the
+# callee. Its ownership must be COPIED from the callee's own spine — a fixed
+# OwnConsume would make every call to a borrowing function a mismatch.
 # When the callee type is not (yet) an arrow — an unannotated higher-order
 # parameter, say — there is nothing to copy and OwnConsume is the conservative
 # reading: the tyvar binds to a consuming arrow, so a caller later supplying a
@@ -872,22 +828,18 @@ fn template_own(t: types.Type) -> types.Ownership =
   | types.TApp _ _ -> types.OwnConsume
   | types.TTuple _ -> types.OwnConsume
 
-# Inherit the arrow's effect from the callee, exactly as template_own inherits
-# its ownership, and for the same reason: this function builds "the callee's type
-# as this call site sees it", and the call site knows the argument and result
-# types but nothing whatsoever about the effect.
+# Inherit the arrow's effect from the callee, as template_own inherits its
+# ownership: the call site knows the argument and result types but nothing about
+# the effect.
 #
-# This slot was pure while arrow effects were ignored by unification.
-# Once they are not, a hardcoded Pure is an assertion the call site is in no
-# position to make: unifying `list_each`'s innermost `!{e}` against it would bind
-# e := Pure and manufacture a pure reading for a call that may well do IO. Note
-# it would not be caught by the obvious test — `unify_tfunc` unifies the
-# PARAMETER before the return, so an IO argument binds e first and the bogus
-# (IO, Pure) meeting is then absorbed by the conservative arm. The bug would only
-# appear for a callee whose effect variable is not also reachable from a
-# parameter, which is the case no canary would have covered.
-# A thunk is an arrow, so its effect is inherited like TFunc's. Only the
-# genuinely arrow-less types fall back to Pure.
+# A hardcoded Pure would be a claim the call site cannot make: unifying
+# `list_each`'s innermost `!{e}` against it would bind e := Pure, a pure reading for
+# a call that may do IO. An obvious test misses it, since an IO argument that
+# reaches the same variable binds e first; it shows only for a callee whose effect
+# variable no parameter mentions.
+#
+# A thunk is an arrow, so its effect is inherited like TFunc's. Only the genuinely
+# arrow-less types fall back to Pure.
 fn template_eff(t: types.Type) -> types.Effect =
   match t with
   | types.TFunc _ _ eff _ -> eff
@@ -1071,13 +1023,12 @@ fn register_one_ctor(
   # which is exactly what makes `Boxed(x)` hide x's type. On the pattern (unpack)
   # path they are re-instantiated to rigid skolems; see instantiate_ctor_pattern.
   #
-  # exist_constraints (Stage 0b): a constrained existential like `Shown (any
-  # ToString)` records `ToString any$0` here. Threading them into the scheme's
-  # constraint field (as (head_token, class) pairs keyed by the exist var name)
-  # routes construction through the SAME §13.3(B) dict-injection path a `where C a`
-  # function uses: `constrained_fn_field(name)` reads these back, so `Shown(42)`
-  # requires `ToString Int`, resolves the witness, and rejects a missing instance
-  # at the construction site — no constructor-specific obligation code needed.
+  # exist_constraints: a constrained existential like `Shown (any ToString)` records
+  # `ToString any$0` here. They go into the scheme's constraint field, as
+  # (head_token, class) pairs keyed by the exist var name, so construction takes the
+  # same dict-injection path as a `where C a` function: `constrained_fn_field(name)`
+  # reads them back, and `Shown(42)` requires `ToString Int` and rejects a missing
+  # instance at the construction site.
   | ast.TypeConstructor name fields exist_vars exist_constraints bounds ->
       # A constructor's `where linear` names `exists` variables only (the parser
       # checks), which its scheme spells as written.
@@ -1186,7 +1137,7 @@ fn unseen_labels(labels: List String, seen: Set String, acc: List String) -> Lis
 # The positionless sentinel. Use ONLY where no source position exists — a
 # compiler-synthesized node, or a whole-file/IO error with no single span. Never
 # as a shortcut at an error site where a real position is already in scope
-# (that is the guideline-#5 regression this campaign fixes).
+# (docs/guidelines.md #5).
 fn no_pos() -> source.SourcePos = source.SourcePos(index = 0, line = 0, column = 0)
 
 fn dummy_unit() -> typed_ast.TypedExpr =
@@ -1461,15 +1412,11 @@ fn handle_missing(label: String, ops: List String, done: List typed_ast.THandleB
 # Declaration-boundary wrapper: applies s1 to the result so fresh TVars
 # never escape into lowering.  Declaration-level callers should use this;
 # sub-expression recursion stays on infer_expr.
-#
 # Field obligations parked by get_field_from_resolved are NOT settled here.
-# The body's own substitution is not the declaration's last word: a declared
-# return type (`fn f(p) -> P = if p.ready then p else p`) or a `let`
+# A declared return type (`fn f(p) -> P = if p.ready then p else p`) or a `let`
 # annotation can be the only thing that determines a receiver, and both unify
-# AFTER this returns. Settling here reported "nothing in this declaration
-# determines what the value being read is" about a declaration that does — and
-# told the user to annotate the parameter, the one annotation that would not
-# have helped. Each declaration-level caller therefore settles them itself, via
+# AFTER this returns; settling here would reject such a declaration for a receiver
+# nothing determines. Each declaration-level caller settles them itself, via
 # finish_field_obligations, once its own unification has run.
 #
 # On the ERROR path they are dropped here, so a failed body cannot leave
@@ -1590,13 +1537,12 @@ fn discharge_round(
 # A single obligation. The receiver is re-resolved through the CURRENT
 # substitution, not the one in force when the access was inferred.
 #
-# A lookup miss is an ERROR, not a pass. Leaving it alone was the original
-# defect: the miss happens when the receiver resolved to a type without that
-# field — a non-record like `Int`, or a record lacking it — and dropping the
-# obligation leaves its result variable FREE for generalization to quantify.
-# That regenerates the `forall a. _ -> a` coercion this whole pass exists to
-# remove. `ast_to_ir` does catch it, but only at lowering, so every check-only
-# path (`--phase check`, the LSP, sproutd) accepted the unsound scheme.
+# A lookup miss is an ERROR, not a pass: the receiver resolved to a type without
+# that field — a non-record like `Int`, or a record lacking it. Dropping the
+# obligation would leave its result variable FREE for generalization to quantify, a
+# `forall a. _ -> a` coercion. `ast_to_ir` would catch it, but only at lowering, so
+# every check-only path (`--phase check`, the LSP, sproutd) would accept it.
+# Fixtures: tests/conformance/type_error/field_access_*.spr.
 fn discharge_one(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -1698,39 +1644,22 @@ fn value_var_node(name: String, t: types.Type, pos: source.SourcePos, env: Dict 
 
 # A value-position reference that has to become a call, rewritten into the eta-lambda the
 # programmer could have written by hand: `label` becomes `\__eta_x0 -> label(__eta_x0)`.
+# A bare mention has no call site, and the later passes give a name its arguments only AT one.
 #
-# Two references need it, for the same underlying reason — a bare mention has no call site, and
-# the passes downstream only know how to give a name its arguments AT one.
+# (a) A user `fn`, or a class method, carrying its own `where` clause. It takes one hidden
+# parameter per method of each constraint's class and its superclasses, and only a CALL supplies
+# them: infer injects TDict evidence, resolve fills it, lowering passes the witnesses. A bare
+# mention's emitted arity would count hidden slots its type does not. A class method's `@class:`
+# marker would route it to TMethodRef, whose Evidence names the class constraint only; one without
+# its own `where` keeps TMethodRef.
 #
-# (a) A user `fn`, or a class method, carrying its own `where` clause.
-#
-# Constrained functions take one hidden parameter per method of each constraint's class (plus its
-# transitive superclasses), appended after the user-visible ones. A CALL supplies those — infer
-# prepends TDict evidence here, resolve fills it, lowering appends the witnesses — so the arity works
-# out. A bare mention has no call to hang that evidence on, so it used to lower to a plain TVar whose
-# emitted arity still counted the hidden slots while its type advertised only the visible ones. The
-# result linked and died at run time on an arity check, with nothing for the type checker to catch.
-#
-# Wrapping the mention in a lambda turns it back into a call, which is the one shape all three passes
-# already handle. Nothing here resolves a dictionary: that stays resolve's job (lowering.sprout §M3b-5),
-# and the tyvar-headed case a `where`-constrained caller needs forwards for free.
-#
-# (b) A constructor of one or more fields, named without parentheses.
-#
-# `Ctor(_, …, _)` builds this same lambda already (parser.sprout, `_`-placeholder desugaring), so
-# the shape was always reachable — only the implicit spelling was missing, and it failed in the
-# backend rather than at check. Rewriting here rather than in ast_to_ir keeps every downstream pass
-# on a path it already exercises, and puts the rewrite BEFORE dictionary injection, which is what
-# lets a constrained existential (`| Drawable (any Shape)`) work: its hidden witness slots are
-# filled at the synthesized call, exactly as they are at a hand-written one.
-#
-# A class method with an own `where` is case (a) too: the `@class:` marker would route it to
-# TMethodRef, whose Evidence names the class constraint only, so its own dictionaries would be
-# missing. A method without one keeps TMethodRef. A local shadowing the name has a mono scheme
-# and is never rewritten.
+# (b) A constructor of one or more fields, named without parentheses. The rewrite runs BEFORE
+# dictionary injection, so a constrained existential (`| Drawable (any Shape)`) gets its hidden
+# witness slots filled at the synthesized call, as at a hand-written one.
 #
 # A zero-parameter name becomes a zero-parameter lambda, typed `() -> T` like the function. A
-# nullary constructor is a value, not a function, so it is left alone.
+# nullary constructor is a value, not a function, so it is left alone. A local shadowing the name
+# has a mono scheme and is never rewritten.
 fn value_ref_eta(name: String, scheme: types.Scheme, pos: source.SourcePos, env: Dict String types.Scheme) -> Maybe ast.Expr =
   match own_constraints(name, scheme, env) with
   | [_ | _] -> constrained_fn_eta_lambda(name, pos, env)
@@ -1819,15 +1748,14 @@ fn unresolved_name_message(kind: String, name: String, env: Dict String types.Sc
 # a form the compiler rejects.
 #
 # NOTE PRECONDITIONS — all three must hold, and none is visible from one body.
-# Dropping any one of them has produced a note that contradicted itself:
+# Without any one of them the note contradicts itself:
 #   A. The environment key names a WITHHELD symbol. `key_subject` enforces this
-#      for the record case, which is the only one reached through a marker: a
-#      published record answered the search and was reported as "not in scope".
+#      for the record case, the only one reached through a marker: a published
+#      record would answer the search and be reported as "not in scope".
 #   B. The module found is not the one being compiled — `current_module` here.
 #      "`M` declares it and it is not in scope here" is a contradiction when `M`
 #      is here, and it sends the reader to fix an export they are looking at.
-#   C. The reference's own alias names that module — `names_that_module`, whose
-#      own comment carries the case that motivated it.
+#   C. The reference's own alias names that module — `names_that_module`.
 fn unresolved_name_hint(name: String, env: Dict String types.Scheme) -> String =
   match declaring_module(leaf, dict_keys(env), 0, env) with
   | Nothing -> ""
@@ -2012,19 +1940,12 @@ fn own_module_of(d: ast.Decl) -> Maybe String =
 # Every name a declaration introduces is canonical by the time inference sees it,
 # so any one of them names the module.
 #
-# An instance introduces no name and there is nothing else to read it off. The
-# type it is FOR was tried and abandoned: it is unavailable for a prelude-headed
-# instance (`instance Label Int` names no module), so a module could not read its
-# OWN private record inside one — a program that compiled before records had
-# opacity at all. Guessing "" there means "the prelude", which makes every record
-# in the writing module look foreign.
-#
-# Attributing to the head type also bought nothing: an instance written FOR an
-# abstract record resolves to that record's own module, so the escape hatch it
-# was meant to narrow — declare a class, instance it for the foreign type, read
-# the fields — was wide open either way. So instances do not gate, which is one
-# rule instead of a guess, and costs no correct program.
-# BACKLOG: `An instance is the one way past record opacity`.
+# An instance introduces no name, so it has no module here and record opacity does
+# not gate it (BACKLOG, "An `instance` method is the one way past record opacity").
+# The type it is FOR cannot stand in: a prelude-headed instance (`instance Label
+# Int`) names no module, and "" means "the prelude", which would make the writing
+# module's own private records look foreign. Nor would it narrow anything: an
+# instance written FOR an abstract record resolves to that record's own module.
 fn group_module(decl: ast.Decl) -> String =
   match decl with
   | ast.InstanceDecl _ _ _ _ _ -> unattributed_module
@@ -2273,36 +2194,30 @@ fn infer_call_general(
 export fn arity_marker(n: Int) -> types.Scheme =
   types.mono(types.TConst(types.type_id(int_to_string(n))))
 
-# Per-declaration linearity is recorded as a sentinel env entry, mirroring the
-# @arity: marker idiom above: "@linear:<TypeName>" present ⇒ the type constructor
-# was declared `type linear`. Keyed by the type name (a type's head TypeId name),
-# so linearity is a lookup, never inferred/unified. M4.1 records it here; use-once
-# enforcement is M4.2. See docs/linear-types-m4-scoping-2026-08-01.md.
+# Per-declaration linearity is recorded as a sentinel env entry, like the
+# @arity: marker: "@linear:<TypeName>" present ⇒ the type constructor was
+# declared `type linear`. Keyed by the type name (a type's head TypeId name), so
+# linearity is a lookup, never inferred or unified. linear_check enforces use-once.
 fn mark_type_multiplicity(name: String, mult: ast.Multiplicity, env: Dict String types.Scheme) -> Dict String types.Scheme =
   match mult with
   # Also set a single @any_linear gate so a linear-free program skips the whole
-  # M4.2 check (and its full-body substitution) cheaply. See linear_check.
+  # linear check (and its full-body substitution) cheaply. See linear_check.
   | ast.Linear -> mark_linear(env, name)
   | ast.Unrestricted -> env
 
-# Which type parameters a declaration actually STORES, recorded the other way
-# round: "@phantom:<TypeName>:<index>" marks a position the declaration does NOT
-# store, so an ordinary type adds nothing to the env. Read by linear_check's
-# containment test, which asks what a declaration holds rather than what a type
-# application mentions: `type Chan a = | Chan Int` keeps an Int handle, so a
-# `Chan TcpConnection` holds no connection and binding one obliges nothing.
-# Descending the application blindly made it a container, and the leak
-# diagnostic then named a linear type the value does not hold.
+# Which type parameters a declaration does NOT store: "@phantom:<TypeName>:<index>"
+# marks such a position, so an ordinary type adds nothing to the env. Read by
+# linear_check's containment test, which asks what a declaration holds rather than
+# what a type application mentions: `type Chan a = | Chan Int` keeps an Int handle,
+# so a `Chan TcpConnection` holds no connection and binding one obliges nothing.
 #
 # A parameter reached only through an ARROW does not count as stored, mirroring
 # the carve-out in linear_check.first_linear_in: `| Cb (a -> Int)` holds a recipe
 # for an `a`, not an `a`.
 #
 # Occurrence is read ONE declaration deep. `| Outer (Chan a)` counts `a` as
-# stored even though `Chan` drops it, which is over-strict and never unsound —
-# and it is what keeps this a plain occurrence test rather than the
-# declaration-level fixed point (with its visited set) that
-# docs/linearity-virality-v0.md considered the cost of going further.
+# stored even though `Chan` drops it: over-strict, never unsound, and it avoids the
+# declaration-level fixed point docs/linearity-virality-v0.md weighs.
 fn mark_phantom_params(tname: String, params: List String, fields: List ast.TypeExpr,
                        env: Dict String types.Scheme) -> Dict String types.Scheme =
   mark_phantom_from(tname, 0, params, fields, env)
@@ -2318,22 +2233,16 @@ fn mark_phantom_from(tname: String, idx: Int, params: List String,
                types.mono(types.TConst(types.type_id("phantom"))), env))
 
 # What a declaration STORES, as resolved types: "@stores:<TypeName>" holds every
-# constructor's field types in one tuple. The phantom marker above answers the
-# same question for a type PARAMETER; this answers it for a concrete field, which
-# a type application does not mention at all. Without it `type Box = | Box Res`
-# was not a container — `Box Res` was tracked and `Box` was not, so a wrapper
-# around a linear resource silently erased both use-once and leak-freedom.
+# constructor's field types in one tuple. The phantom marker above answers for a
+# type PARAMETER; this answers for a concrete field, which a type application does
+# not mention at all: `type Box = | Box Res` is a container only through it.
 #
 # Declaration tyvars are kept verbatim. Containment ignores them and reaches those
-# positions through the type-argument walk instead, which is where instantiation
-# is known; a field's concrete part needs no instantiation.
+# positions through the type-argument walk instead, where instantiation is known.
 #
 # QUANTIFIED, not `types.mono`: a marker is an ordinary env entry, so `ftv_env`
 # unions its free variables into the set generalization subtracts. A `mono` body
-# holding `a`, `k`, `v` verbatim would publish one source-spelled tyvar per
-# declaration in the bundle as globally free. Nothing reads them — the walk
-# answers `TVar _ -> Nothing` — so binding them costs nothing and keeps the
-# marker families' invariant that a marker contributes no free variables.
+# would publish the declaration's own `a`, `k`, `v` as globally free.
 fn mark_stored_fields(tname: String, params: List String, fields: List ast.TypeExpr,
                       local_vars: Dict String types.Type,
                       env: Dict String types.Scheme) -> Dict String types.Scheme =
@@ -2372,13 +2281,6 @@ fn mark_declared_types(names: List String, env: Dict String types.Scheme) -> Dic
       mark_declared_types(rest,
         dict_set(types.type_marker_tag ++ name, types.mono(types.TConst(types.type_id(name))), env))
 
-# M4.6 removed the "@parammode:<name>" sentinel that used to live here. Parameter
-# ownership is now a field on `types.TFunc` (build_fn_type_modes), so it survives
-# instantiation, substitution, generalization and the interface codec, and is
-# readable at EVERY callee shape rather than only at a literal top-level name.
-# The side table was consultable nowhere else, which silently discharged the
-# caller's consume obligation at an indirect call. See docs/linear-borrowing-v0.md §18.
-
 # True when the named type constructor was declared linear (see mark_type_multiplicity).
 fn type_name_is_linear(name: String, env: Dict String types.Scheme) -> Bool =
   dict_member(types.linear_marker_key(name), env)
@@ -2401,14 +2303,12 @@ fn call_arity_error(name: String, got: Int, want: Int) -> String =
   "'" ++ name ++ "' expects " ++ int_to_string(want) ++ " arguments, got "
     ++ int_to_string(got) ++ " (Sprout is n-ary; use `_` for partial application)"
 
-# Too MANY arguments. This runs BEFORE unification, so it covers both callees.
-#
-# A callee returning a function unified happily and then MISCOMPILED: codegen
-# emitted a direct call to the declared-arity symbol carrying the surplus
-# arguments, LLVM discarded them, and the call returned the closure handle
-# reinterpreted as the result type. A callee returning anything else was already
-# rejected, but as "Call type mismatch" once the surplus argument would not
-# unify; it now reports the arity, which names the actual mistake.
+# Too MANY arguments. This runs BEFORE unification, because a callee returning a
+# function would unify: codegen would then call the declared-arity symbol with the
+# surplus arguments, LLVM would discard them, and the closure handle would be read as
+# the result type. For a callee returning anything else, the arity names the mistake
+# better than "Call type mismatch" does.
+# Fixtures: tests/conformance/type_error/over_application{,_plain}.spr.
 #
 # Sprout is n-ary (docs/currying-and-pipe-decision-v1.md §9a.5), so surplus
 # arguments are a SEPARATE application of the returned closure. Hence the
@@ -2443,14 +2343,11 @@ fn over_application_error_for(name: String, got: Int, want: Int,
 
 # A local binding (parameter, pattern var, do-bind) that reuses a top-level
 # function's name shadows it, so it must drop that function's `@arity:{name}`
-# marker: the name now refers to a value, whose under-application is a value-level
-# partial (Approach A's job, deferred), not a saturation error. Without this the
-# name-keyed arity leaks onto the local and rejects a valid partial — e.g.
-# `let add3 = \a -> \b -> \c -> ... in add3(1)(2)(3)` — with a spurious
-# "'add3' expects 3 arguments" error once inference resolves the local's arrow
-# type. See under_application_error and tests/stdlib/test_shadow_underapp_compiles.spr.
-# M4.6: no ownership mask to drop alongside it any more — the local's own TYPE
-# carries its ownership, so a shadowed function's modes cannot leak onto it.
+# marker: the name now refers to a value, and applying that is no saturation error.
+# Otherwise a valid `let add3 = \a -> \b -> \c -> ... in add3(1)(2)(3)` is rejected
+# with "'add3' expects 3 arguments". See call_arity_error and
+# tests/stdlib/test_shadow_underapp_compiles.spr. Parameter modes need no such
+# step: the local's own TYPE carries its ownership.
 #
 # `@ctor:{name}` goes with it. The parser rejects a capitalised parameter, so a
 # local never takes a constructor's name; this drop stays as a defence for trees the
@@ -2473,9 +2370,9 @@ fn call_arity_error_for(name: String, got: Int, env: Dict String types.Scheme) -
       else if got > want then Just(over_application_error_for(name, got, want, env))
       else Nothing
 
-# `mk()` (exact arity) and `adder()` (missing its argument) once shared a scheme,
-# so only the declared parameter count told them apart. `() -> T` distinguishes
-# them in the type now, leaving this redundant with it — see resolve_zero_arg_call.
+# Tells `mk()` (exact arity) from `adder()` (missing its argument) by declared
+# parameter count. `() -> T` distinguishes them in the type too, so this is
+# redundant with it — see resolve_zero_arg_call.
 fn callee_has_zero_declared_arity(callee: ast.Expr, env: Dict String types.Scheme) -> Bool =
   match callee with
   | ast.VarExpr name _ ->
@@ -2760,9 +2657,9 @@ fn shown_func_chain(t: types.Type, argc: Int) -> Bool =
     | _ -> false
 
 # Enumerated, not a catch-all: a future arrow-carrying variant answering Pure here
-# would launder its effect at every nullary call, which is the bug this function
-# exists to fix. A TFunc reaching this arm wants parameters and got none — the
-# arity check rejects that, and none of its arrows are consumed.
+# would launder its effect at every nullary call. A TFunc reaching this arm wants
+# parameters and got none — the arity check rejects that, and none of its arrows
+# are consumed.
 fn thunk_effect(t: types.Type) -> types.Effect =
   match t with
   | types.TThunk _ eff -> eff
@@ -3122,11 +3019,10 @@ fn check_call_constraint(
   | ast.VarExpr method_name _ ->
       match dict_get(types.class_marker_key(method_name), env) with
       | Nothing ->
-          # §13.3(B): the callee's Scheme carries the COMPLETE (head_token, class)
-          # constraint list — the single source of truth for its hidden dicts.
-          # S4 populates it for every constrained binding (generalized external
-          # calls, the recursion self-binding, and the pre-scan forward-ref entry),
-          # so an empty list means the callee is genuinely unconstrained → no dicts.
+          # The callee's Scheme carries the COMPLETE (head_token, class) constraint
+          # list, for every constrained binding: generalized external calls, the
+          # recursion self-binding, and the pre-scan forward-ref entry. So an empty
+          # list means the callee is genuinely unconstrained → no dicts.
           match constrained_fn_field(method_name, env) with
           | Nil ->
               InferOk(typed_ast.TCall(typed_callee, typed_args, ret_t, pos), s3, es3, call_eff)
@@ -3198,7 +3094,7 @@ fn tcall_arg_list(e: typed_ast.TypedExpr, fallback: List typed_ast.TypedExpr) ->
   | _ -> fallback
 
 # The callee's Scheme constraint list, or Nil when it has no scheme (unknown /
-# non-fn) — the §13.3(B) S3 discriminator between the field and marker paths.
+# non-fn).
 fn constrained_fn_field(name: String, env: Dict String types.Scheme) -> List (String, String) =
   match dict_get(name, env) with
   | Just s -> types.scheme_constraints(s)
@@ -3304,21 +3200,16 @@ fn check_instance_by_dispatch(
           if method_dispatch_is_input(method_name, class_vars, env) then
             # Input-position dispatch. Select the instance by the class-var
             # PARAMETER POSITION (the arg whose declared type mentions a class
-            # variable), not by "first concrete arg" — otherwise a leading
-            # concrete arg of an unrelated type (e.g. a String `tag`) hijacks the
-            # dict (fundamentals review W4 / probe sr_dispatch). The dispatch type
-            # is the class VARIABLE's binding at that position, not the whole arg:
-            # `List t` given `List Int` dispatches on `Int`, never on `List`.
-            # Resolve the dispatch arg's type with s3 — the substitution AFTER
-            # argument inference and callee-param unification — not the stale
-            # pre-argument `subst`. An inline parametric-record arg (`Box(val=5)`)
-            # has node type `Box $a` whose `$a -> Int` binding lives only in s3;
-            # resolving with the stale `subst` leaves it `Box $free`, so the
-            # instance's `where` constraint dict is left unresolved (a runtime
-            # null-dict crash). Input-position dispatch resolves eagerly here and
-            # the post-pass only rewrites return-position calls, so s3 is the last
-            # chance to see the concrete type. (ADTs dodge this: a constructor
-            # application node is already concretely typed.)
+            # variable), not by "first concrete arg", or a leading arg of an
+            # unrelated type (a String `tag`) picks the dict. The dispatch type is
+            # the class VARIABLE's binding there, not the whole arg: `List t` given
+            # `List Int` dispatches on `Int`, never on `List`.
+            # Resolve it with s3, the substitution AFTER argument inference and
+            # callee-param unification, not the pre-argument `subst`: an inline
+            # parametric-record arg (`Box(val=5)`) has node type `Box $a` whose
+            # `$a -> Int` binding lives only in s3, and `Box $free` would leave the
+            # instance's `where` dict unresolved. The constrained-fn path has the same
+            # need (tests/stdlib/test_compound_constraint_inline_record.spr).
             # No dispatch type at all: no argument binds the class variable, so there
             # is nothing to gate on — Nothing keeps the ungated scan.
             let cname = types.type_id_name(class_name)
@@ -3330,11 +3221,11 @@ fn check_instance_by_dispatch(
                   else check_instance_fwd(cname, typed_callee, typed_args, env, ret_t, s3, es3, call_eff, pos, ByArg(cv_ty))
             in
               if types.is_skolem_name(head_str) then
-                # Stage 0b: the dispatch value is an unpacked existential (a rigid
-                # skolem, docs/gadts-v0.md §7). Its dictionary is the pattern-provided
-                # given, keyed PRECISELY by the skolem name — never a class-only scan,
-                # which could grab an ambient same-class dict (a silent miscompile:
-                # advisor Crack 1). extend_env_with_existential_givens seeded it.
+                # The dispatch value is an unpacked existential (a rigid skolem,
+                # docs/gadts-v0.md §7). Its dictionary is the pattern-provided given,
+                # keyed PRECISELY by the skolem name — never a class-only scan, which
+                # could grab an ambient same-class dict, a silent miscompile.
+                # extend_env_with_existential_givens seeded it.
                 resolve_skolem_given(cname, head_str, typed_callee, typed_args, env, ret_t, s3, es3, call_eff, pos)
               else
                 let Just _ = dict_get(types.inst_marker_key(cname, head_str), env)
@@ -3430,14 +3321,9 @@ fn is_function_type(t: types.Type) -> Bool =
 # The class-only fallback scan, gated on the type actually being dispatched.
 #
 # scan_fwd_markers matches `@fwd:<ANY tvar>:<class>` and returns the first hit in
-# dict order, with no check that the marker belongs to the variable under
-# dispatch. When the dispatch type is a variable that owns no marker — an
-# AMBIGUOUS one, mentioned nowhere the call can see — that unrelated marker is
-# adopted anyway, and the call silently borrows a dictionary chosen by dict
-# ordering. The observable damage is incoherence, not a missing diagnostic: in
-# `fn describe(w: b) -> String where Codec b = to_str(from_int(7))` the closed
-# subexpression `to_str(from_int(7))` mentions neither `w` nor `b`, yet
-# `describe(1)` printed `int:7` and `describe(true)` printed `bool`.
+# dict order, so for a variable that owns no marker it would adopt an unrelated
+# constraint's dictionary, and a closed expression's value would depend on its
+# context (tests/conformance/type_error/ambiguous_class_tyvar_incoherent.spr).
 #
 # The marker key is built from the constraint var's fresh-instantiation identity
 # (seed_fwd_with_supers), so a dispatch variable that owns a marker is found by
@@ -3446,9 +3332,8 @@ fn is_function_type(t: types.Type) -> Bool =
 # reported with a source position.
 #
 # A dispatch type that is not a variable, or that the caller does not have in
-# hand at all (`Nothing`), keeps the ungated scan. That is the case the scan was
-# written for — a constraint var not visible at the head of any argument, e.g.
-# `Ord k` where `k` appears inside a tuple.
+# hand at all (`Nothing`), keeps the ungated scan, for a constraint var not visible
+# at the head of any argument: `Ord k` where `k` appears inside a tuple.
 fn gated_fwd_scan(
   class_name: String,
   env: Dict String types.Scheme,
@@ -3467,14 +3352,14 @@ fn gated_fwd_scan(
       Just fwd_scheme = dict_get(types.fwd_marker_key(types.tyvar_identity(v), class_name), env) else Nothing
   in fwd_scheme_to_tdict(fwd_scheme, class_name, pos)
 
-# Stage 0b: resolve a class-method call whose dispatch value is an unpacked
-# existential skolem. The witness was packed into the box and seeded as
-# `@fwd:{skolem}:{class}` by extend_env_with_existential_givens; look it up
-# PRECISELY (never scan_fwd_markers, which is class-only and would risk grabbing
-# an ambient same-class dict). A skolem with no given is unsatisfiable — a loud
-# error, not a silently missing dict. The emitted TDict carries the skolem as its
-# constraint head so lowering forwards the packed ctor field (see lowering's
-# EvForward path); its evidence is left EvUnresolved for that pass to fill.
+# Resolve a class-method call whose dispatch value is an unpacked existential
+# skolem. The witness was packed into the box and seeded as `@fwd:{skolem}:{class}`
+# by extend_env_with_existential_givens; look it up PRECISELY (never
+# scan_fwd_markers, which is class-only and would risk grabbing an ambient
+# same-class dict). A skolem with no given is unsatisfiable — a loud error, not a
+# silently missing dict. The emitted TDict carries the skolem as its constraint head
+# so lowering forwards the packed ctor field (see lowering's EvForward path); its
+# evidence is left EvUnresolved for that pass to fill.
 fn resolve_skolem_given(
   class_name: String,
   skolem_name: String,
@@ -3515,18 +3400,17 @@ fn find_fwd_tdict_in_args(class_name: String, args: List typed_ast.TypedExpr, en
           | Just fwd_scheme -> fwd_scheme_to_tdict(fwd_scheme, class_name, pos)
           | Nothing -> find_fwd_tdict_in_args(class_name, rest, env, pos)
 
-# W4 (F-DISPATCH): find the dispatch type by CONSTRAINT POSITION. Walk the
-# method's declared parameter chain alongside the actual args and return the
-# class variable's binding in the first arg where that binding has a concrete
-# head. So `describe(tag: String, x: a)` dispatches on `x`, not on the leading
-# `tag`, and `total(xs: List t)` given `List Int` on `Int`, not on `List`.
+# Find the dispatch type by CONSTRAINT POSITION. Walk the method's declared
+# parameter chain alongside the actual args and return the class variable's binding
+# in the first arg where that binding has a concrete head. So
+# `describe(tag: String, x: a)` dispatches on `x`, not on the leading `tag`, and
+# `total(xs: List t)` given `List Int` on `Int`, not on `List`.
 #
 # With no concrete one, the first binding is still the dispatch type, a variable:
-# returned, it gates the marker scan on that variable (check_instance_fwd). Not
-# returned, the scan was class-only and took the class's FIRST marker — another
-# variable's whenever two constraints share a class, as `(\z -> to_string(z))(y)`
-# under `where ToString a, ToString b`, or `total(xs)` and `total(ys)` with `xs:
-# List a`, `ys: List b`, did. Gated, an unlinked lambda parameter is left for the
+# returned, it gates the marker scan on that variable (check_instance_fwd). Without
+# it the scan is class-only and takes the class's FIRST marker, which is another
+# variable's whenever two constraints share a class, as in `(\z -> to_string(z))(y)`
+# under `where ToString a, ToString b`. An unlinked lambda parameter is left for the
 # post-pass, which forwards it by the final substitution. Nothing (no binding at
 # all) routes to the @fwd polymorphic path.
 fn class_var_type(
@@ -3558,9 +3442,8 @@ fn class_var_binding_where(
         | Nothing -> class_var_binding_where(keep, ret, class_vars, rest, subst)
   | (_, _) -> Nothing
 
-# Position-aware dispatch-type selection with a safe fallback: when the method's
-# declared type is not in env (cannot locate the class-var position), fall back
-# to the historical first-concrete-arg heuristic rather than mis-dispatching.
+# Position-aware dispatch-type selection. When the method's declared type is not in
+# env, the class-var position cannot be located, and the first concrete arg is used.
 fn class_var_type_or_fallback(
   method_name: String,
   class_vars: List String,
@@ -3574,7 +3457,7 @@ fn class_var_type_or_fallback(
       | types.Scheme _ _ method_type _ _ -> class_var_type(method_type, class_vars, typed_args, subst)
   | Nothing -> first_concrete_arg_type(typed_args, subst)
 
-# The type of the first arg with a concrete head: the W4 fallback dispatch type.
+# The type of the first arg with a concrete head: the fallback dispatch type.
 fn first_concrete_arg_type(typed_args: List typed_ast.TypedExpr, subst: Dict String types.Type) -> Maybe types.Type =
   find(has_concrete_head, list_map(arg_type_under(subst, _), typed_args))
 
@@ -3608,7 +3491,7 @@ fn type_to_typeexpr(t: types.Type) -> ast.TypeExpr =
   match t with
   # Dispatch TDict head — keep the full canonical name (matches
   # type_to_typeexpr_with_prog_vars), so the head can't desync from full-name @inst /
-  # ctx_inst keys for a module-qualified type. (code-review finding 1, 2026-07-10)
+  # ctx_inst keys for a module-qualified type.
   | types.TConst name -> ast.TypeName(types.type_id_name(name))
   | types.TApp base arg -> ast.TypeApply(type_to_typeexpr(base), type_to_typeexpr(arg))
   | types.TTuple items -> ast.TupleType(list_map(\item -> type_to_typeexpr(item), items))
@@ -3727,8 +3610,8 @@ let sig_vars_key: String = "@sigvars"
 # the argument's variable to the callee's fresh one: `x: a` passed to `Just` records
 # `a -> $t`, so `Just(x)` reads `Maybe $t` and `$t` has no entry of its own. Asking the
 # substitution which signature variable resolves to the same one is orientation-proof,
-# as forwarded_tdict_for_tyvar is for a bare dispatch variable. Missing it named the
-# inner dictionary of `Just(x) == y` as `Eq _`, which lowered to the poison thunk (#423).
+# as forwarded_tdict_for_tyvar is for a bare dispatch variable. A miss would name the
+# inner dictionary of `Just(x) == y` as `Eq _`, which lowers to the poison thunk.
 #
 # Exactly one WRITTEN variable may resolve there. Two is a body that merged them —
 # a merge the rigidity check reports — and naming either would hand the dictionary
@@ -3910,10 +3793,8 @@ fn class_var_in_args(method_type: types.Type, class_vars: List String) -> Bool =
 #
 # user_typed_args strips TDict nodes already prepended in earlier iterations so
 # that first_concrete_typed_arg_str_excluding and first_tvar_head only see
-# the real user arguments when resolving each constraint.
-# Also strips TVar nodes whose names start with "__tc_" — these are materialized
-# hidden dict params inserted by the lowering pass (check2 path). Without this
-# filter the constraint field causes double-injection in check2.
+# the real user arguments when resolving each constraint. It also strips a TVar named
+# `__tc_*`, lowering's name for a hidden dict parameter, which is no user argument.
 
 fn user_typed_args(args: List typed_ast.TypedExpr) -> List typed_ast.TypedExpr =
   match args with
@@ -4022,11 +3903,10 @@ fn scan_ptf_prog_var_entries(
 
 # --- Compound-head constraint tokens ---
 #
-# `where Sh (Box a)` has no head variable to canonicalize, so its entry used to
-# be the same "#none" as a genuinely headless constraint. These keep the head
-# constructor AND one token per written argument, so the call site can rebuild
-# `Box <a's binding>` instead of scanning for an argument that happens to be
-# headed by `Box` — which takes the wrong parameter when two share a head.
+# `where Sh (Box a)` has no head variable to canonicalize, so its token keeps the
+# head constructor AND one token per written argument. The call site can then rebuild
+# `Box <a's binding>` instead of scanning for an argument headed by `Box`, which
+# takes the wrong parameter when two share a head.
 #
 # Wire form: "#app:<Head>" carries the head alone, "#app:<Head>:<t1>,<t2>" adds
 # one token per written argument — a variable, a constructor's name, or a nested
@@ -4387,12 +4267,9 @@ fn scan_fwd_markers_for_prog_var(
 # resolve_obligation returns, alongside the chosen dict, a *path tag* naming which
 # cascade branch resolved it. When the SPROUT_TRACE_DISPATCH env var is set,
 # inject_constrained_fn_dicts_via_field (already !{IO}) emits one line per
-# constrained call site so a dispatch mis-resolution (the vec_sort_by projection
-# crash, #141, the `++`/mconcat null-fill) can be diagnosed in one compile instead
-# of two stage-2 rebuilds with hand-rolled panics. The trace lives at the IO
-# boundary, NOT inside the pure resolver, keeping IO out of the inference core
-# (observability guard-rail #3). The two `(guess)` tags mark the order-dependent
-# heuristics that grab a plausible-but-wrong dict — motivation for backlog item 3.
+# constrained call site (docs/debugging.md). The trace lives at the IO boundary, NOT
+# inside the pure resolver, keeping IO out of the inference core. A `(guess)` tag
+# marks an order-dependent heuristic, which may grab a plausible-but-wrong dict.
 
 # The resolved dict's head type, read out of the TDict's constraint TypeExpr
 # (evidence is still EvUnresolved at this stage, so the TypeConstraint is the source).
@@ -4442,8 +4319,8 @@ fn trace_dispatch(callee: String, class_name: String, prog_var: String,
 # resolve_obligation: the principled path for constrained regular-function dict injection.
 # Uses prog_to_fresh (the instantiation mapping from programmer vars to fresh TVars) to
 # find the concrete type for the constraint variable, then looks up the instance.
-# Falls back to heuristic resolution if prog_var is not in prog_to_fresh (check2 path,
-# or non-VarExpr callee) or if the constraint is still polymorphic after s3 is applied.
+# Falls back to heuristic resolution if prog_var is not in prog_to_fresh (a
+# non-VarExpr callee) or if the constraint is still polymorphic after s3 is applied.
 #
 # When prog_var is absent from prog_to_fresh (mono-scheme call — recursive self-call
 # inside a constrained fn body), resolve_via_fwd_for_prog_var is called so that the
@@ -4474,17 +4351,11 @@ fn resolve_obligation(
       | Nothing ->
           match resolve_via_fwd_for_prog_var(class_name, prog_var_str(prog_var), env, pos) with
           | Nothing ->
-              # The constraint variable resolved to a type variable, not a concrete
-              # head. It MUST forward the in-scope dict, never fall to
-              # resolve_one_constraint_tdict's first-concrete-arg heuristic for a
-              # forwardable var — that grabs an unrelated argument's instance (e.g.
-              # vec_sort's `Ord a` mis-resolving to `Ord (Vec a)` off the `vec: Vec a`
-              # argument, a soundness hole). The @fwd marker is keyed by the caller's
-              # fresh var, not the callee's constraint var name, so scan the class's
-              # forward marker directly. (Stage 3 positional identity makes the precise
-              # Just-branch always hit for a well-formed @constrained marker, so the
-              # order-dependent scan_prog_to_fresh_for_instance guess that used to sit
-              # ahead of this scan was provably dead — 0 corpus events — and removed.)
+              # No marker under the written name: scan for the class's own forward
+              # marker, which is keyed by the caller's fresh var, before trying
+              # resolve_one_constraint_tdict. That one takes the first concrete
+              # argument's instance, which for a forwardable var is an unrelated one:
+              # vec_sort's `Ord a` would become `Ord (Vec a)` off `vec: Vec a`.
               match scan_fwd_markers(class_name, env, pos) with
               | Just fwd_tdict -> (Just(fwd_tdict), "scan_fwd_markers")
               | Nothing -> (resolve_one_constraint_tdict(class_name, user_args, s3, env, pos, excluded), "first_concrete_arg(guess)")
@@ -4519,18 +4390,16 @@ fn resolve_precise_head(
           if types.is_skolem_name(head_str) then (skolem_given_tdict(class_name, head_str, env, pos), "precise_skolem_given")
           else (resolve_via_fwd_or_scan(class_name, user_args, s3, env, pos), "precise_no_inst->fwd_or_scan")
   | Nothing ->
-      # Resolved to a bare type variable, not a concrete head — forward/scan
-      # instead of a bogus @inst lookup. Try the marker for THIS constraint's own
-      # variable first: fwd_or_scan re-derives a variable from the arguments and
+      # Resolved to a bare type variable, not a concrete head. Try the marker for THIS
+      # constraint's own variable: a scan re-derives a variable from the arguments and
       # picks the same one for every constraint, so `where Eq a, Eq b` would take
       # a single dict twice.
       #
       # No marker matches yet when the variable is a lambda parameter linked only when
       # the lambda is applied. Then the slot gets a hole, which the post-pass
-      # (constraint_var_dict) fills by the final substitution. fwd_or_scan here took the
-      # class's FIRST marker — another variable's under `where Eq a, Eq b`. Injecting
-      # nothing instead shifted the next same-class dict into this slot, because the
-      # post-pass pairs dicts with constraints by class (take_dict_for_class).
+      # (constraint_var_dict) fills by the final substitution. Injecting nothing would
+      # shift the next same-class dict into this slot, because the post-pass pairs
+      # dicts with constraints by class (take_dict_for_class).
       #
       # Anything else gets nothing. The caller rejects a function type
       # (concrete_unsatisfiable_head); a variable applied to arguments is not rejected,
@@ -4562,11 +4431,10 @@ fn decode_constraint_var(token: String, callee: String, env: Dict String types.S
     | Nothing -> token
   else token
 
-# §13.3(B): inject a constrained fn's hidden dicts from its Scheme constraint
-# field — the single source of truth. Iterates the COMPLETE (head_token, class)
-# list in where-clause order, so it injects one dict per constraint in order with
-# no gap-truncation or positional-mapping-of-partial-dicts (the root of the mixed
-# tyvar+concrete miscompile, BACKLOG #148). Each head_token resolves as: "#none" →
+# Inject a constrained fn's hidden dicts from its Scheme constraint field — the
+# single source of truth. Iterates the COMPLETE (head_token, class) list in
+# where-clause order, so it injects one dict per constraint, in order, with no gap.
+# Each head_token resolves as: "#none" →
 # a headless (class-only) obligation scanning the args; "#app:<Name>" → the same
 # scan DIRECTED by the compound head; any other token → resolve_obligation with
 # the decoded head var ("#pos:<k>" → the callee's scheme_vars binder; a plain name
@@ -4690,10 +4558,9 @@ fn concrete_missing_inst(class_name: String, t: types.Type, env: Dict String typ
 
 # Resolve one field constraint's dict from its head_token. A CONCRETE-ctor head
 # (a plain type name with an `@inst:{class}:{head}` instance) resolves DIRECTLY by
-# name — order-independent, fixing the first_concrete_arg misfire that dropped the
-# dict when a non-container arg preceded the container (BACKLOG #148). Any other
+# name, so a non-container arg before the container cannot misdirect it. Any other
 # head (a "#pos:<k>" tyvar, or a name with no instance) decodes and falls to
-# resolve_obligation exactly as the marker path did.
+# resolve_obligation.
 fn resolve_field_constraint(
   class_name: String,
   head_token: String,
@@ -4917,12 +4784,6 @@ fn direct_superclasses_in_env(class_name: String, env: Dict String types.Scheme)
 fn set_super_marker(key: String -> String, prog_var: String, acc: Dict String types.Scheme, super_name: String) -> Dict String types.Scheme =
   dict_set(key(super_name), types.mono(types.TConst(types.type_id(prog_var))), acc)
 
-# Computes the @eta_fwd:* markers that correspond to the @fwd:* entries
-# seed_forward_markers seeds. Used by check_fn_body to thread markers to
-# lowering without the old extract_fwd_markers(fwd_env) walk, which scanned
-# the entire typecheck env per FnDecl regardless of constraint count — the
-# dominant cost in self-compile (~32% of total time per `sample` profile).
-# Constraint-free decls (~98% of stdlib) now pay zero cost here.
 # Class-independent `@eta_fwdvar:<var>` markers naming every signature variable, keyed
 # by the seeded variable and by what `s2` made of it: the body can rebind the seeded
 # one, and lowering reads the final types. A value-position slot key
@@ -4995,21 +4856,16 @@ fn infer_args_acc(
 # Two-pass argument inference, for CALL arguments only (infer_tuple keeps the
 # single-pass infer_args_acc: a tuple has no callee to resolve slots against).
 #
-# A lambda argument's parameter types are pinned by the callee's parameter slot,
-# and that slot is usually fixed by a LATER argument -- `list_fold(step, seed, xs)`
-# fixes the accumulator from `seed` and the element from `xs`.  Inferring every
-# argument in source order left a lambda's parameters as unconstrained variables
-# while its body was inferred, so a field access on one had no record type to
-# resolve against (get_field_from_resolved falls back to a fresh variable, which
-# check_arith then defaults to Int) and a class method on one had no instance to
-# dispatch to (leaving an undefined direct call in the IR).
+# A lambda argument's parameter types are pinned by the callee's parameter slot, and
+# a LATER argument usually fixes that slot: `list_fold(step, seed, xs)` fixes the
+# accumulator from `seed` and the element from `xs`. In source order the lambda's
+# body would be inferred with unconstrained parameters, so a field access would have
+# no record type to resolve against and a class method no instance to dispatch to.
 #
 # Pass 1 infers the non-lambda arguments and unifies the resulting call shape
 # against the callee's type; pass 2 infers each lambda with its parameter types
-# read off the substituted slot.  Rust (`check_argument_types` loops
-# `for check_closures in [false, true]`), C# (second-phase output type inference)
-# and Kotlin (lambda bodies analysed only after the other arguments' constraints
-# are in the constraint system) all order argument checking this way.
+# read off the substituted slot. Rust (`check_argument_types`), C# (second-phase
+# output type inference) and Kotlin order argument checking this way too.
 fn infer_call_args(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -5481,14 +5337,12 @@ fn infer_binary_op(
             subst, eff_subst, eff)
 
 # `++` dispatches to the Semigroup class method by IDENTITY, never through the
-# value-namespace name `append` (which a user `fn append` shadows / evicts the
-# `@class:append` marker — BACKLOG item 5b). Operands must share one Semigroup type
-# `t`; the instance is selected by `t` directly (`@inst:Semigroup:{head}`), a key no
-# user binding can clobber. Both operands enter the fresh variable `joined` as actuals, as
-# `if` branches do, so two arrows of different effects meet a rigid variable's rules.
-# Emits the same `TCall(append, [TDict, l, r])` node the old
-# `a ++ b` -> `append(a, b)` desugar produced post-check, so codegen
-# (translate_append_call: String/List peephole + Semigroup witness) is unchanged.
+# value-namespace name `append`, which a user `fn append` may shadow. Operands must
+# share one Semigroup type `t`; the instance is selected by `t` directly
+# (`@inst:Semigroup:{head}`), a key no user binding can clobber. Both operands enter
+# the fresh variable `joined` as actuals, as `if` branches do, so two arrows of
+# different effects meet a rigid variable's rules. Emits `TCall(append, [TDict, l, r])`,
+# the shape ast_to_ir.translate_append_call reads.
 fn append_via_semigroup(
   vt: variance.VarianceTable,
   env: Dict String types.Scheme,
@@ -5534,13 +5388,12 @@ fn append_via_semigroup_at(
       # Polymorphic operand (inside a generic fn with `where Semigroup t`): forward
       # the in-scope Semigroup witness, mirroring check_instance_for_marker's fwd path.
       #
-      # Gated on the operand type, like the class-method sites. Ungated, a scan
-      # that found ANY `@fwd:*:Semigroup` marker resolved `++` by dict order: with
-      # two `Semigroup` constraints in scope, one fold ran with the other's
-      # dictionary and String's `append` was applied to a `List` — a silent
-      # miscompile, not a crash. Gating is only safe because
-      # maybe_forward_input_dispatch repairs the lambda-parameter forwards that
-      # the gate would otherwise leave dictionary-less.
+      # Gated on the operand type, like the class-method sites: an ungated scan would
+      # take the first `@fwd:*:Semigroup` marker, which with two `Semigroup`
+      # constraints in scope may be the other's, a silent miscompile. The gate relies
+      # on maybe_forward_input_dispatch to repair the lambda-parameter forwards it
+      # leaves dictionary-less.
+      # Regression: tests/stdlib/test_semigroup_append_dispatch_identity.spr.
       check_instance_fwd("Semigroup", typed_ast.TVar("append", t, pos),
                          [typed_left, typed_right], env, t, s1, eff_subst, eff, pos, ByArg(t))
 
@@ -5656,7 +5509,7 @@ fn eq_via_class_method(
             do
               # prog_to_fresh = dict_empty(): the resolve_dispatch_typed_expr
               # post-pass concretizes the TDict evidence node after s2 makes the
-              # type var concrete (PR #18 mechanism).
+              # type var concrete.
               call_result <- check_call_constraint(
                 ast.VarExpr("eq", pos),
                 typed_callee,
@@ -5675,7 +5528,7 @@ fn eq_via_class_method(
 # Inference for ==/!=. Primitive operands (Int, Bool, Char, String) lower to
 # direct TBinary so codegen emits icmp / str_eq; non-primitive types desugar
 # to Eq.eq class-method calls so typeclass dispatch fires (!= wraps the
-# resulting call in TUnary "!"). See BACKLOG line 184.
+# resulting call in TUnary "!").
 fn check_eq(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -5756,7 +5609,7 @@ fn is_catchall_pattern(pat: ast.Pattern) -> Bool =
   | ast.VarPattern _ _ -> true
   | _ -> false
 
-# --- Exhaustiveness (W5): per-column value-space coverage ---------------------
+# --- Exhaustiveness: per-column value-space coverage --------------------------
 #
 # `covers(ty, column)` asks whether the patterns in one position ("column")
 # exhaust the values of type `ty`.  A match is exhaustive iff its top-level
@@ -5892,7 +5745,7 @@ fn coverage_gap_resolved(
   | types.TApp _ _ -> coverage_gap_adt(state, env, subst, ctor_map, rty, pats)
   | types.TTuple elems -> tuple_gap(state, env, subst, ctor_map, elems, pats)
   # TVar / TFunc / records / anything unresolved: accept (never reject the
-  # unanticipated — preserves the historical Nothing-means-exhaustive bias).
+  # unanticipated: Nothing means exhaustive).
   | _ -> Nothing
 
 fn coverage_gap_const(
@@ -6018,7 +5871,7 @@ fn lambda_slot_error(pat: ast.Pattern, value: ast.Expr, els: Maybe ast.LetElse,
       short = string.after_last_dot(name)
   in Just((pos, `${msg}. If \`${short}\` is meant as a parameter name, rename it: a parameter name starts with a lowercase letter or \`_\``))
 
-# --- Unreachable branches (W5): spec §5.5 ------------------------------------
+# --- Unreachable branches: spec §5.5 -----------------------------------------
 #
 # A branch is unreachable when the branches BEFORE it already handle every value it could
 # match (spec §5.5): it is shadowed by one earlier branch that covers the scrutinee on its
@@ -6806,7 +6659,7 @@ fn infer_branch(
           | Nothing ->
             do
               # extend_env_with_existential_givens seeds @fwd markers for any packed
-              # existential dict the pattern unpacks (Stage 0b), keyed by the skolem so
+              # existential dict the pattern unpacks, keyed by the skolem so
               # a class method on the unpacked value forwards the packed witness rather
               # than searching global instances (which have none for a skolem).
               br <- infer_branch_body(state,
@@ -7255,17 +7108,17 @@ fn extend_env_from_pattern_list(pats: List ast.Pattern, subst: Dict String types
   | Nil -> env
   | Cons h t -> extend_env_from_pattern_list(t, subst, extend_env_from_pattern(h, subst, env))
 
-# Stage 0b: seed the pattern-provided "given" dictionaries for a constrained
-# existential (docs/gadts-v0.md §5b/§7). Unpacking `Shown x` (from `Shown (any
-# ToString)`) binds `x` at a rigid skolem `$sk<n>_<binder>` that has no global ToString
-# instance; the witness travels INSIDE the box. We read the skolem off `subst`
-# (recorded at the pattern by record_existential_skolems) and seed
-# `@fwd:{skolem}:{class}` — the identical marker a `where C a` function seeds via
-# seed_forward_markers — so `to_string(x)` in the branch resolves the packed
-# witness through the standard forward path. The constructor pattern owns the
-# dictionary, so its field sub-patterns may be anything. Walks tuple/ctor
-# sub-patterns with ast.map_accum_ctor_patterns (shared with lowering) so `(Shown x, ...)`
-# is handled; a nested existential reads its own pattern's recorded skolem from the same subst.
+# Seed the pattern-provided "given" dictionaries for a constrained existential
+# (docs/gadts-v0.md §5b/§7). Unpacking `Shown x` (from `Shown (any ToString)`) binds
+# `x` at a rigid skolem `$sk<n>_<binder>` that has no global ToString instance; the
+# witness travels INSIDE the box. We read the skolem off `subst` (recorded at the
+# pattern by record_existential_skolems) and seed `@fwd:{skolem}:{class}` — the
+# marker seed_forward_markers gives a `where C a` function — so `to_string(x)` in the
+# branch resolves the packed witness through the standard forward path. The
+# constructor pattern owns the dictionary, so its field sub-patterns may be anything.
+# Walks tuple/ctor sub-patterns with ast.map_accum_ctor_patterns (shared with
+# lowering) so `(Shown x, ...)` is handled; a nested existential reads its own
+# pattern's recorded skolem from the same subst.
 fn extend_env_with_existential_givens(pat: ast.Pattern, subst: Dict String types.Type, env: Dict String types.Scheme) -> Dict String types.Scheme =
   let (_, env2) = ast.map_accum_ctor_patterns(pat, env, seed_givens_at_ctor(subst, _, _, _, _))
   in env2
@@ -7373,33 +7226,20 @@ fn do_family_update(
 # THE FALLIBLE-BIND RULE (spec-v0.md §5.9).
 #
 # `x <- e` with `e : Result E A` ends the enclosing block on `Err`, and the failure
-# becomes the block's value. So it has to be a value of the block's type, and until
-# this check existed nothing said so: a do block is typed as its LAST step (see
-# infer_do_steps' Nil arm) and `check_fn_body` unifies exactly that against the
-# declared return type, so the TAIL was checked and the short-circuit path was not. A
-# `-> Int` function binding a failing `Result` returned a heap `Err` box read as an `Int`.
+# becomes the block's value, so it has to be a value of the block's type. A do block
+# is typed as its LAST step (infer_do_steps' Nil arm), which says nothing about the
+# short-circuit path; this check does.
 #
-# The check is one unification against a CONSTRUCTED `Result E ?a` / `Maybe ?a`, not a
-# head-name comparison, and that matters in both directions:
+# It is one unification against a CONSTRUCTED `Result E ?a` / `Maybe ?a`, not a
+# head-name comparison. That covers `Result`'s ERROR slot, and a block type that is
+# still a TYPE VARIABLE (`panic : a` as the tail), which would otherwise unify with
+# whatever the signature says; bound to `Maybe ?a`, it is rejected by check_fn_body
+# against `Result String Int`. Measurements: docs/fallible-bind-typing-v0.md §1.2.
+# Fixtures: tests/conformance/type_error/fallible_bind_*.spr.
 #
-#   - it unifies `Result`'s ERROR slot, which is the facet a name check would miss
-#     (`-> Result Int Int` binding a `Result String Int` compiled, and the String
-#     arrived as an `Int`);
-#   - it handles a block type that is still an unresolved TYPE VARIABLE, which is the
-#     only way the wrong-FAMILY case is reachable at all. With any concrete tail one
-#     of two pre-existing checks already fires, but a tyvar tail (`panic : a`) slips
-#     past both and then unifies with whatever the signature says — measured: a
-#     `Maybe` bind in a `-> Result String Int` compiled, and the `Nothing` box matched
-#     neither `Ok` nor `Err` at runtime. Unifying with `Maybe ?a` binds the tyvar
-#     instead, and `check_fn_body` then rejects `Maybe ?a` vs `Result String Int`.
-#
-# Because the block's type flows to the signature through that existing unification,
-# nothing has to be threaded down from the enclosing declaration.
-# Its own result type rather than a `Result`, for the reason this whole rule exists:
-# `carried <- do_block_carries(…)` on a `Result`-returning callee would be a FALLIBLE
-# BIND and would unwrap it, so the `match` below could never see an `Err`. (Written
-# with `Result` first, and the compiler — carrying the fix — rejected it.) The
-# codebase already uses this shape for the same reason: `InferResult`, `LinRes`.
+# Its own result type rather than a `Result`: `carried <- do_block_carries(…)` on a
+# `Result`-returning callee would itself be a FALLIBLE BIND and would unwrap it, so
+# the `match` below could never see an `Err`. `InferResult` and `LinRes` do the same.
 type BlockCarry = CarryOk(Dict String types.Type) | CarryErr String source.SourcePos
 
 fn do_block_carries(
@@ -7466,19 +7306,17 @@ fn fallible_bind_msg(fam: String, sc_ty: types.Type, target_desc: String, target
 # ---------------------------------------------------------------------------
 #
 # `do_block_carries` constrains the block against `Result E ?a` / `Maybe ?a`, which is
-# enough for SOUNDNESS but not always enough to REPORT well: two shapes satisfy that
-# constraint and only conflict once `check_fn_body` unifies the block against the
-# DECLARED return type —
+# enough for SOUNDNESS but not always enough to REPORT well. Two shapes satisfy that
+# constraint and conflict only once `check_fn_body` unifies the block against the
+# DECLARED return type:
 #
 #   * same family, different error type (`Result String Int` bound in `-> Result Int Int`),
 #     because the block's error slot was free and the bind filled it in;
-#   * wrong family reached through a type-VARIABLE tail (`panic : a`), where the tyvar
-#     absorbs the block constraint and the signature is what disagrees.
+#   * wrong family reached through a type-VARIABLE tail (`panic : a`).
 #
-# Both produced "Return type mismatch in <fn>: Type mismatch: String vs Int", which names
-# the function and neither the bind nor the fix. So when that unification fails and the
-# body is a `do` block containing a fallible bind, blame the bind. Strictly a diagnostic
-# improvement — the same programs were already rejected, at the same phase.
+# The plain "Return type mismatch in <fn>" names neither the bind nor the fix. So when
+# that unification fails and the body is a `do` block containing a fallible bind, blame
+# the bind. This only changes the wording: the program is rejected either way.
 fn first_fallible_bind(body: typed_ast.TypedExpr, subst: Dict String types.Type) -> Maybe DoFamily =
   match body with
   | typed_ast.TDo steps _ _ -> first_fallible_step(steps, subst)
@@ -7891,30 +7729,14 @@ fn infer_lambda_body(
     | InferErr pos e -> InferErr(pos, e)
     | InferOk typed_body s1 es1 body_eff ->
         # The lambda's TYPE gets the body's effect on its innermost arrow, matching
-        # what a written `a -> Unit !{IO}` produces. The EXPRESSION's effect is
-        # pure, because constructing a closure performs no effect: the
-        # effect belongs to the arrow and fires when something CALLS it.
+        # what a written `a -> Unit !{IO}` produces. The EXPRESSION's effect is pure:
+        # constructing a closure performs nothing, and the effect fires when something
+        # CALLS it. Reporting the body's effect here would flag every function that
+        # only BUILDS an effectful closure (docs/effect-enforcement-v0.md §10).
         #
-        # This returned `body_eff` until 2026-08-16, deliberately and wrongly. The
-        # arrow was a dead end — `unify_applied` discarded TFunc's effect field, so
-        # instantiating a callee's `!{e}` made a variable nothing bound — and
-        # over-approximating here was therefore the ONLY path by which an effect
-        # crossed a higher-order boundary. Reporting the truth would have made
-        # `list_each`/`list_fold`, the repo's recommended effectful idiom, report
-        # clean. Now that arrows unify, the arrow carries it and the lie is
-        # redundant as well as wrong.
-        #
-        # The lie was not free: it made every function that BUILDS an effectful
-        # closure report as effectful. All six real gaps in the corpus census were
-        # that and nothing else (`log.stderr_logger`, `http_middleware.with_logging`,
-        # `http_web_server.routes`, …), which is what blocked enforcement — flipping
-        # the report to an error would have rejected six correct programs.
-        #
-        # Removing it requires `infer_call_general` to read the callee's arrow
-        # effect, which it did not: for a callee that is an expression rather than a
-        # name, the only effect it contributed was the cost of EVALUATING the callee.
-        # A directly-applied lambda `(\x -> print(x))(s)` was caught solely by the
-        # over-approximation. Canaries: `apply_now` and `via_local`.
+        # So each call must read its callee's ARROW effect, also for a callee that is
+        # an expression: a directly-applied lambda `(\x -> print(x))(s)`. Canaries:
+        # `apply_now` and `via_local` in tests/effects/canaries.spr.
         InferOk(
           typed_ast.TLambda(params, typed_body,
             build_fn_type_modes(param_types, modes,
@@ -7926,9 +7748,9 @@ fn seed_param_types(fresh: List types.Type, expected: Maybe types.Type) -> List 
   | Nothing -> fresh
   | Just t -> seed_from_arrow(fresh, t)
 
-# Walk the expected arrow spine alongside the parameters.  If it runs out early
-# -- a parameter-count mismatch, or a slot still unresolved -- the remaining
-# parameters keep their fresh variables, which is exactly the old behaviour.
+# Walk the expected arrow spine alongside the parameters. If it runs out early
+# — a parameter-count mismatch, or a slot still unresolved — the remaining
+# parameters keep their fresh variables.
 fn seed_from_arrow(fresh: List types.Type, expected: types.Type) -> List types.Type =
   match fresh with
   | Nil -> Nil
@@ -7937,17 +7759,16 @@ fn seed_from_arrow(fresh: List types.Type, expected: types.Type) -> List types.T
       | types.TFunc p r _ _ -> Cons(p, seed_from_arrow(rest, r))
       | _ -> Cons(f, rest)
 
-# M4.4b. Ownership is the fourth field of the expected arrow, and seeding the
-# parameter TYPES from it while reading the modes off the source text left it
-# behind: an unannotated lambda parameter has no mode to read, so every lambda
-# synthesized a CONSUMING arrow and no lambda could fill a `borrowing` slot.
-# `_`-hole partial application is the same case — parser.desugar_placeholder_call
-# builds an ordinary unannotated lambda, at a point where no callee type exists
-# to read a mode from.
+# Ownership is the fourth field of the expected arrow. An unannotated lambda
+# parameter takes its mode from there; on its own it would synthesize a CONSUMING
+# arrow, and no lambda could fill a `borrowing` slot. `_`-hole partial application is
+# the same case: parser.desugar_placeholder_call builds an ordinary unannotated
+# lambda before any callee type exists to read a mode from.
 #
 # A WRITTEN mode is never overridden. `\(c: consuming File) -> …` at a borrowing
 # slot must still be the ownership mismatch it is, or the annotation would mean
 # nothing; only ModeDefault — "the author said nothing" — takes the slot's word.
+# Regression: tests/conformance/type_error/lambda_written_mode_not_overridden.spr.
 fn seed_param_modes(params: List ast.Param, expected: Maybe types.Type) -> List ast.ParamMode =
   match expected with
   | Nothing -> list_map(ast.param_mode_of, params)
@@ -8413,14 +8234,12 @@ fn lookup_record_field_typed(
 # `a` on `Box a` stays identified with the caller's `a`. This identity is
 # load-bearing inside a parametric instance (`instance Eq (Box a) where Eq a`):
 # losing it decouples `left.val` from `a`, so `eq(left.val, ..)` dispatches
-# through a null `Eq a` dict at runtime. `instantiate` (the old path) renamed the
-# params to fresh vars the arg substitution could no longer reach — the exact
-# trap concrete_field_type documents. Fall back to `instantiate` only when the
-# args don't match the params (an as-yet-unapplied record type), so unbound
-# params become fresh vars instead of leaking their `Rec.param` names — the
-# length guard matters because build_tvar_subst truncates on mismatch rather than
-# failing. Monomorphic records have no params, so this is byte-identical to the
-# old path for them.
+# through a null `Eq a` dict at runtime.
+#
+# Only when the args don't match the params (an as-yet-unapplied record type) does
+# it use `instantiate`, so unbound params become fresh vars instead of leaking their
+# `Rec.param` names. The length guard matters because build_tvar_subst truncates on
+# mismatch rather than failing.
 fn record_field_access_type(state: unifier.InferState, field_scheme: types.Scheme, type_args: List types.Type) -> types.Type !{IO} =
   match field_scheme with
   | types.Scheme qvars _ _ _ _ ->
@@ -8694,26 +8513,19 @@ fn infer_range(
 # Two phases, both here, because BOTH need types that only inference has:
 #
 #   1. CHECK — walk the generators left to right to (a) resolve each source
-#      against the closed set, which is what selects the fold, and (b) raise the
-#      design's diagnostics (§7) while the user's own expressions are still in
-#      hand, so errors point at what they wrote.
+#      against the closed set, which selects the fold, and (b) raise the design's
+#      diagnostics (§7) at the expressions the user wrote.
 #   2. ELABORATE — build the §5 fold form as ordinary UNTYPED ast.Expr and infer
-#      THAT. The synthesized code goes through the same typechecker as
-#      hand-written code, so a mistake here is a type error rather than a
-#      miscompile, and no comprehension node ever exists downstream.
+#      THAT, so a mistake here is a type error rather than a miscompile.
 #
-# Phase 2 must stay inside inference, not a later pass: `fn_linear_gate`
-# (`fn_linear_gate`, called from typecheck_decl) runs linear_check on each declaration's
-# typed body DURING inference. Elaborating here means the synthesized fold
-# lambdas are present when that gate runs, so a linear value bound or consumed
-# by a comprehension is judged by the existing lambda rules (lin_lambda) rather
-# than slipping past an unreachable stub.
+# Phase 2 must stay inside inference, not a later pass: `fn_linear_gate` runs
+# linear_check on each declaration's typed body DURING inference, so a linear value
+# bound or consumed by a comprehension is judged by the lambda rules (lin_lambda).
 #
 # The check phase's typed output is discarded; only the source kinds and the
-# substitution carry forward. Sources are therefore inferred twice, which costs
-# compile time only — the synthesized tree embeds each source expression ONCE,
-# so runtime evaluation multiplicity is D4's. The census is paused for the check
-# phase so a source's sites are listed once.
+# substitution carry forward. Sources are therefore inferred twice, but the
+# synthesized tree embeds each ONCE, so runtime evaluation multiplicity is D4's.
+# The census is paused for the check phase so a source's sites are listed once.
 fn infer_comprehension(
   state: unifier.InferState,
   env: Dict String types.Scheme,
@@ -8786,11 +8598,10 @@ fn check_comprehension_gen_body(
       do
         ctor_map <- unifier.get_ctor_map(state)
         # D3: a refutable generator pattern is rejected, not filtered. Reuses
-        # W5's exhaustiveness judgement rather than a bespoke refutability
+        # the exhaustiveness judgement rather than a bespoke refutability
         # predicate — the same routing ast.do_pat_steps uses for a
         # no-`else` do-bind. Match this Maybe-!{IO} check DIRECTLY: a `<-` bind
-        # would strip the Maybe layer (see infer_branches's identical caveat
-        # above, around :3960).
+        # would strip the Maybe layer (see infer_branches's identical caveat).
         #
         # `coverage_gap`, not `exhaustiveness_check`: the latter wraps this same
         # witness in "Non-exhaustive match on T — …", and the user wrote a
@@ -8893,7 +8704,7 @@ fn build_comp_guards(guards: List ast.Expr, inner: ast.Expr, acc_name: String, p
 # A lambda parameter must be an identifier (parser.parse_lambda_params), so any pattern
 # that is not a plain variable is destructured by a one-arm `match` — the same
 # shape ast.do_pat_steps uses. The pattern is already known irrefutable
-# (checked above), so this match cannot fail at runtime and W5 accepts it.
+# (checked above), so this match cannot fail at runtime.
 fn build_comp_destructure(pat: ast.Pattern, val_name: String, inner: ast.Expr, pos: source.SourcePos) -> ast.Expr =
   match pat with
   | ast.VarPattern _ _ -> inner
@@ -9806,13 +9617,10 @@ fn method_sig_tyvars(acc: List String, m: ast.InstanceMethodImpl) -> List String
 # codegen path.
 #
 # The gate reads the DECLARED signature off the parse tree, never the inferred
-# type, so an unannotated `fn main() = ...` fails it. That is its own diagnostic
-# (`must declare its return type and effect`) rather than the wrong-return-type
-# one: "no annotation" and "annotated with the wrong type" are different
-# mistakes and reporting the second for the first sends the author to read a
-# body that is fine. Every diagnostic here also carries main_signature_hint, so
-# one edit fixes the signature outright instead of each rejected field
-# surfacing the next one.
+# type, so an unannotated `fn main() = ...` fails it, with its own diagnostic
+# (`must declare its return type and effect`): "annotated with the wrong type" would
+# send the author to read a body that is fine. Every diagnostic here also carries
+# main_signature_hint, so one edit fixes the whole signature.
 #
 # `source.is_entry_main` names the entry, the same test DCE and codegen use. Only the
 # entry file's `main` passes it after bundling, so an imported `<module>.main` is not gated.
@@ -9873,18 +9681,15 @@ fn entrypoint_error(own: String, decl: ast.Decl) -> Maybe String =
 #
 # Two instances whose head constructors coincide would register the same
 # `@inst:{Class}:{Head}` marker, so the second silently shadows the first at
-# dispatch.  Sprout has no orphan/overlap resolution, so this is always an
-# error.  The key mirrors register_instance_marker exactly (head-constructor
+# dispatch. Sprout has no orphan/overlap resolution, so this is always an
+# error. The key mirrors register_instance_marker exactly (head-constructor
 # only), so `instance Bar (List a)` and `instance Bar (List b)` collide on
-# `@inst:Bar:List` just like a literal duplicate does.  Scans the program's own
+# `@inst:Bar:List` just like a literal duplicate does. Scans the program's own
 # decls (not the seeded prelude env), so prelude instances — each a distinct
 # head — never false-positive.
 #
-# Since check_tyvar_instance_heads now restricts a head to a constructor applied
-# to DISTINCT type variables, any two heads reaching here with the same
-# constructor are alpha-equivalent — this pass no longer has a
-# `List Int` vs `List Bool` case to over-approximate, because neither head is
-# legal in the first place.
+# check_tyvar_instance_heads restricts a head to a constructor applied to DISTINCT
+# type variables, so two heads with the same constructor are always alpha-equivalent.
 fn instance_key_and_class(c: ast.TypeConstraint) -> Maybe (String, String) =
   match c with
   | ast.TypeConstraint class_name type_args ->
@@ -9899,17 +9704,12 @@ fn instance_key_and_class(c: ast.TypeConstraint) -> Maybe (String, String) =
 # ---------------------------------------------------------------------------
 #
 # Two top-level `fn`s sharing a name lower to two `define` blocks for one mangled
-# symbol, and the front end accepted that outright: `--phase check` reported OK
-# and `--emit-ir` exited 0. The only thing that ever objected was
-# `opt --passes=verify`, with a mangled name and no source position — and on the
-# ordinary compile path the invalid IR goes straight to clang instead.
+# symbol, which nothing before LLVM would object to.
 #
 # Keyed on the NAME ALONE, not on (name, arity). Sprout has no overloading
 # (docs/currying-and-pipe-decision-v1.md §9a.5), so a same-name/different-arity
-# pair is two definitions of one symbol just the same. That case did fail before
-# this check, but at the CALL site with an arity error — the second definition
-# had shadowed the first in the env, so the caller was blamed for a defect in the
-# module.
+# pair is two definitions of one symbol just the same.
+# Fixtures: tests/conformance/type_error/duplicate_fn_definition{,_arity}.spr.
 #
 # Reports the SECOND occurrence, which is the line to delete.
 #
@@ -10080,35 +9880,25 @@ fn label_text(label: MethodLabel) -> String =
 # ---------------------------------------------------------------------------
 #
 # `instance Boxer a` parses, and register_instance_marker registers it under
-# `@inst:Boxer:a` — a key no dispatch site ever looks up, because dispatch
-# resolves through concrete_type_str, which returns Nothing for a variable head,
-# and no real type is spelled with a lowercase name. So the declaration looked
-# accepted while EVERY use failed with "No instance of Boxer for T" at the CALL
-# site, blaming the caller for a defect in the instance. Sprout has no
-# catch-all/overlapping-instance resolution (see check_overlapping_instances), so
-# a variable head can never become meaningful: reject it where it is written.
+# `@inst:Boxer:a` — a key no dispatch site looks up, because concrete_type_str
+# returns Nothing for a variable head. Every use would then fail with "No instance of
+# Boxer for T" at the CALL site, for a defect in the instance. Sprout has no
+# catch-all instances, so reject the head where it is written.
 #
 # Discriminates on the AST head, NOT on type_from_ast: that is called here with
-# an empty local_vars, so an unbound `a` resolves to TConst("a") — indistinguishable
-# from a genuine nullary constructor by the time types.Type is reached. The
-# lowercase-initial convention (source.is_lowercase_name) is the same discriminator
-# resolve and bundler.type_name_starts_lower use.
+# an empty local_vars, so an unbound `a` resolves to TConst("a"), which looks like a
+# nullary constructor. The lowercase-initial convention (source.is_lowercase_name) is
+# the discriminator resolve and bundler.type_name_starts_lower use too.
 #
 # The walk must mirror what type_from_ast does to the SAME TypeExpr, because the
-# marker key is derived from that type. Getting this wrong is how the first cut
-# of this check leaked (code review, 2026-08-15):
-#   - TypeEffect: type_from_ast recurses into `inner`, and on a NON-arrow drops
-#     the annotation, so `a !{IO}` has exactly the head of `a`. Stopping here let
-#     an effect annotation smuggle a bare variable head past the check. (On an
-#     arrow the annotation is now kept, which changes the effect but not the
-#     head — an arrow has none, and the next case rejects it anyway.)
-#   - TypeArrow: becomes TFunc, which has no constructor head at all. Function
-#     types have no instances (spec §8.5), and the pre-existing diagnostic for
-#     that fires at the CALL site — the same misblame this pass exists to remove
-#     — so reject the declaration instead.
-#   - TupleType: becomes TTuple, whose type_head_str is `TupleN`. That IS a
-#     legitimate concrete head; the prelude's `instance Eq (a, b)` depends on it,
-#     so tuples must pass even though their elements are variables.
+# marker key is derived from that type:
+#   - TypeEffect: an annotation never changes the head, so `a !{IO}` has the head of
+#     `a` (tests/conformance/type_error/tyvar_instance_head_effect.spr).
+#   - TypeArrow: becomes TFunc, which has no constructor head. Function types have no
+#     instances (spec §8.5), so reject the declaration.
+#   - TupleType: becomes TTuple, whose type_head_str is `TupleN`, a legitimate
+#     concrete head the prelude's `instance Eq (a, b)` depends on. Tuples pass even
+#     though their elements are variables.
 fn instance_head_problem(te: ast.TypeExpr) -> Maybe String =
   match te with
   | ast.TypeName n ->
@@ -10121,7 +9911,7 @@ fn instance_head_problem(te: ast.TypeExpr) -> Maybe String =
 
 # The ARGUMENTS of the head, in source order.
 #
-# `ast.TypeApply` is BINARY (ast.sprout:10), so `Pair a b` is
+# `ast.TypeApply` is BINARY, so `Pair a b` is
 # `TypeApply(TypeApply(TypeName "Pair", TypeName "a"), TypeName "b")` — the spine
 # has to be walked or only the last argument is seen. Two forms are not spines:
 # a tuple's arguments are its elements (its head is the TupleN constructor), and
@@ -10140,33 +9930,23 @@ fn type_apply_spine_args(te: ast.TypeExpr, acc: List ast.TypeExpr) -> List ast.T
   | _ -> acc
 
 # Haskell 2010 §4.3.2: the head is "a type constructor T applied to simple type
-# variables u1, … uk … the ui must all be distinct". Sprout needs the same rule
-# for a sharper reason than Haskell does — the `@inst:` key is derived by
-# type_head_str, whose `TApp base _` arm DISCARDS every argument, so `List Int`
-# and `List String` are one key. An instance that names a concrete argument
-# therefore answers for types it was never written for, and its body runs on
-# them: `instance Describe (List Int)` summing its elements accepted a
-# `List String` and added the String pointers as machine integers (check OK,
-# clean IR, no diagnostic anywhere). Rejecting the head is what makes the coarse
-# key honest — every head it can represent is now a head it represents exactly.
+# variables u1, … uk … the ui must all be distinct". Sprout needs the rule because
+# the `@inst:` key comes from type_head_str, whose `TApp base _` arm DISCARDS every
+# argument: `List Int` and `List String` are one key, so an instance that names a
+# concrete argument would answer for types it was never written for and run its body
+# on them (tests/conformance/type_error/instance_head_concrete_arg.spr).
 #
-# `seen` accumulates the variables already bound by this head, which is what
-# distinctness is checked against; `Pair a a` is built only from variables and
-# would otherwise pass, while still keying the same `@inst:C:Pair` that answers
-# for `Pair Int Bool`.
+# `seen` accumulates the variables this head already binds, for distinctness:
+# `Pair a a` is built only from variables, but its key answers for `Pair Int Bool` too.
 #
-# Lifting this restriction later is the GHC FlexibleInstances position, and it
-# requires the key to carry the full head plus most-specific-wins matching — see
-# the widening item in BACKLOG.md. Until then a nested argument is rejected too.
+# Lifting the restriction is the GHC FlexibleInstances position, which needs the key
+# to carry the full head plus most-specific-wins matching (BACKLOG, "Widen the
+# `@inst:` key"). A nested argument is rejected for the same reason.
 #
-# The raw name is the right thing to test here, NOT string.after_last_dot(name)
-# as ast.is_constructor_ref does: source.is_lowercase_name already answers false for any
-# dotted name, so a module-qualified type can never be taken for a type variable
-# even though it may START lowercase. Verified — an aliased `instance Holder
-# (List json.Json)` arrives here as `stdlib.json.Json` and is correctly reported
-# as a concrete argument. Adding after_last_dot would BREAK that: it would reduce
-# the name to `Json`, still uppercase and still rejected, but it would also
-# reduce a hypothetical `mod.a` to a bare `a` and admit it.
+# Test the raw name, NOT string.after_last_dot(name) as ast.is_constructor_ref does:
+# source.is_lowercase_name answers false for any dotted name, so a module-qualified
+# type is never taken for a type variable. after_last_dot would reduce a `mod.a` to a
+# bare `a` and admit it.
 fn head_arg_problem(args: List ast.TypeExpr, seen: List String) -> Maybe String =
   match args with
   | Nil -> Nothing
@@ -11436,9 +11216,8 @@ fn check_overlapping_instances(decls: List ast.Decl, seen: Dict String Bool) -> 
 #
 # `class Sub a where Sup a` makes Sup a superclass of Sub, so an `instance Sub T`
 # requires an `instance Sup T`. A forwarded Sub dict is super-expanded to also carry
-# Sup's methods; a missing Sup instance leaves that slot unresolvable and lowering
-# null-fills it → SIGSEGV at the call site (BACKLOG Dispatch Soundness). Reject it at
-# the instance site, mirroring GHC's "arising from the superclasses of an instance
+# Sup's methods; a missing Sup instance would leave that slot unfillable. Reject it
+# at the instance site, mirroring GHC's "arising from the superclasses of an instance
 # declaration". Decl-scoped: the bundled prelude's classes/instances are in `decls`,
 # so this covers prelude and user instances alike.
 #
@@ -12771,12 +12550,9 @@ fn typecheck_groups(
             typecheck_groups(state, decl_vec, rest, new_env, unifier.without_deferred_modes(new_subst),
                              eff_subst, new_alias_env, new_out, new_env_ftv)
 
-# Dispatch is by DECL KIND, not by group size, and that is deliberate: a group of
-# one FnDecl takes the same path as a group of five. It means the group machinery
-# — shared assumptions, threaded substitution, generalization at the boundary — is
-# executed for every function in the tree while group_plan still returns
-# singletons, so "byte-identical IR" actually exercises it instead of stepping
-# around it. Only the N>=2 fold is left for the day group_plan changes.
+# Dispatch is by DECL KIND, not by group size: a group of one FnDecl takes the same
+# path as a group of five, so the group machinery (shared assumptions, threaded
+# substitution, generalization at the boundary) has one implementation.
 fn typecheck_group(
   state: unifier.InferState,
   decl_vec: Vec ast.Decl,
@@ -13229,11 +13005,9 @@ fn skolem_escape_let_msg(name: String) -> String =
 # Binding-group inference: infer a member, commit a member
 # ---------------------------------------------------------------------------
 #
-# The two halves of what typecheck_decl's FnDecl arm used to do in one piece.
-# Keeping them apart is what lets a group of N mutually dependent declarations be
-# inferred against ONE shared set of monomorphic assumptions and then generalized
-# together, per Haskell 2010 §4.5.2. A group of one runs both halves back to back
-# and is indistinguishable from the old code.
+# Two separate halves, so a group of N mutually dependent declarations is inferred
+# against ONE shared set of monomorphic assumptions and then generalized together,
+# per Haskell 2010 §4.5.2. A group of one runs both halves back to back.
 
 # `group_env_ftv` is the SAME value that must later reach generalize:
 # canonicalize_constrained_constraints (inside check_fn_body) computes a
@@ -13257,14 +13031,11 @@ fn infer_fn_decl(
         | FnBodyErr pos e -> (FnInferErr(pos, e), subst)
         | FnBodyOk typed_body inferred_fn_type fwd_markers decl_constraints body_subst linear_gate boundary ->
             # Backstop behind check_arm_escape, which rejects a hidden type leaving
-            # its arm first: no fixture reaches this branch now. A skolem in the
-            # decl's own type would escape a match branch, and generalize cannot
-            # notice: a skolem is a rigid TConst, so it has no free type variables
-            # for the ftv-difference to quantify. Being unquantified it is NOT
-            # refreshed at instantiation, so it would become one rigid type shared
-            # by every call site — which is how an unannotated one-line unboxer
-            # once printed a String as a raw address and silently merged two
-            # unpacks that `existential_merge` rejects directly.
+            # its arm first: no fixture reaches this branch. A skolem in the decl's own
+            # type would escape a match branch, and generalize cannot notice: a skolem
+            # is a rigid TConst, so it has no free type variables for the
+            # ftv-difference to quantify. Unquantified, it is NOT refreshed at
+            # instantiation, so every call site would share one rigid type.
             if types.type_mentions_skolem(inferred_fn_type)
             then (FnInferErr(decl_pos, skolem_escape_msg(name)), body_subst)
             else (FnInferOk (FnInferred(decl, typed_body, inferred_fn_type, fwd_markers, decl_constraints, group_env_ftv, linear_gate, boundary)),
@@ -13298,11 +13069,11 @@ fn commit_fn_decl(
           in
             (typed_ast.TFnDecl(name, params, ret_type_maybe, committed_effects(ret_type_maybe, effects_maybe, scheme),
                                constraints, typed_body),
-             # WHY: fold @eta_fwd markers into the global env so lowering can map fresh
-             # TVar names back to programmer constraint var names when eta-expanding
-             # class methods in value position. Keys use @eta_fwd: prefix (not @fwd:)
-             # to avoid polluting the per-function @fwd: namespace scanned by
-             # resolve_via_fwd_for_prog_var. Keys are globally unique (one InferState).
+             # Fold the body's markers into the global env. Lowering reads the
+             # @eta_fwdvar ones, to map a fresh TVar name back to the written variable.
+             # Their prefixes differ from @fwd: so they never enter the per-function
+             # namespace resolve_via_fwd_for_prog_var scans. Keys are globally unique
+             # (one InferState).
              fold_fwd_markers(fwd_markers,
                GlobalEnv(with_linear_bounds(name,
                  committed_bounds(name, bounds, inferred_fn_type, global_env_dict(env)),
@@ -13649,27 +13420,19 @@ fn apply_subst_handle_param(subst: Dict String types.Type, p: (String, types.Typ
 # Post-inference dispatch resolution for return-type-driven typeclass methods
 # ---------------------------------------------------------------------------
 #
-# At inference time, check_call_constraint dispatches class methods based on
-# the first concrete argument's type. For methods whose class type variable is
-# in an argument position (e.g. `Eq.eq : a -> a -> Bool`), this works correctly.
-# For methods whose class type variable is ONLY in the return position
-# (e.g. a hypothetical `Read.read : String -> a`), the return type's
-# substitution comes from the OUTER context (a function's declared return type)
-# which isn't unified until AFTER inference completes — so the inference-time
-# dispatch picks the wrong instance.
+# check_call_constraint picks a class method's instance during inference, from the
+# class variable's position in the arguments. A method whose class variable appears
+# ONLY in the return position (`Read.read : String -> a`) takes it from the OUTER
+# context, such as a declared return type, which unifies after the body is inferred.
 #
-# This post-pass walker runs AFTER check_fn_body's body-vs-return-type
-# unification (s2). It re-examines class method calls, computes the correct
-# dispatch using s2 + the method's scheme, and rewrites only the TDict in
-# cases where the dispatch was wrong. Original TCall.t values are preserved
-# — only the TDict's TypeConstraint changes.
+# This walker runs AFTER check_fn_body's body-vs-return-type unification (s2). It
+# re-examines class method calls, computes the dispatch from s2 and the method's
+# scheme, and rewrites only the TDict's TypeConstraint. Original TCall.t values are
+# preserved.
 #
-# Constrained-function calls (non-class-method calls to `fn f … where C a`)
-# are handled by maybe_rewrite_constrained_fn_call, which mirrors the same
-# post-pass pattern for the case where `a` appears only in the return type:
-# inference-time field injection runs before s2 (while `a` is still a free TVar),
-# so it may fail to find the dict.  The post-pass re-resolves using the now-
-# concrete return type `t`.
+# Constrained-function calls (`fn f … where C a`) go through
+# maybe_rewrite_constrained_fn_call, for the same reason: when `a` appears only in the
+# return type, inference-time injection runs while `a` is still free.
 
 # Collect ALL TDict nodes from an arg list, in the order they appear.
 # Used to preserve inference-time fwd-marker dicts at still-polymorphic call
@@ -13701,9 +13464,8 @@ fn maybe_rewrite_constrained_fn_call(
   t: types.Type,
   pos: source.SourcePos
 ) -> typed_ast.TypedExpr =
-  # §13.3(B) S4: gate on the callee's Scheme constraint field (single source of
-  # truth), not the parallel @constrained_N markers. An empty field means the
-  # callee is unconstrained → no dicts to correct.
+  # Gate on the callee's Scheme constraint field. An empty field means the callee is
+  # unconstrained → no dicts to correct.
   match constrained_fn_field(fn_name, env) with
   | Nil -> typed_ast.TCall(fn_, args, t, pos)
   | cs ->
@@ -13847,20 +13609,15 @@ fn callee_var_typeexpr(tok: String, declared: types.Type, callee_ty: types.Type,
 # Locate the constraint's own variable in the callee's DECLARED type, walked alongside the type
 # this call instantiated it to, and take the instance for what it was instantiated to.
 #
-# Preferred over scanning the return type because a scan takes the first component carrying an
+# Preferred over scanning the return type, because a scan takes the first component carrying an
 # instance and cannot tell the constrained variable from the one beside it. `pick() -> a -> String
 # where ToString a` returns `Int -> String` at the call, and BOTH halves have a `ToString`
-# instance; a scan picking `String` reproduces the mis-resolution that reading a constrained
-# function's own return type used to cause. The structural walk asks where `a` actually sits.
-#
-# This is the route class-method dispatch already takes for a class variable that appears only in
-# return position (find_class_var_in_type); constrained functions kept the older scan, which also
-# never descended into a FUNCTION-typed return at all, so `pick()(5)` resolved to no dictionary and
-# was reported as a missing instance that in fact existed.
+# instance; the structural walk asks where `a` actually sits. Class-method dispatch takes the same
+# route for a class variable that appears only in return position (find_class_var_in_type).
 #
 # Nothing when the callee has no scheme, the variable cannot be located, the type it was
 # instantiated to is still polymorphic, or no instance is registered for it — each leaves the
-# caller's existing return-type scan to try, so no resolution that worked before changes.
+# caller's return-type scan to try.
 fn constraint_var_dict(class_name: String, head_token: String, fn_name: String,
                        env: Dict String types.Scheme, subst: Dict String types.Type, callee_ty: types.Type,
                        pos: source.SourcePos) -> Maybe typed_ast.TypedExpr =
@@ -14004,31 +13761,22 @@ fn return_dispatch_with(
       | Just _ -> concrete_dispatch_call(env, subst, fn_, drop_class_dict(args), t, pos, class_name, resolved_t)
 
 # Input-position dispatch resolves eagerly during inference, so a call that
-# already carries a dict is left exactly as it is — re-deriving it here could only
-# disagree with a decision made on better information.
+# already carries a dict keeps it: re-deriving it here could only disagree with a
+# decision made on better information.
 #
-# What arrives here without its class dict resolves one of two ways, and BOTH are repaired
-# here rather than only the first.
+# What arrives here without its class dict resolves one of two ways.
 #
 # A FORWARD is a variable that was not yet identified with its constraint's
 # variable when check_instance_fwd ran. `find_fwd_tdict_in_args` reads each
-# argument's RAW node type, so a lambda parameter — whose type is a fresh
-# variable until the lambda unifies with the higher-order function's parameter —
-# misses its own marker. That is the `acc ++ x` inside a fold. This is what makes
-# gating the `++` site safe: without the repair, gating turns every such fold
-# into a dictionary-less call.
+# argument's RAW node type, so a lambda parameter — a fresh variable until the
+# lambda unifies with the higher-order function's parameter — misses its own
+# marker, as in `acc ++ x` inside a fold.
 #
-# A CONCRETE head reaches here when eager inference could not resolve it and only
-# the final substitution can — a lambda parameter pinned by a later application,
-# as in `let g = \x -> to_string(x) in g(1)`. This path used to bail out on a
-# concrete head, reasoning that inference resolves input positions eagerly so a
-# concrete head with no dict could only mean a missing instance. That holds only
-# when the type WAS known during inference; when the application is what pins it,
-# bailing out left the call dictionary-less and verify_dispatch reported
-# `No instance of ToString for Int` with the instance sitting in the prelude.
-# Injecting here does not assume the instance exists: the dict carries
-# `EvUnresolved`, and resolve.sprout still rejects a genuinely missing one
-# (docs/deferred-dispatch-v0.md).
+# A CONCRETE head reaches here when only the final substitution pins it: a lambda
+# parameter pinned by a later application, as in `let g = \x -> to_string(x) in g(1)`.
+# So a concrete head with no dict does not mean a missing instance. The dict injected
+# here carries `EvUnresolved`, and resolve.sprout still rejects a genuinely missing
+# one. See docs/deferred-dispatch-v0.md and tests/stdlib/test_deferred_dispatch.spr.
 fn maybe_forward_input_dispatch(
   env: Dict String types.Scheme,
   subst: Dict String types.Type,
@@ -14067,8 +13815,8 @@ fn call_with_class_dict(
 
 # The class-method twin of settled_constrained_dict. Input dispatch is resolved during
 # inference, so a lambda parameter tied to a written variable only when the lambda is
-# applied was still a hole there: `Just(z) == Just(z)` in `\z -> …` recorded
-# `Eq (Maybe _)`, which lowered to the poison thunk even under `where Eq a`.
+# applied is still a hole there: `Just(z) == Just(z)` in `\z -> …` records
+# `Eq (Maybe _)`, which would lower to the poison thunk even under `where Eq a`.
 fn settled_dispatch_call(
   env: Dict String types.Scheme,
   subst: Dict String types.Type,
@@ -14143,8 +13891,8 @@ fn tdict_has_hole(d: typed_ast.TypedExpr) -> Bool =
   | _ -> false
 
 # A rebuild may only fill holes: same class, and every position the old dict named — a
-# constructor, a written variable — named alike in the new one. Comparing the head
-# constructor alone accepted `Eq (Box Int)`, from another argument, for `Eq (Box (Maybe _))`.
+# constructor, a written variable — named alike in the new one. The head constructor alone
+# is not enough: `Eq (Box Int)`, from another argument, does not refine `Eq (Box (Maybe _))`.
 fn dict_refines(new: typed_ast.TypedExpr, old: typed_ast.TypedExpr) -> Bool =
   match (new, old) with
   | (typed_ast.TDict(ast.TypeConstraint cn args_n) _ _ _, typed_ast.TDict(ast.TypeConstraint co args_o) _ _ _) ->
@@ -14198,8 +13946,7 @@ fn keep_or_forward_dispatch(
 # `a42 -> t7` rather than `t7 -> a42` — so the marker's own key (seeded from the
 # constraint variable's fresh instantiation) can name the variable that got
 # substituted AWAY. Substituting both sides before comparing is orientation-proof:
-# two variables that unified in either direction share a representative. Getting
-# this wrong reintroduces the mis-forwarding class of PR #176/#141, so the direct
+# two variables that unified in either direction share a representative. The direct
 # key hit is only a fast path, never the whole test.
 fn forwarded_tdict_for_tyvar(
   env: Dict String types.Scheme,
@@ -14254,13 +14001,9 @@ fn maybe_rewrite_class_method_call(
   # A LOCAL binding may share a class method's or a constrained fn's name — a
   # parameter, lambda parameter, `let`, do-bind or match binding. `@class:<name>`
   # and the env entry are GLOBAL registrations and cannot see the shadow, so the
-  # name must be checked against the local scope first: a shadow is not the
-  # method, and rewriting it injects a dict for a class the code never mentioned
-  # (`fn via_param(append: Int -> Int -> Int, x: Int) = append(x, x)` →
-  # `No instance of Semigroup for Int`). verify_dispatch has always skipped these
-  # via its own `locals`; the rewriter reached the same calls but was blind to
-  # scope, and only never mis-rewrote them because it used to decline every
-  # concrete head. tests/stdlib/test_local_shadows_class_method.spr covers this.
+  # name is checked against the local scope first, as verify_dispatch does with its
+  # `locals`: rewriting a shadow would inject a dict for a class the code never
+  # mentioned. Regression: tests/stdlib/test_local_shadows_class_method.spr.
   | typed_ast.TVar method_name _ _ ->
       if set_member(method_name, bound) then typed_ast.TCall(fn_, args, t, pos)
       else
@@ -14507,10 +14250,8 @@ fn assert_resolved_typed_record_fields(fn_name: String, fields: List typed_ast.T
 
 # fold_fwd_markers folds a decl's markers into the GlobalEnv that flows to the
 # next decl: a constrained FnDecl's @eta_fwd:* and @eta_fwdvar:* markers, and an
-# InstanceDecl's @eta_fwdvar:* markers.  The env parameter is typed GlobalEnv (not
-# raw Dict) so the caller must explicitly construct a global env at the call site —
-# preventing the retro bug where a body-scope env (containing @fwd:* markers) was
-# accidentally fed in.
+# InstanceDecl's @eta_fwdvar:* markers. The env parameter is a GlobalEnv, so a
+# body-scope env (which may hold @fwd:* markers) cannot be passed by accident.
 fn fold_fwd_markers(markers: Dict String types.Scheme, env: GlobalEnv) -> GlobalEnv =
   GlobalEnv(fold_fwd_entries(vec_to_list(dict_entries(markers)), global_env_dict(env)))
 
@@ -14520,32 +14261,25 @@ fn fold_fwd_entries(entries: List (String, types.Scheme), env: Dict String types
   | Cons (key, scheme) rest ->
       fold_fwd_entries(rest, dict_set(key, scheme, env))
 
-# Signature rigidity check (W3/F-RIGID): a WRITTEN type variable must stay
-# abstract in the body. Each declared tyvar was instantiated to a fresh TVar
-# (recorded in prog_to_fresh keyed by the written name); after checking the body,
-# each is re-derived from the final substitution. Runs post-unification so it
-# never perturbs dict forwarding (constraints leave the tyvar a TVar), unlike
-# skolemization — which is why the rule lives here and not in unify.
+# Signature rigidity check: a WRITTEN type variable must stay abstract in the body.
+# Each declared tyvar was instantiated to a fresh TVar (recorded in prog_to_fresh
+# keyed by the written name); after checking the body, each is re-derived from the
+# final substitution. Runs post-unification so it never perturbs dict forwarding
+# (constraints leave the tyvar a TVar), unlike skolemization — which is why the rule
+# lives here and not in unify.
 #
 # A written variable survives only when it resolves to a bare variable that no
 # OTHER written variable also resolves to. Two ways to break it:
-#   - a compound resolution pins it to a structure the signature left open;
+#   - any compound resolution, const-free or not, pins it to a structure the
+#     signature left open;
 #   - two written variables reaching the same variable is the undeclared
 #     constraint `a = b`.
-# Both were once accepted. The guard tested only whether the resolution
-# mentioned a TConst, so `fn snd(x: a, y: b) -> a = y` (merge) and
-# `fn f(x: a, g: b -> c) -> a = g` (const-free compound) passed, silently
-# narrowing the scheme while a forward caller committed against the un-narrowed
-# one — a SIGSEGV rather than a diagnostic. Fixtures:
-# tests/conformance/type_error/rigid_signature{,_var_merge,_compound}.spr.
+# Fixtures: tests/conformance/type_error/rigid_signature{,_var_merge,_compound}.spr.
 #
-# `names` are the scheme's quantified vars, i.e. exactly the variables the
-# PROGRAMMER wrote. An unannotated return or parameter contributes no name here:
-# its placeholder is minted straight into the type and left out of the binder
-# list (see unann_ret_var), so inference stays free to specialize it — which is
-# what keeps `rcompose(f: a->b, g: b->c) = \x -> g(f(x))` accepted with its
-# inferred `a -> c` return. This used to need an explicit `_unann` skip inside
-# the walk; leaving the placeholders unquantified removes the thing to skip.
+# `names` are the scheme's quantified vars, exactly the variables the PROGRAMMER
+# wrote. An unannotated return or parameter contributes no name: its placeholder is
+# left out of the binder list (see unann_ret_var), so inference may specialize it, and
+# `rcompose(f: a->b, g: b->c) = \x -> g(f(x))` gets its inferred `a -> c` return.
 fn rigidity_violation(prog_to_fresh: Dict String types.Type, s2: Dict String types.Type, names: List String) -> Maybe String =
   rigidity_violation_go(prog_to_fresh, s2, names, dict_empty(), fresh_to_written(prog_to_fresh))
 
@@ -14892,14 +14626,12 @@ fn bound_mark_of(t: types.Type, marks: List unifier.BoundMark) -> Maybe unifier.
   let Just id = maybe_or_else(skolem_name_of_type(t), types.type_var_name(t)) else Nothing
   in find(\m -> m.id == id, marks)
 
-# M4.2 linear check, gated on the program declaring any linear type. When it does
+# The linear check, gated on the program declaring any linear type. When it does
 # not, skip the check AND the full-body substitution copy (evaluated only inside
 # the `if`), so linear-free compilation pays nothing.
 #
-# M4.5 widens the gate by one cheap disjunct: a program with NO linear type must
-# still REJECT `borrowing`/`consuming` written on a non-linear parameter, and such
-# a program never trips program_has_linear. The extra test walks a handful of
-# params and is only reached when the first disjunct already failed.
+# The other disjuncts are for a program with NO linear type, which must still REJECT
+# a modifier written where it means nothing. They run only when the first failed.
 fn fn_linear_gate(params: List ast.Param, ret_te: Maybe ast.TypeExpr, s2: Dict String types.Type,
                   inst_type: types.Type,
                   typed_body: typed_ast.TypedExpr, fn_pos: source.SourcePos,
@@ -14987,12 +14719,9 @@ fn type_mentions_quantified(t: types.Type, subst: Dict String types.Type, quanti
 
 # A top-level `let` that generalizes over a type variable its initializer needs a DICTIONARY for
 # is ambiguous, and rejecting it is the only sound answer: the binding is one global slot holding
-# one closure, so whatever instance was chosen at definition is the instance every use gets.
-# Nothing later can fix it, unlike a `fn`, which takes its dictionary as a parameter.
-#
-# Without this, `let labeller = label` (for `label … where ToString a`) compiled to a closure
-# carrying `ToString String` — the guess read off `label`'s own return type — and applying it to an
-# Int read that Int as a string pointer. A SIGSEGV, silent up to the moment it ran.
+# one closure, so whatever instance was chosen at definition is the instance every use gets, unlike
+# a `fn`, which takes its dictionary as a parameter.
+# Fixture: tests/conformance/type_error/ambiguous_constrained_let.spr.
 #
 # Haskell reaches the same place from the other side: §4.5.5's monomorphism restriction refuses to
 # generalize a constrained binding's variables, then §4.3.4 defaulting picks a type. Sprout has no
@@ -15014,27 +14743,22 @@ fn let_dict_ambiguity_msg(name: String, quantified: List String, t: types.Type,
             ++ " cannot be picked per use — add a type annotation that fixes it")
 
 # The `fn` sibling of let_dict_ambiguity_msg: the same unsoundness at the other generalization
-# site. A function generalizes a type variable, its body needs a class dictionary for that
-# variable, and its own `where` clause declares no constraint that would supply one per call. The
-# resolver has already guessed — one dictionary, read off whatever the body happened to mention,
-# baked into a function whose emitted arity now carries a hidden dict slot its declared type does
-# not mention.
-#
-# `fn relabel(x: a) = label(x)` compiled at exit 0 and then died: `relabel(5)` put the 5 in that
-# slot and dereferenced it as a dictionary pointer.
+# site. A function generalizes a type variable, its body needs a class dictionary for that variable,
+# and its own `where` clause declares no constraint that would supply one per call. The resolver has
+# already guessed one dictionary, and the function's emitted arity carries a hidden dict slot its
+# declared type does not mention.
+# Fixture: tests/conformance/type_error/uncovered_dict_param_position.spr.
 #
 # The variable must be one this declaration GENERALIZES. A free variable it does not — the element
 # type of `vec_sort(vec_empty())`, whose dictionary is never invoked because the vector is empty —
-# keeps its inert dead dictionary, since `main` generalizes nothing. Same exemption
-# let_dict_ambiguity_msg makes, and three tests in the corpus depend on it.
+# keeps its inert dead dictionary, since `main` generalizes nothing.
 #
 # Coverage is subtracted by VARIABLE rather than by (class, variable) pair. That is sound only
-# because verify_dispatch already rejects the residual a pairwise test would add: a covered
-# variable whose body needs a DIFFERENT class (`fn f(x: a) -> Int where ToString a = ordinal(x)`)
-# is reported there, at the declaration. A pairwise test here would additionally have to
-# reimplement superclass closure to keep `where MyOrd a` forwarding a `MyEq a` obligation.
-# tests/conformance/type_error/uncovered_dict_wrong_class.spr pins that division of labour so
-# neither pass can quietly stop covering it.
+# because verify_dispatch rejects the residual a pairwise test would add: a covered variable whose
+# body needs a DIFFERENT class (`fn f(x: a) -> Int where ToString a = ordinal(x)`). A pairwise test
+# would also have to reimplement superclass closure. That division of labour is pinned by
+# tests/conformance/type_error/uncovered_dict_wrong_class.spr.
+#
 # The generalized variables no `where` clause covers. Shared by the `fn` and instance-method
 # gates, which agree on what is uncovered and differ only in the remedy they can offer.
 fn uncovered_generalized_vars(constraints: List ast.TypeConstraint,
@@ -15332,7 +15056,7 @@ fn list_common(xs: List String, ys: List String) -> List String =
 # `where Foldable f` sits behind an `init: b` that is the first variable-typed argument. Both read
 # as uncovered under any positional rule and neither is.
 #
-# The subject comes from the callee's own constraint instead: the §13.3(B) Scheme constraint field
+# The subject comes from the callee's own constraint instead: the Scheme constraint field
 # names the variable each constraint is on, and the callee reference carries that scheme already
 # instantiated for this call, so matching the two recovers what the constraint was instantiated
 # TO. Only class-constrained user functions are reachable this way; a class METHOD is
@@ -15395,7 +15119,7 @@ fn bind_if_matched(matched: Dict String types.Type, acc: Dict String types.Type,
   | Just t -> dict_set(v, t, acc)
   | Nothing -> acc
 
-# The M4.2 linear gate + value-restriction generalization for a top-level `let`,
+# The linear gate + value-restriction generalization for a top-level `let`,
 # extracted so the LetDecl arm body is a plain call (keeps its match chain shallow).
 # `bound_env` is env with what the body unpacked, for the linear walk.
 fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr,
@@ -15406,15 +15130,13 @@ fn finish_let_decl(name: String, expr: ast.Expr, typed_expr: typed_ast.TypedExpr
   | linear_check.LinFail lp lm -> TypedDeclErr(lp, lm)
   | linear_check.LinPass ->
       # Sibling of the FnDecl escape check, and a backstop behind check_arm_escape
-      # in the same way: a skolem is a TConst, so it has no
-      # free type variables and the value restriction's ftv test below reads it
-      # as "fully resolved, nothing to generalize" and binds it monomorphically.
-      # `let leaked = match Boxed("hi") with | Boxed x -> x` was accepted as
-      # `main.leaked : $sk<n>_<binder>` on exactly that route.
+      # in the same way: a skolem is a TConst, so it has no free type variables and
+      # the value restriction's ftv test below reads `let leaked = match Boxed("hi")
+      # with | Boxed x -> x` as "fully resolved, nothing to generalize".
       if types.type_mentions_skolem(unifier.apply_subst(s1, typed_ast.typed_expr_type(typed_expr)))
       then TypedDeclErr(let_pos, skolem_escape_let_msg(name))
       else
-      # Value restriction (W3/F-VALRESTR): a syntactic value generalizes; a
+      # Value restriction: a syntactic value generalizes; a
       # non-value (function call, if/match/do, ...) does not. A non-value whose
       # type still has free type variables is ambiguous — neither generalizable
       # (unsound: `mutvec_new(1, Nil)` written at Int and read at String) nor
@@ -15555,9 +15277,9 @@ fn check_fn_body(
         # Compute @eta_fwd:* markers in parallel without walking fwd_env post-hoc.
         # Constraint-free decls return dict_empty() instantly.
         let fwd_markers = compute_eta_fwd_markers(constraints, prog_to_fresh, env)
-        # §13.3(B) S4: the recursion self-binding carries the constraint field
-        # (fn_body_env), so recursive self-calls inject dicts from the Scheme —
-        # no @constrained_N self markers to seed. fwd_env holds only @fwd/@eta_fwd.
+        # The recursion self-binding carries the constraint field (fn_body_env), so
+        # recursive self-calls inject dicts from the Scheme. fwd_env holds only
+        # @fwd/@eta_fwd.
         let body_env = fn_body_env(name, params, inst_type,
           self_binding_scheme(name, params, ret_type_maybe, decl_scheme, inst_type, constraint_source_tokens(constraints)),
           fwd_env)
@@ -15594,7 +15316,7 @@ fn check_fn_body(
                                      env_ftv, typed_body, body_env) with
           | Just msg -> FnBodyErr(fn_pos, msg)
           | Nothing ->
-            # M4.2: consume-exactly-once for linear-typed bindings, checked by
+            # Consume-exactly-once for linear-typed bindings, checked by
             # group_linear_error once the binding group's types are final. Gated so a
             # linear-free program skips the check and its substitution copy.
             let gate = LinearGate(owner = string.after_last_dot(name), module = entry_main_module(module_of_name(name), env), bounds = bounds, head = no_instance_head,
@@ -15613,7 +15335,7 @@ fn check_fn_body(
                                    rigid = own_rigid, pieces = pieces, pos = fn_pos, dispatch_env = fwd_env))
   | _ -> FnBodyErr(no_pos(), "internal: check_fn_body on a non-FnDecl")
 
-# --- Positional constraint-var identity helpers (canonical-identity Stage 3) ---
+# --- Positional constraint-var identity helpers ---
 #
 # Position of x's first occurrence in xs, or -1 if absent.
 fn list_index_of(x: String, xs: List String) -> Int =
@@ -15642,7 +15364,7 @@ fn constraint_var_token_at(canon_name: String, pos: Int) -> String =
 
 # After body inference, computes the COMPLETE (head_token, class) constraint list
 # folded into the generalized callee Scheme as the single source of truth for its
-# hidden dicts (§13.3(B)) — one entry per constraint, in where-clause order,
+# hidden dicts — one entry per constraint, in where-clause order,
 # including concrete-ctor and headless constraints (which take hidden dicts too),
 # not only generalized tyvars.
 #
@@ -15706,10 +15428,9 @@ fn constraint_head_token(
   | [ast.TypeThunk _ _ | _] -> "#none"
   | [ast.TypeEffect _ _ | _] -> "#none"
 
-# §13.3(B) S4: the self-binding carries the fn's own constraints (source-name
-# tokens) so a recursive self-call injects its forwarded dicts from the Scheme
-# field, via the same resolve_field_constraint → @fwd path a generalized external
-# call uses — retiring the body-local @constrained_N self markers.
+# The self-binding carries the fn's own constraints (source-name tokens) so a
+# recursive self-call injects its forwarded dicts from the Scheme field, via the same
+# resolve_field_constraint → @fwd path a generalized external call uses.
 fn fn_body_env(name: String, params: List ast.Param, inst_type: types.Type, self_scheme: types.Scheme, env: Dict String types.Scheme) -> Dict String types.Scheme =
   extend_env_with_params(
     params,
@@ -15722,50 +15443,31 @@ fn fn_body_env(name: String, params: List ast.Param, inst_type: types.Type, self
 #
 # A COMPLETE signature (every parameter annotated AND the return annotated) binds
 # the declared, quantified scheme, so each self-call instantiates fresh and the
-# function may call itself at an INSTANCE of its declared type. That is
-# polymorphic recursion, and it is the only way to type a non-uniform datatype:
+# function may call itself at an INSTANCE of its declared type. That is the only way
+# to type a non-uniform datatype:
 #
 #   type Nest a = | NestNil | NestCons a (Nest (a, a))
 #   fn nest_size(n: Nest a) -> Int = ...  nest_size(rest)   # rest : Nest (a, a)
 #
-# Anything less than a complete signature keeps the monomorphic binding, and the
-# boundary is not caution — it is forced. An omitted slot is a `_unann@`
-# placeholder: ONE variable shared by every use of the declaration, deliberately
-# left out of the binder list so that pinning it is a commitment rather than a
-# per-call guess. Quantifying a scheme that still contains one would hand each
-# use its own copy again and re-open the forward-reference soundness hole the
-# placeholder exists to close. `own_unann_vars` returning Nil is exactly the
-# "no placeholders left" test, and it is the same predicate the generalization
-# boundary already uses.
+# An incomplete one keeps the monomorphic binding. An omitted slot is a `_unann@`
+# placeholder: ONE variable shared by every use, left out of the binder list.
+# Quantifying a scheme that still contains one would give each use its own copy,
+# which is unsound for a forward reference. `own_unann_vars` returning Nil is the
+# "no placeholders left" test.
 #
-# Why a signature is REQUIRED rather than merely sufficient: inference for
-# polymorphic recursion is equivalent to semi-unification, which is undecidable
-# (Henglein, TOPLAS 15(2) 253-289, 1993; Kfoury-Tiuryn-Urzyczyn, ibid. 290-311).
-# Every language that permits it demands the annotation for this reason —
-# Haskell 2010 §4.4.1, and OCaml via the explicitly quantified `let rec f : 'a. …`.
-# Standard ML declines instead: the Definition's rule 26 Comment requires that
-# "each use of a recursive function in its own body must be assigned the same
-# type", which is precisely the branch below.
-# The declaration must also be CONSTRAINT-FREE, and that second condition is a
-# real limit on the feature rather than caution about the implementation.
+# The signature is required, not only sufficient: inferring polymorphic recursion is
+# semi-unification, which is undecidable (Henglein, TOPLAS 15(2) 253-289, 1993;
+# Kfoury-Tiuryn-Urzyczyn, ibid. 290-311). Haskell 2010 §4.4.1 and OCaml's
+# `let rec f : 'a. …` demand it too.
 #
-# A `#pos:<k>` constraint token means "this constraint's variable is generalized
-# at type_vars position k". Under the monomorphic binding type_vars is Nil, so
-# `#pos:k` decodes to nothing and the self-call falls through to the enclosing
-# @fwd markers — i.e. it FORWARDS the caller's dictionaries, which is exactly
-# right for a same-type recursive call. Bind the declared scheme and type_vars
-# becomes the declared list, so `#pos:0` now decodes — to a freshly instantiated
-# variable, which resolves against the wrong instance and returns a wrong ANSWER
-# rather than an error. Regression that caught it:
-# tests/stdlib/compiler/test_typeclass_recursive_forwarding.spr, "recursive call
-# forwards distinct Eq a and Eq b dictionaries".
-#
-# Lifting this needs more than a different binding. A self-call at `Nest (a, a)`
-# under `where Eq a` requires `Eq (a, a)` — a dictionary that does not exist at
-# the call site and cannot be built without resolving the instantiated constraint
-# against the instance environment (what GHC does, and what it reports as "Could
-# not deduce" when it fails). That is a constraint-solver feature; it is tracked
-# in BACKLOG.md rather than approximated here.
+# The declaration must also be CONSTRAINT-FREE. A `#pos:<k>` constraint token names a
+# scheme_vars position. Under the monomorphic binding that list is empty, so the token
+# decodes to nothing and the self-call FORWARDS the caller's dictionaries, which is
+# right for a same-type recursive call. Under the declared scheme it would decode to a
+# freshly instantiated variable and resolve against the wrong instance, a wrong ANSWER
+# rather than an error
+# (tests/stdlib/compiler/test_typeclass_recursive_forwarding.spr). Lifting this needs a
+# constraint solver: BACKLOG, "Allow polymorphic recursion for a CONSTRAINED declaration".
 fn self_binding_scheme(
   name: String,
   params: List ast.Param,
@@ -16003,26 +15705,24 @@ fn register_superclass_markers(class_name: String, superclasses: List ast.TypeCo
 # FnDecl: constrained-function markers
 # ---------------------------------------------------------------------------
 #
-# §13.3(B) S4: the non-positional constraint tokens for a fn's PROVISIONAL
-# scheme — the pre-scan forward-ref entry and the recursion self-binding. Both
-# are ungeneralized (no scheme_vars), so a "#pos:k" token could not decode; the
-# head is instead the raw source var name, which decode_constraint_var passes
-# through unchanged and resolve_field_constraint routes to the @fwd forwarding
-# path — exactly as the retired @constrained_N marker did. A concrete-ctor head
+# The non-positional constraint tokens for a fn's PROVISIONAL scheme — the pre-scan
+# forward-ref entry and the recursion self-binding. Both are ungeneralized (no
+# scheme_vars), so a "#pos:k" token could not decode; the head is instead the raw
+# source var name, which decode_constraint_var passes through unchanged and
+# resolve_field_constraint routes to the @fwd forwarding path. A concrete-ctor head
 # keeps its name (resolves via @inst directly); a compound head keeps its head
 # and its arguments by source name, so a self-recursive call reads the same token
 # shape an external call does; any other head is headless ("#none").
 #
 # An EMPTY binder list is what makes those source names: constraint_var_token
-# already falls back to the name when the variable has no index, which is exactly
-# this case. One producer for both, so the two cannot drift apart.
+# falls back to the name when the variable has no index. One producer for both,
+# so the two cannot drift apart.
 fn constraint_source_tokens(constraints: List ast.TypeConstraint) -> List (String, String) =
   constraint_pos_tokens(constraints, Nil)
 
-# §13.3(B): pre-scan registration of a FnDecl's signature. A constrained fn's
-# scheme carries its constraint field directly (source-name tokens) — the single
-# source of truth a forward-ref caller reads — so there are no parallel
-# @constrained_N env markers to seed.
+# Pre-scan registration of a FnDecl's signature. A constrained fn's scheme carries
+# its constraint field directly (source-name tokens), the single source of truth a
+# forward-ref caller reads.
 fn register_fn_decl_scheme(
   name: String,
   params: List ast.Param,
@@ -16465,7 +16165,7 @@ fn instance_method_err(label: MethodLabel, pos: source.SourcePos, msg: String) -
   # matching the change to `fn_body_err`.
   InstanceMethodErr(pos, msg ++ " in instance method " ++ label_text(label))
 
-# M4.2 gate + result construction for an instance method, extracted so the arm
+# Linear gate + result construction for an instance method, extracted so the arm
 # body is a plain call (keeps the enclosing match chain shallow).
 fn finish_instance_method(name: String, label: MethodLabel, params: List ast.Param, ret_maybe: Maybe ast.TypeExpr,
                           eff_maybe: Maybe (List String), body_env: Dict String types.Scheme,
@@ -16524,7 +16224,7 @@ fn instance_method_rigidity_error(label: MethodLabel, prog_to_fresh: Dict String
   map(\bad -> "Signature too general for its body in instance method " ++ label_text(label) ++ ": type variable " ++ bad,
       rigidity_violation(prog_to_fresh, s2, sig_vars))
 
-# M4.6: an instance method's ownership modifiers must agree with the class
+# An instance method's ownership modifiers must agree with the class
 # declaration's, because a call dispatches through the CLASS signature — the
 # instance's own modifiers are invisible there. Gated on the `@class:` marker so
 # a plain top-level function that happens to share the name is never the

@@ -66,16 +66,14 @@ export type ParkedBind (..) = ParkedBind types.Type source.SourcePos
 
 # One function's declared effect next to the effect its body actually performs.
 # Recorded by infer.check_fn_body for every declaration, whether or not the two
-# agree, and reported by `--phase effects`. Nothing acts on a mismatch yet: the
-# v0 checker does not enforce the effect rules (spec-v0.md §7), and the point of
-# collecting this is to size that enforcement before committing to it.
+# agree; printed by `--phase effects` and enforced by `checker`.
+#
 # The declared scheme is carried alongside the two effects because the two rules
-# ask about different things. Rule 8 compares declared against inferred, so the
-# effects are enough. Rule 9 constrains the SIGNATURE — "may quantify a singleton
-# effect variable" — and neither effect can answer that: the declared field holds
-# only the top-level effect (blind to a variable written on a parameter's arrow),
-# and the inferred field describes what the body did, which is not what rule 9
-# governs. The scheme is the declaration, so it is what rule 9 reads.
+# ask about different things. Rule 8 (spec-v0.md §7) compares declared against
+# inferred, so the effects are enough. Rule 9 constrains the SIGNATURE — "may
+# quantify a singleton effect variable" — and neither effect can answer that: the
+# declared field holds only the top-level effect (blind to a variable written on a
+# parameter's arrow), and the inferred field describes what the body did.
 #
 # A top-level `let` initializer is the other boundary (spec §5.2): it has no
 # signature, so `LetEffectReport` carries only the effect the initializer
@@ -272,24 +270,20 @@ export fn effect_in_source_names(eff_subst: Dict String types.Effect, e: types.E
 #     Rule 9's singleton limit, stated directly.
 #   - a written multi-label row — `!{IO, e}`. Names ONE variable, so it satisfies
 #     the singleton count; it is undefined for the separate reason that §7 has no
-#     row form. Reporting it under rule 9's wording is what made the earlier
-#     diagnostic call `IO` an effect variable.
+#     row form, and rule 9's wording would call `IO` an effect variable.
 #
-# This reads the DECLARATION, never the inferred effect, and that is the fix for
-# a check that got both directions wrong by reading inference instead:
+# This reads the DECLARATION, never the inferred effect, which is wrong both ways
+# (docs/effect-enforcement-v0.md §13):
 #
-#   - false REJECTION. An inferred row is also what two fresh instantiations of
-#     ONE variable produce. `fn maybe_do(n: Int) -> Unit !{e}` called twice merges
-#     `$e0` with `$e1` into a row, and the declaration was rejected for combining
-#     two variables when it named one. `apply_effect_subst` could not collapse it
-#     either: both members are unbound, so no substitution relates them.
+#   - false REJECTION. An inferred row is also what two fresh instantiations of ONE
+#     variable produce, as when `fn maybe_do(n: Int) -> Unit !{e}` is called twice.
 #     Fixture: `run/effect_one_variable_unpinned_ok.spr`.
 #   - false ACCEPTANCE. A signature naming two variables whose body never makes
-#     them meet builds no row at all, so it compiled.
+#     them meet builds no row at all.
 #     Fixture: `type_error/effect_two_variables_uncombined.spr`.
 #
-# Dropping the inferred side opens no rule-8 hole: a body that performs IO still
-# infers a row bearing `IO`, which the gap report reads (`gap_between`). Pinned by
+# This opens no rule-8 hole: a body that performs IO still infers a row bearing
+# `IO`, which the gap report reads (`gap_between`). Pinned by
 # `type_error/effect_var_merged_with_io.spr`.
 export fn effect_report_is_multi_var(r: EffectReport) -> Bool =
   list_length(effect_report_effect_vars(r)) > 1
@@ -337,9 +331,8 @@ export type Unified (..) =
 # return, so each site names its side with `unify_actual_expected`
 # (docs/effect-subsumption-v0.md §6.2).
 #
-# `NoExpectation` is a peer meet — a join, or a pattern against its scrutinee —
-# where neither side is the contract. It binds without rejecting, which is what
-# every site did before this change; part 2 gives joins their own LUB/GLB rule.
+# `NoExpectation` is a peer meet — a join (`unify_join`), or a pattern against its
+# scrutinee — where neither side is the contract. It binds without rejecting.
 #
 # `Exact` is an invariant type argument (spec §7 rule 8): the two sides must be the
 # same type, so no side is a contract and none is a peer either. It holds at every
@@ -378,7 +371,7 @@ fn unified_of_bind(r: Result String (Dict String types.Type), eff_subst: Dict St
   | Err e -> UnifyErr(e)
 
 # Was the type being bound a written slot or an observed value? At a join neither
-# is a contract, so nothing is recorded and the old behaviour stands.
+# is a contract, so nothing is recorded.
 type BoundRole (..) =
   | AsCeiling
   | AsFloor
@@ -1424,7 +1417,6 @@ fn unify_directed(
   unify_applied(vt, subst, eff_subst, polarity,
                 apply_subst(subst, left), apply_subst(subst, right))
 
-# Helpers to avoid nested-match-in-arm pattern (Sprout typechecker limitation)
 # A type ARGUMENT is judged by its parameter's variance (spec §7 rule 8): the
 # head's table entry for the argument's position, read once the two heads have
 # unified, so a head that was a variable and has just been bound is read as what it
@@ -1739,10 +1731,8 @@ fn var_slot_meet(eff_subst: Dict String types.Effect, v: String, w: String) -> R
 # so the wrong default is the silent one (guidelines.md §2a).
 #
 # A row DECLINES here rather than rejects. A written `!{IO, e}` reaches this comparison
-# at the call, ahead of rule 9, and rejecting it masked rule 9's diagnostic with a worse
-# one (tests/conformance/type_error/effect_mixed_row.spr). Same shape as the
-# instance-side row in §6.1a: the pass that sees it first is not the pass that
-# should name it.
+# at the call, ahead of rule 9, and rejecting it would mask rule 9's diagnostic with a
+# worse one (tests/conformance/type_error/effect_mixed_row.spr).
 #
 # Every row with something to judge is judged before this is reached: `effect_slot_meet`
 # sends an actual row to `row_slot_meet` (its labels and each member), and an expected
@@ -1799,8 +1789,8 @@ fn rigid_apart_error(from: String, to: String) -> String =
     ++ " performing the effect variable `!{" ++ to ++ "}` is required — each stands for whatever"
     ++ " its caller passes (spec-v0.md §7)"
 
-# Parameter ownership is INVARIANT (M4.6) at a type holding a linear value: the
-# two conventions are different types and neither substitutes for the other. Both
+# Parameter ownership is INVARIANT at a type holding a linear value: the two
+# conventions are different types and neither substitutes for the other. Both
 # directions are unsound —
 # supplying a consuming function where a borrowing one is expected means the
 # argument is released by a call the caller still owns the value after (double
@@ -1808,9 +1798,6 @@ fn rigid_apart_error(from: String, to: String) -> String =
 # caller's obligation via a call that releases nothing (leak). Swift SE-0377
 # reaches the same rule for a noncopyable parameter: "the convention must match
 # exactly".
-#
-# Effects are deliberately still ignored above; ownership is not, because an
-# ownership mismatch is a soundness bug rather than a conservatism knob.
 #
 # On a type holding no linear value `borrowing` and consuming coincide, and the
 # parameter's type may not be known yet, so a pair that differs on that axis alone
@@ -1858,10 +1845,8 @@ export fn has_deferred_modes(subst: Dict String types.Type) -> Bool = dict_membe
 export fn without_deferred_modes(subst: Dict String types.Type) -> Dict String types.Type =
   dict_remove(deferred_modes_key, subst)
 
-# The explanation branches on WHICH pair actually mismatched. It used to be a
-# single sentence about `borrowing`, written when Ownership had two values; once
-# `once` was added that text named the wrong modifier and offered a workaround
-# about a modifier the program did not use.
+# The explanation branches on WHICH pair actually mismatched, so the text never
+# names a modifier the program did not use.
 export fn ownership_mismatch_error(l: types.Type, r: types.Type,
                                    o1: types.Ownership, o2: types.Ownership) -> String =
   "ownership mismatch: " ++ types.type_to_string(l) ++ " vs " ++ types.type_to_string(r)
@@ -1869,9 +1854,7 @@ export fn ownership_mismatch_error(l: types.Type, r: types.Type,
 
 # DIRECTION-AGNOSTIC, for the reason list_vec_hint below is: the two sides arrive
 # in opposite orders depending on position, so naming one of them as the expected
-# one is wrong half the time. It read "a function that borrows cannot stand in
-# where one that consumes is expected" and was printed verbatim over
-# `borrowing File -> Int vs File -> Int`, which is the other case.
+# one is wrong half the time.
 let borrow_mismatch_reason: String =
   "these differ only in how the parameter is taken, and a `borrowing` parameter's convention must match exactly in either direction: a borrowing function standing in for a consuming one leaves the value unreleased, and a consuming one standing in for a borrowing one releases a value its caller still owns"
 
