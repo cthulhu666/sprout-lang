@@ -148,7 +148,9 @@ fn run_in(scope: Scope, spec: App m) -> Unit !{IO} = do
   task_spawn(scope, \_ -> input_task(ch, spec.tick_ms))
   spec.boot(scope, ch)
   size <- current_size()
-  s <- screen.screen_new(screen.BlankTerminal, size)
+  # Unknown, because a terminal may ignore the switch to the alternate screen and
+  # still show the shell's text.
+  s <- screen.screen_new(screen.UnknownTerminal, size)
   paint(s, spec.root, size)
   pump(Loop(scope = scope, ch = ch, update = spec.update), s, spec.root, size)
   # The input task is parked in `read_avail` or on a send; cancelling the scope

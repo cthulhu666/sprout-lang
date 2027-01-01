@@ -928,6 +928,11 @@ Legend:
   draws it two columns wide over a cell that now belongs to someone else. Unreachable with today's
   widgets — nothing paints a wide cluster and then narrows across it — but `screen_clipped` is
   public. Noted on `repair` in `stdlib/tui/screen.sprout`.
+- [ ] `P3` **TUI screen — a full repaint does not recover a cluster drawn wider than counted.** An
+  Ambiguous-width character counts as 1 column; a terminal under a CJK locale draws it as 2, so the
+  rest of its run lands one column right, after a resize too. `past_wide` re-anchors the cursor only
+  after a `Continuation`. Over `Unknown` cells it could also do so after every cluster of uncertain
+  width (Ambiguous, ZWJ emoji). Design: `docs/tui-core-v0.md` §7.3.
 - [ ] `P3` **TUI `scroll_view` — no scrollbars, and no auto-scroll to a focused child.** Nothing
   indicates that content continues past the viewport; an indicator needs a style vocabulary and
   touches the `Ambiguous`-width question below. Brick's `visible` — scroll until the focused child

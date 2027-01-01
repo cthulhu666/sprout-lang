@@ -129,7 +129,7 @@ fn fixed_cases(state: TestState) -> Unit !{IO} = do
   w(s, 0, 0, "module a", bold)
   w(s, 2, 1, "日本 x", sty.style_default)
   let first = sent(t, s)
-  assert_eq(state, "the first frame, on the blank terminal an app starts with", first, Nothing)
+  assert_eq(state, "the first frame, on a terminal known to be blank", first, Nothing)
 
   let taller = g.Size(10, 4)
   s2 <- scr.screen_resize(s, taller)
@@ -175,7 +175,8 @@ fn scribble(s: scr.Screen, n: Int, seed: Int) -> Int !{IO} =
         if rng_below(c, 5) == 0 then bold else sty.style_default)
       scribble(s, n - 1, c)
 
-# Six frames on each screen, then a resize over junk. The terminal is carried
+# Six frames on each screen, then a resize over junk; the first screen starts on
+# a blank terminal and gets five. The terminal is carried
 # from frame to frame, so an error in one is still there to be found later.
 fn frames(s: scr.Screen, t: Term, n: Int, seed: Int) -> Maybe String !{IO} =
   if n == 0 then Nothing
@@ -197,8 +198,8 @@ fn frame(s: scr.Screen, t: Term, n: Int, seed: Int) -> Maybe String !{IO} = do
 fn main() -> Unit !{IO} = do
   state <- new_state()
   fixed_cases(state)
-  s <- scr.screen_new(scr.BlankTerminal, g.Size(1, 1))
-  t <- term_new(g.Size(1, 1), 2, (" ", plain()))
-  let bad = frames(s, t, 1200, 20260906)
-  assert_eq(state, "1200 random frames, 200 of them after a resize", bad, Nothing)
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(12, 4))
+  t <- term_new(g.Size(12, 4), 2, (" ", plain()))
+  let bad = frames(s, t, 1205, 20260906)
+  assert_eq(state, "1205 random frames, 200 of them after a resize", bad, Nothing)
   summary(state)

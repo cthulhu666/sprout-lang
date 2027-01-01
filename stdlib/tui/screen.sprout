@@ -39,14 +39,15 @@ type Shown =
   | Unknown
 
 # What the terminal shows when a screen is made for it. Every caller has to say,
-# because only the caller knows: an app that has just switched to the alternate
-# screen has a blank one, and after a resize nobody can tell.
+# because only the caller knows. `BlankTerminal` is for one that has made it
+# blank. Asking for the alternate screen does not: a terminal may ignore that,
+# and nothing reports it.
 export type Terminal (..) =
   | BlankTerminal
   | UnknownTerminal
 
-# The first field is the front buffer, the last frame sent; the second is the
-# back buffer, the one being drawn.
+# The first field is the front buffer, what the terminal is known to show; the
+# second is the back buffer, the one being drawn.
 #
 # The third field is the CLIP: writes outside it are dropped. It is mutable
 # because `render` is pure in a widget's state and can only narrow the clip for
@@ -61,7 +62,7 @@ export type Terminal (..) =
 #
 # The fourth field is whether the next frame must erase the terminal first. It
 # starts true for an `UnknownTerminal`, and `diff_to_ansi` clears it.
-export type Screen (..) =
+export type Screen =
   | Screen (MutMatrix Shown) (MutMatrix Cell) (Ref geometry.Region) (Ref Bool)
 
 let blank = Cell(32, Nil, style.style_default)
@@ -417,8 +418,9 @@ fn style_prefix(acc: List String, last: Maybe style.Style,
   | Nothing -> Cons(style.style_to_ansi(st), acc)
 
 # A resized screen is a NEW screen over an unknown terminal, so its next frame
-# is a full repaint. That is also the recovery path when a terminal's idea of a
-# character's width disagrees with ours.
+# is a full repaint. That also recovers a terminal that draws a wide cluster one
+# column wide. It does not recover one that draws a cluster WIDER than we count:
+# the rest of that run still lands to the right. See BACKLOG.md §4.
 export fn screen_resize(s: Screen, size: geometry.Size) -> Screen !{IO} =
   screen_new(UnknownTerminal, size)
 
