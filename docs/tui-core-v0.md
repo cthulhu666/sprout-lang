@@ -152,6 +152,10 @@ has no "undefined effects" available:
 Zero-width codepoints are not cells at all — a combining mark joins the `List Int` of the cell to
 its left, which is what makes `e` + U+0301 one cell rather than two.
 
+A control character becomes a space when its cluster becomes a cell (`cluster_cell`). A cell's text is
+sent as it is, so this is what keeps an escape sequence in a file name from reaching the terminal,
+whichever widget draws it.
+
 ### 3.4 Colour keeps the terminal palette reachable
 
 ```sprout
