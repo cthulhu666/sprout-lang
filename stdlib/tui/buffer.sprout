@@ -10,6 +10,7 @@ import stdlib.list as list
 import stdlib.math.int as imath
 import stdlib.string as string
 import stdlib.tui.line_zipper as lz
+import stdlib.tui.text as text
 
 # `goal` is the display column a vertical move is trying to return to (§4.7).
 #
@@ -171,14 +172,10 @@ fn opened_at(ls: List String) -> Doc =
                                 line = lz.zipper_open(last),
                                 below = side_empty(), goal = Nothing))
 
-# Split on LF, CRLF and a lone CR (§4.4), then flatten what is left: blanking
-# CR as a control character instead would put a trailing space on every line of
-# every Windows paste.
-fn split_lines(s: String) -> List String =
-  list_map(lz.flatten, string.split("\n", normalized(s)))
-
-fn normalized(s: String) -> String =
-  string.replace_all("\r", "\n", string.replace_all("\r\n", "\n", s))
+# Split into lines (§4.4), then flatten what is left: blanking CR as a control
+# character instead would put a trailing space on every line of every Windows
+# paste.
+fn split_lines(s: String) -> List String = list_map(lz.flatten, text.lines(s))
 
 export fn buffer_lines(b: Buffer) -> List String = all_lines(here(b))
 

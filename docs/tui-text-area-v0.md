@@ -97,7 +97,7 @@ written — the proof that the extraction preserved behaviour.
 
 The seam is the flatten: `input` blanks U+000A, `text_area` splits on it. It
 resolves without a parameter, which revision 1 expected to need — `buffer`
-normalises CRLF and lone CR to LF and splits *before* flattening, so every
+splits into lines (`text.lines`) *before* flattening, so every
 segment reaching the zipper already holds no terminator and one unparameterised
 `flatten` serves both widgets. Only visible with both consumers in front of
 you, which is why the extraction happens here rather than ahead of time.

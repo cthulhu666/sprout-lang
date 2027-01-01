@@ -173,7 +173,7 @@ half-open edge arithmetic, rather than duplicated here.
 ### 3.5 Wrapping measures columns, which is why it is not in `stdlib.string`
 
 `wrap_to` breaks at spaces, hard-breaks a word longer than the line, and treats an existing
-newline as a hard break. It is `wrap_to` and not `wrap` because `wrap` is the newtype
+line break (LF, CR LF or a lone CR: `text.lines`) as a hard break. It is `wrap_to` and not `wrap` because `wrap` is the newtype
 keyword (`wrap Meters = Int`) and so cannot name a function — the same reason the module
 is `text` rather than the more obvious `string`, which is taken.
 
