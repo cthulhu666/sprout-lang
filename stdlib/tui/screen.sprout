@@ -38,27 +38,34 @@ export type Cell (..) deriving (Eq, ToString) =
 # violation would misplace a widget rather than corrupt memory. It bounds where
 # a widget WRITES; one thing it cannot undo is a wide pair cut by a later,
 # narrower clip — see the limit noted on `repair`.
+#
+# The fourth field is whether the next frame must erase the terminal first. Only
+# `screen_resize` sets it, and `diff_to_ansi` clears it.
 export type Screen (..) =
-  | Screen (MutMatrix Cell) (MutMatrix Cell) (Ref geometry.Region)
+  | Screen (MutMatrix Cell) (MutMatrix Cell) (Ref geometry.Region) (Ref Bool)
 
 let blank = Cell(32, Nil, style.style_default)
 
 # Blank in both buffers, so it is only for a terminal that is itself blank, as
 # one just switched to the alternate screen is: blank cells are not sent.
-export fn screen_new(size: geometry.Size) -> Screen !{IO} = screen_over(size, blank)
+export fn screen_new(size: geometry.Size) -> Screen !{IO} =
+  screen_over(size, blank, false)
 
 # A blank screen over a terminal whose every cell is taken to show `shown`.
-fn screen_over(size: geometry.Size, shown: Cell) -> Screen !{IO} = do
+fn screen_over(size: geometry.Size, shown: Cell, erase: Bool) -> Screen !{IO} = do
   front <- mutmatrix_new(geometry.size_rows(size), geometry.size_cols(size), shown)
   back <- mutmatrix_new(geometry.size_rows(size), geometry.size_cols(size), blank)
   clip <- ref_new(geometry.region_at_origin(size))
-  Screen(front, back, clip)
+  erase_first <- ref_new(erase)
+  Screen(front, back, clip, erase_first)
 
-fn front_of(s: Screen) -> MutMatrix Cell = match s with | Screen f _ _ -> f
+fn front_of(s: Screen) -> MutMatrix Cell = match s with | Screen f _ _ _ -> f
 
-fn back_of(s: Screen) -> MutMatrix Cell = match s with | Screen _ b _ -> b
+fn back_of(s: Screen) -> MutMatrix Cell = match s with | Screen _ b _ _ -> b
 
-fn clip_of(s: Screen) -> Ref geometry.Region = match s with | Screen _ _ c -> c
+fn clip_of(s: Screen) -> Ref geometry.Region = match s with | Screen _ _ c _ -> c
+
+fn erase_of(s: Screen) -> Ref Bool = match s with | Screen _ _ _ e -> e
 
 export fn screen_size(s: Screen) -> geometry.Size =
   geometry.Size(mutmatrix_cols(back_of(s)), mutmatrix_rows(back_of(s)))
@@ -276,8 +283,17 @@ fn cup(row: Int, col: Int) -> String =
 # docs/string-building-v0.md — `++` in a loop over a full frame is the shape
 # that measurably hurts.
 export fn diff_to_ansi(s: Screen) -> String !{IO} = do
-  parts <- diff_rows(s, 0, Nil)
+  opening <- erase_parts(s)
+  parts <- diff_rows(s, 0, opening)
   finish(s, parts)
+
+# The erase travels in the frame's one String, so the terminal is not left blank
+# between two writes. The style comes first: an erase fills with the background
+# in force. Newest first, as every list of parts here is.
+fn erase_parts(s: Screen) -> List String !{IO} = do
+  erase <- ref_read(erase_of(s))
+  ref_write(erase_of(s), false)
+  if erase then [`${esc()}[2J`, style.style_to_ansi(style.style_default)] else Nil
 
 fn finish(s: Screen, parts: List String) -> String !{IO} =
   match parts with
@@ -334,7 +350,8 @@ fn emit_cell(s: Screen, row: Int, col: Int, acc: List String,
 # A `Continuation` is skipped: the wide cluster before it already wrote both
 # columns, and emitting anything here would advance the cursor into the middle
 # of a character. It still counts as part of the run, so the run does not
-# break across a wide cell.
+# break across a wide cell — except in the first frame after a resize, where the
+# right half counts as unchanged (see `screen_resize`).
 fn emit_known(s: Screen, row: Int, col: Int, acc: List String,
               last: Maybe style.Style, c: Cell) -> List String !{IO} =
   if is_continuation(c) then run_cells(s, row, col + 1, acc, last)
@@ -352,13 +369,16 @@ fn style_prefix(acc: List String, last: Maybe style.Style,
 # A resized screen is a NEW screen whose next frame is a full repaint: the
 # terminal's contents after a resize are not something a program can know. That
 # is also the recovery path when a terminal's idea of a character's width
-# disagrees with ours.
-#
-# The front buffer starts as all `Continuation`, which differs from every cell
-# that emits anything, so blank cells are sent too. A blank front would skip
-# them, and the old frame would show through the gaps.
+# disagrees with ours, and it takes both halves of this:
+#   - the frame ERASES first. The right half of a wide cluster is never sent, so
+#     on a terminal that draws the cluster one column wide nothing else would
+#     clear the column beside it.
+#   - the front buffer starts as all `Continuation`, which differs from every
+#     cell that emits anything. Every cell is sent, and the one after a wide
+#     cluster opens a new run, so its cursor move puts the rest of the row where
+#     it belongs however wide the cluster was drawn.
 export fn screen_resize(s: Screen, size: geometry.Size) -> Screen !{IO} =
-  screen_over(size, Continuation)
+  screen_over(size, Continuation, true)
 
 # ── Clipping ────────────────────────────────────────────────────────────────
 
