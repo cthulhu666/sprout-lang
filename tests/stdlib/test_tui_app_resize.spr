@@ -1,0 +1,74 @@
+import stdlib.chan (Chan, chan_send)
+import stdlib.list as list
+import stdlib.task (Scope)
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.tui.app as app
+import stdlib.tui.event as event
+import stdlib.tui.geometry as g
+import stdlib.tui.screen as scr
+import stdlib.tui.widget as widget
+
+# A resize reaches the widgets and `update`, not only the screen. This runs
+# `app.run` itself, because the pure `step` always delivered the event and the
+# loop around it did not. No terminal is needed: `boot` queues its signals
+# before the input task first runs, and they end the loop.
+
+type Msg (..) =
+  | Resized g.Size
+  | Done
+
+type alias Seen = Ref(List(g.Size, g.Size))
+
+# The size the event named, and the size of the screen being painted, recorded
+# at each frame.
+fn probe_render(seen: Seen, told: g.Size, r: g.Region, s: scr.Screen) -> Unit !{IO} = do
+  before <- ref_read(seen)
+  ref_write(seen, Cons((told, scr.screen_size(s)), before))
+
+fn probe_on_event(told: g.Size, ev: event.Event) -> (g.Size, List Msg, List(widget.Cmd Msg)) =
+  match ev with
+  | event.ResizeEvent ns -> (ns, [Resized(ns)], Nil)
+  | _ -> (told, Nil, Nil)
+
+fn probe_measure(told: g.Size, avail: g.Size) -> widget.Measured =
+  widget.fixed_size(g.Size(1, 1))
+
+fn probe(seen: Seen) -> widget.Widget Msg =
+  widget.Widget(widget.View(state = g.Size(0, 0), on_event = probe_on_event,
+                            route = widget.no_route,
+                            render = probe_render(seen, _, _, _),
+                            measure = probe_measure))
+
+# What a widget says about a resize reaches `update`, which here quits on it
+# when asked to.
+fn update(quits: Bool, m: Msg,
+          w: widget.Widget Msg) -> (widget.Widget Msg, app.Flow, List(widget.Cmd Msg)) =
+  match m with
+  | Resized _ -> app.done(w, if quits then app.Quit else app.Continue)
+  | Done -> app.done(w, app.Quit)
+
+fn boot(sizes: List g.Size, scope: Scope, ch: Chan (app.Signal Msg)) -> Unit !{IO} = do
+  list_each(\ns -> chan_send(ch, app.SigEvent(event.ResizeEvent(ns))), sizes)
+  chan_send(ch, app.SigMsg(Done))
+
+# Frames after the first, oldest first. The first is painted at whatever size
+# the terminal has.
+fn frames(quits: Bool, sizes: List g.Size) -> List(g.Size, g.Size) !{IO} = do
+  seen <- ref_new(Nil)
+  app.run(app.App(root = probe(seen), update = update(quits, _, _), tick_ms = 1000,
+                  boot = boot(sizes, _, _)))
+  all <- ref_read(seen)
+  list_reverse(all) |> list.drop(1)
+
+fn main() -> Unit !{IO} = do
+  state <- new_state()
+  let small = g.Size(20, 5)
+      wide = g.Size(40, 6)
+  # One frame per resize, then the farewell frame `Done` paints.
+  both <- frames(false, [small, wide])
+  assert_eq(state, "a widget is told each new size, and paints on a screen of that size",
+            both, [(small, small), (wide, wide), (wide, wide)])
+  # Quitting on the resize leaves `Done` unread, so there is one frame, not two.
+  one <- frames(true, [small])
+  assert_eq(state, "what a widget says about a resize reaches update", one, [(small, small)])
+  summary(state)

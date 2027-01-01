@@ -194,8 +194,8 @@ fn on_sig(lp: Loop m, s: screen.Screen, w: widget.Widget m,
   # route-emitted `Quit` paints its farewell frame and drops what follows.
   | SigTo target msg -> advance(lp, s, size, step_to(lp.update, w, target, msg))
 
-# A resize is handled here rather than by a widget: the screen itself has to be
-# replaced, and no widget can do that.
+# A resize starts here rather than in a widget: the screen itself has to be
+# replaced, and no widget can do that. The widgets are told afterwards.
 fn on_event_sig(lp: Loop m, s: screen.Screen, w: widget.Widget m,
                 size: geometry.Size, ev: event.Event) -> Unit !{IO} =
   match ev with
@@ -203,12 +203,13 @@ fn on_event_sig(lp: Loop m, s: screen.Screen, w: widget.Widget m,
   | _ -> advance(lp, s, size, step(lp.update, w, ev))
 
 # A resized screen erases the terminal and sends every cell, so the next paint is
-# a full repaint — the terminal's contents after a resize are not knowable.
+# a full repaint — the terminal's contents after a resize are not knowable. Then
+# the event takes the path every other one does, so the widgets and `update` see
+# it before that paint.
 fn resized(lp: Loop m, s: screen.Screen, w: widget.Widget m,
            ns: geometry.Size) -> Unit !{IO} = do
   s2 <- screen.screen_resize(s, ns)
-  paint(s2, w, ns)
-  pump(lp, s2, w, ns)
+  advance(lp, s2, ns, step(lp.update, w, event.ResizeEvent(ns)))
 
 fn advance(lp: Loop m, s: screen.Screen, size: geometry.Size, r: Step m) -> Unit !{IO} =
   match r with

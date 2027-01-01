@@ -16300,27 +16300,41 @@ entry:
 
 define i64 @stdlib.tui.app.resized$u(i64 %p$lp, i64 %p$s, i64 %p$w, i64 %p$ns, i64 %p$pbpad$4) {
 entry:
-  %t$4 = alloca i64
-  store i64 %p$w, ptr %t$4
-  %t$5 = call i64 @sprout_gc_push_i64_root(ptr %t$4)
   %t$6 = alloca i64
-  store i64 %p$s, ptr %t$6
+  store i64 %p$w, ptr %t$6
   %t$7 = call i64 @sprout_gc_push_i64_root(ptr %t$6)
   %t$8 = alloca i64
-  store i64 %p$ns, ptr %t$8
+  store i64 %p$s, ptr %t$8
   %t$9 = call i64 @sprout_gc_push_i64_root(ptr %t$8)
   %t$10 = alloca i64
-  store i64 %p$lp, ptr %t$10
+  store i64 %p$ns, ptr %t$10
   %t$11 = call i64 @sprout_gc_push_i64_root(ptr %t$10)
-  %t$0 = call i64 @stdlib.tui.screen.screen_resize(i64 %p$s, i64 %p$ns) noinline
   %t$12 = alloca i64
-  store i64 %t$0, ptr %t$12
+  store i64 %p$lp, ptr %t$12
   %t$13 = call i64 @sprout_gc_push_i64_root(ptr %t$12)
-  %t$1 = call i64 @stdlib.tui.app.paint(i64 %t$0, i64 %p$w, i64 %p$ns) noinline
-  %t$2 = add i64 0, 0
-  %t$14 = call i64 @sprout_gc_pop_roots(i64 5)
-  %t$3 = musttail call i64 @stdlib.tui.app.pump$u(i64 %p$lp, i64 %t$0, i64 %p$w, i64 %p$ns, i64 %t$2) noinline
-  ret i64 %t$3
+  %t$0 = call i64 @stdlib.tui.screen.screen_resize(i64 %p$s, i64 %p$ns) noinline
+  %t$1$fptr = inttoptr i64 %p$lp to ptr
+  %t$1$fgep = getelementptr inbounds i64, ptr %t$1$fptr, i64 2
+  %t$1 = load i64, ptr %t$1$fgep
+  %t$14 = alloca i64
+  store i64 %t$0, ptr %t$14
+  %t$15 = call i64 @sprout_gc_push_i64_root(ptr %t$14)
+  %t$16 = alloca i64
+  store i64 %t$1, ptr %t$16
+  %t$17 = call i64 @sprout_gc_push_i64_root(ptr %t$16)
+  %t$2 = call i64 @sprout_alloc_obj(i64 88, i64 1)
+  %t$2$ptr = inttoptr i64 %t$2 to ptr
+  %t$2$f0 = getelementptr i64, ptr %t$2$ptr, i64 0
+  store i64 %p$ns, ptr %t$2$f0
+  %t$18 = alloca i64
+  store i64 %t$2, ptr %t$18
+  %t$19 = call i64 @sprout_gc_push_i64_root(ptr %t$18)
+  %t$3 = call i64 @stdlib.tui.app.step(i64 %t$1, i64 %p$w, i64 %t$2) noinline
+  %t$20 = call i64 @sprout_gc_pop_roots(i64 2)
+  %t$4 = add i64 0, 0
+  %t$21 = call i64 @sprout_gc_pop_roots(i64 5)
+  %t$5 = musttail call i64 @stdlib.tui.app.advance$u(i64 %p$lp, i64 %t$0, i64 %p$ns, i64 %t$3, i64 %t$4) noinline
+  ret i64 %t$5
 }
 
 define i64 @stdlib.tui.app.advance(i64 %p$lp, i64 %p$s, i64 %p$size, i64 %p$r) {
