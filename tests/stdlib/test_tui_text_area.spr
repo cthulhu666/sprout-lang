@@ -178,7 +178,7 @@ fn live(o: ta.TextAreaOpts Msg,
   after(ring_of(area_with(o)), evs)
 
 fn painted(w: widget.Widget Msg, cols: Int, rows: Int) -> scr.Screen !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, rows), s)
   s
 
@@ -265,7 +265,7 @@ fn render_cases(state: TestState) -> Unit !{IO} = do
 # A region inside a wider screen, so what a line does at the region's edge is
 # visible rather than clipped by the screen itself.
 fn inset(w: widget.Widget Msg) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(8, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(8, 1))
   widget.render(w, g.Region(1, 0, 4, 1), s)
   row_text(s, 0, 8, 0)
 

@@ -227,7 +227,7 @@ fn gate_cases(state: TestState) -> Unit !{IO} = do
 # ── render reaches the screen, at the region's origin ───────────────────────
 
 fn render_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(12, 2))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(12, 2))
   widget.render(label("hi"), g.Region(2, 0, 8, 1), s)
   at2 <- scr.text_at(s, 2, 0)
   at3 <- scr.text_at(s, 3, 0)

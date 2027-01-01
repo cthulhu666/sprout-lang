@@ -1,0 +1,204 @@
+import stdlib.mutable (MutMatrix, mutmatrix_new, mutmatrix_at, mutmatrix_set,
+                       mutmatrix_rows, mutmatrix_cols)
+import stdlib.rng (rng_next, rng_below)
+import stdlib.string as string
+import stdlib.test (TestState, new_state, assert_eq, summary)
+import stdlib.tui.geometry as g
+import stdlib.tui.screen as scr
+import stdlib.tui.style as sty
+import stdlib.tui.text as text
+
+# What a frame does to a TERMINAL. `test_tui_screen.spr` pins the bytes of a
+# frame; this suite applies them to a small model of a terminal and asks the
+# question those bytes exist to answer: does it now show the screen? The model
+# can start full of junk, which is what a resize leaves behind.
+
+# Each cell is its text and the style sequence in force when it was written. The
+# right half of a wide cluster is empty text. `wide` is how many columns this
+# terminal gives a wide cluster: 2, or 1 for one that disagrees with UAX #11.
+type Term = (cells: MutMatrix (String, String), wide: Int)
+
+type alias Pen = (Int, Int, String)
+
+let junk = ("#", "junk")
+
+fn term_new(size: g.Size, wide: Int, shown: (String, String)) -> Term !{IO} = do
+  cells <- mutmatrix_new(g.size_rows(size), g.size_cols(size), shown)
+  Term(cells = cells, wide = wide)
+
+fn plain() -> String = sty.style_to_ansi(sty.style_default)
+
+fn put(t: Term, row: Int, col: Int, c: (String, String)) -> Unit !{IO} =
+  if row < mutmatrix_rows(t.cells) && col < mutmatrix_cols(t.cells)
+  then mutmatrix_set(t.cells, row, col, c)
+  else panic(`the frame wrote outside the terminal at ${to_string((row, col))}`)
+
+# ── applying a frame ────────────────────────────────────────────────────────
+
+fn apply(t: Term, frame: String) -> Unit !{IO} =
+  feed(t, text.clusters(frame), (0, 0, plain()))
+
+fn feed(t: Term, cs: List (List Int), pen: Pen) -> Unit !{IO} =
+  match cs with
+  | [] -> ()
+  | [[27], [91] | rest] -> sequence(t, rest, Nil, pen)
+  | [c | rest] -> do
+      next <- printed(t, c, pen)
+      feed(t, rest, next)
+
+# Parameters up to the final letter, newest first.
+fn sequence(t: Term, cs: List (List Int), params: List (List Int), pen: Pen) -> Unit !{IO} =
+  match cs with
+  | [] -> panic("the frame ends inside an escape sequence")
+  | [[c] | rest] ->
+      if c >= 64 then do
+        next <- obeyed(t, c, text.from_clusters(list_reverse(params)), pen)
+        feed(t, rest, next)
+      else sequence(t, rest, Cons([c], params), pen)
+  | [_ | _] -> panic("a cluster inside an escape sequence")
+
+# H moves, J erases with the style in force, m sets the style. The screen emits
+# nothing else, so anything else is a test failure rather than a shrug.
+fn obeyed(t: Term, final: Int, params: String, pen: Pen) -> Pen !{IO} =
+  let (row, col, style) = pen
+  in
+    if final == 72 then moved(params, style)
+    else if final == 74 && params == "2" then do
+      fill(t, 0, 0, (" ", style))
+      pen
+    else if final == 109 then (row, col, `${codepoint_to_string(27)}[${params}m`)
+    else panic(`unexpected sequence ${params} ${to_string(final)}`)
+
+fn moved(params: String, style: String) -> Pen =
+  match list_map(parse_int, string.split(";", params)) with
+  | [Just row, Just col] -> (row - 1, col - 1, style)
+  | _ -> panic(`unexpected cursor position ${params}`)
+
+fn fill(t: Term, row: Int, col: Int, c: (String, String)) -> Unit !{IO} =
+  if row >= mutmatrix_rows(t.cells) then ()
+  else if col >= mutmatrix_cols(t.cells) then fill(t, row + 1, 0, c)
+  else do
+    put(t, row, col, c)
+    fill(t, row, col + 1, c)
+
+fn printed(t: Term, c: List Int, pen: Pen) -> Pen !{IO} =
+  let (row, col, style) = pen
+      cols = if text.cluster_width(c) == 2 then t.wide else 1
+  in do
+    put(t, row, col, (text.from_clusters([c]), style))
+    if cols == 2 then put(t, row, col + 1, ("", style)) else ()
+    (row, col + cols, style)
+
+# ── comparing ───────────────────────────────────────────────────────────────
+
+# The first cell where the terminal does not show the screen. Where the
+# terminal drew a wide cluster one column wide, the column beside it must be
+# clear, whatever it held before.
+fn mismatch(t: Term, s: scr.Screen, row: Int, col: Int) -> Maybe String !{IO} =
+  if row >= mutmatrix_rows(t.cells) then Nothing
+  else if col >= mutmatrix_cols(t.cells) then mismatch(t, s, row + 1, 0)
+  else do
+    shown <- mutmatrix_at(t.cells, row, col)
+    c <- scr.cell_at(s, col, row)
+    if shows(t, shown, c) then mismatch(t, s, row, col + 1)
+    else Just(`row ${to_string(row)} column ${to_string(col)}: wanted ${to_string(scr.cell_text(c))}, shows ${to_string(shown)}`)
+
+fn shows(t: Term, shown: (String, String), c: scr.Cell) -> Bool =
+  let (txt, style) = shown
+  in
+    if scr.is_continuation(c) then txt == (if t.wide == 2 then "" else " ")
+    else txt == scr.cell_text(c) && style == sty.style_to_ansi(scr.cell_style(c))
+
+fn sent(t: Term, s: scr.Screen) -> Maybe String !{IO} = do
+  frame <- scr.diff_to_ansi(s)
+  apply(t, frame)
+  mismatch(t, s, 0, 0)
+
+# ── cases ───────────────────────────────────────────────────────────────────
+
+fn w(s: scr.Screen, col: Int, row: Int, txt: String, st: sty.Style) -> Unit !{IO} = do
+  _ <- scr.screen_write(s, col, row, txt, st)
+  ()
+
+let bold = sty.with_bold(sty.style_default, true)
+
+fn fixed_cases(state: TestState) -> Unit !{IO} = do
+  let size = g.Size(12, 3)
+  s <- scr.screen_new(scr.BlankTerminal, size)
+  t <- term_new(size, 2, (" ", plain()))
+  w(s, 0, 0, "module a", bold)
+  w(s, 2, 1, "日本 x", sty.style_default)
+  let first = sent(t, s)
+  assert_eq(state, "the first frame, on the blank terminal an app starts with", first, Nothing)
+
+  let taller = g.Size(10, 4)
+  s2 <- scr.screen_resize(s, taller)
+  t2 <- term_new(taller, 2, junk)
+  w(s2, 0, 0, "a b  c", bold)
+  w(s2, 1, 2, "日 本", sty.style_default)
+  let full = sent(t2, s2)
+  assert_eq(state, "the frame after a resize, over whatever was there", full, Nothing)
+
+  # Nothing was written, so the whole frame is blank cells.
+  s3 <- scr.screen_resize(s2, size)
+  t3 <- term_new(size, 2, junk)
+  let empty = sent(t3, s3)
+  assert_eq(state, "an empty frame after a resize still clears the terminal", empty, Nothing)
+
+  s4 <- scr.screen_resize(s3, size)
+  t4 <- term_new(size, 1, junk)
+  w(s4, 0, 0, "日本 ab", sty.style_default)
+  let narrow = sent(t4, s4)
+  assert_eq(state, "and recovers a terminal that draws wide clusters one column wide",
+            narrow, Nothing)
+
+# ── random frames ───────────────────────────────────────────────────────────
+
+fn sample(i: Int) -> String =
+  match i with
+  | 0 -> "a b"
+  | 1 -> "日本語"
+  | 2 -> "    "
+  | 3 -> "x日 y"
+  | 4 -> "é-"
+  | _ -> "stdlib.tui"
+
+fn scribble(s: scr.Screen, n: Int, seed: Int) -> Int !{IO} =
+  if n == 0 then seed
+  else
+    let a = rng_next(seed)
+        b = rng_next(a)
+        c = rng_next(b)
+        size = scr.screen_size(s)
+    in do
+      w(s, rng_below(a, g.size_cols(size)), rng_below(b, g.size_rows(size)), sample(rng_below(c, 6)),
+        if rng_below(c, 5) == 0 then bold else sty.style_default)
+      scribble(s, n - 1, c)
+
+# Six frames on each screen, then a resize over junk. The terminal is carried
+# from frame to frame, so an error in one is still there to be found later.
+fn frames(s: scr.Screen, t: Term, n: Int, seed: Int) -> Maybe String !{IO} =
+  if n == 0 then Nothing
+  else if n / 6 * 6 == n then
+    let a = rng_next(seed)
+        size = g.Size(1 + rng_below(a, 14), 1 + rng_below(rng_next(a), 5))
+    in do
+      s2 <- scr.screen_resize(s, size)
+      t2 <- term_new(size, 2, junk)
+      frame(s2, t2, n, rng_next(a))
+  else frame(s, t, n, seed)
+
+fn frame(s: scr.Screen, t: Term, n: Int, seed: Int) -> Maybe String !{IO} = do
+  after <- scribble(s, 4, seed)
+  match sent(t, s) with
+  | Just m -> Just(`frame ${to_string(n)}: ${m}`)
+  | Nothing -> frames(s, t, n - 1, after)
+
+fn main() -> Unit !{IO} = do
+  state <- new_state()
+  fixed_cases(state)
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(1, 1))
+  t <- term_new(g.Size(1, 1), 2, (" ", plain()))
+  let bad = frames(s, t, 1200, 20260906)
+  assert_eq(state, "1200 random frames, 200 of them after a resize", bad, Nothing)
+  summary(state)

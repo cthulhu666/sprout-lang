@@ -84,6 +84,6 @@ fn frame(s: scr.Screen, n: Int) -> Unit !{IO} = do
 # The denominator is printed rather than duplicated in the gate script, which
 # would drift the moment the workload changed size.
 fn main() -> Unit !{IO} = do
-  s <- scr.screen_new(size)
+  s <- scr.screen_new(scr.BlankTerminal, size)
   painted(s, frames)
   print(`cost-probe cells=${int_to_string(cols * rows * frames)}`)

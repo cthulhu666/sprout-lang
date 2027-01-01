@@ -175,12 +175,17 @@ covers both the 16-colour and 256-colour palettes (SGR `38;5;n`), matching cross
 
 ### 3.5 Rendering is a diff, and a frame is one write
 
-`Screen` holds a front and a back `MutMatrix Cell` (`stdlib/mutable.sprout:171` — it exists, with
-`mutmatrix_get`/`set`/`fill` already), and a `Ref Region` clip: writes outside the clip are dropped,
+`Screen` holds a back `MutMatrix Cell`, a front matrix of what the terminal shows — `Known Cell` or
+`Unknown` — and a `Ref Region` clip: writes outside the clip are dropped,
 which is how a container keeps a child inside the region it was given and how a scroll view keeps
 its child inside the viewport (`docs/tui-scroll-view-v0.md`). Widgets write the back buffer; `diff_to_ansi` walks both,
 emits a cursor move plus a styled run for each changed span, swaps, and returns one `String`. The
 app writes it with a single `term_write`.
+
+`screen_new` takes what the terminal shows at the start: `BlankTerminal` after switching to the
+alternate screen, `UnknownTerminal` after a resize. Over an unknown terminal the first frame erases
+and sends every cell. `Unknown` is its own constructor because a blank cell is a claim: the first
+version started a resized screen as blank, so blanks were never sent and old text showed through.
 
 `docs/string-building-v0.md` gives the assembly rule; the frame is built as a `List String`
 accumulated in reverse and joined with one `string_concat_many` pass, the same shape
@@ -194,7 +199,7 @@ accumulated in reverse and joined with one `string_concat_many` pass, the same s
 | `stdlib/tui/style.sprout` | `Color`, `Style`, `style_to_ansi`, `style_default` |
 | `stdlib/tui/event.sprout` | `Key`, `Mods`, `MouseButton`, `Event` |
 | `stdlib/tui/keys.sprout` | `decode : Bytes -> (List Event, Bytes)` |
-| `stdlib/tui/screen.sprout` | `Cell`, `Screen`, `screen_new`, `screen_put`, `screen_write`, `screen_clip`, `screen_clipped`, `diff_to_ansi`, `screen_resize` |
+| `stdlib/tui/screen.sprout` | `Cell`, `Screen`, `Terminal`, `screen_new`, `screen_put`, `screen_write`, `screen_clip`, `screen_clipped`, `diff_to_ansi`, `screen_resize` |
 
 `screen.sprout` imports `stdlib.unicode.width` and `stdlib.unicode.grapheme`; nothing else in the
 milestone depends on Unicode. `screen_write` is the string-level entry point — it segments into
@@ -263,6 +268,8 @@ assertions, all passing.**
   the wide cell to a space; writing over the wide cell clears its stale continuation; a wide cluster
   in the last column becomes a space; a combining mark joins the cell to its left rather than taking
   its own; and a diff that crosses a wide cell emits one cluster for two columns.
+- `test_tui_screen_terminal.spr` — applies frames to a model terminal that can start full of junk, and
+  checks that it then shows the screen: fixed cases, and 1,200 random frames.
 
 Byte-exact ANSI output also gets `tests/conformance/run/tui_frame.{spr,out}`, following
 `terminal_escapes.{spr,out}`. It pins the stdout of a real binary, which the unit suites cannot:

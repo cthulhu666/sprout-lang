@@ -43,7 +43,7 @@ fn main() -> Unit !{IO} = do
   print(show(bytes.append(esc("[200~"), bytes.append(esc("[A"), esc("[201~")))))
 
   # --- the screen ---
-  s <- screen.screen_new(geometry.Size(12, 2))
+  s <- screen.screen_new(screen.BlankTerminal, geometry.Size(12, 2))
   first <- screen.screen_write(s, 0, 0, "ab", style.style_default)
   second <- screen.screen_write(s, 3, 0, "日本", style.with_bold(style.style_default, true))
   third <- screen.screen_write(s, 8, 0, utf8.from_codepoints([101, 769]),

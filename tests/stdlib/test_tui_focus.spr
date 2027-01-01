@@ -153,7 +153,7 @@ fn underlined_button() -> widget.Widget Msg =
                     "ok", Pressed(1))
 
 fn painted(w: widget.Widget Msg, cols: Int) -> scr.Screen !{IO} = do
-  s <- scr.screen_new(g.Size(cols, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, 1))
   widget.render(w, g.Region(0, 0, cols, 1), s)
   s
 

@@ -49,7 +49,7 @@ fn painted_ok(s: scr.Screen) -> Bool !{IO} = do
 fn at_caret(b: buffer.Buffer, n: Int) -> Bool !{IO} =
   if n <= 0 then true
   else do
-    s <- scr.screen_new(g.Size(8, 6))
+    s <- scr.screen_new(scr.BlankTerminal, g.Size(8, 6))
     viewport.paint_at_caret(s, region, b, focus.focus_style_default())
     ok <- painted_ok(s)
     if ok then at_caret(b, n - 1) else false
@@ -57,7 +57,7 @@ fn at_caret(b: buffer.Buffer, n: Int) -> Bool !{IO} =
 fn at_top(b: buffer.Buffer, n: Int) -> Bool !{IO} =
   if n <= 0 then true
   else do
-    s <- scr.screen_new(g.Size(8, 6))
+    s <- scr.screen_new(scr.BlankTerminal, g.Size(8, 6))
     viewport.paint_at_top(s, region, b, sty.style_default)
     ok <- painted_ok(s)
     if ok then at_top(b, n - 1) else false

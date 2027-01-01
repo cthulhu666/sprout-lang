@@ -47,7 +47,7 @@ fn main() -> Unit !{IO} = do
   summary(state)
 
 fn narrow_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(10, 3))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(10, 3))
   assert_eq(state, "a new screen reports its size", scr.screen_size(s), g.Size(10, 3))
 
   blank <- scr.text_at(s, 0, 0)
@@ -96,7 +96,7 @@ fn narrow_cases(state: TestState) -> Unit !{IO} = do
   assert_eq(state, "and still reports both of its columns", hidden, 1)
 
 fn wide_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(6, 2))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(6, 2))
 
   w(s, 0, 0, "日", plain())
   wide <- scr.text_at(s, 0, 0)
@@ -135,7 +135,7 @@ fn wide_cases(state: TestState) -> Unit !{IO} = do
   assert_eq(state, "a wide cluster in the last column becomes a space", edge, " ")
 
 fn diff_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(8, 2))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(8, 2))
 
   # A fresh screen equals its own front buffer, so there is nothing to send.
   first <- scr.diff_to_ansi(s)
@@ -181,7 +181,7 @@ fn diff_cases(state: TestState) -> Unit !{IO} = do
   # between the cluster and whatever follows. With a default-styled cell the
   # two behaviours are byte-identical, which is why that test alone did not
   # catch a deliberately broken skip.
-  s2 <- scr.screen_new(g.Size(4, 1))
+  s2 <- scr.screen_new(scr.BlankTerminal, g.Size(4, 1))
   w(s2, 0, 0, "日", sty.with_bold(plain(), true))
   bold_wide <- scr.diff_to_ansi(s2)
   assert_eq(state, "a styled wide cell emits no stray reset for its continuation",
@@ -199,7 +199,7 @@ fn diff_cases(state: TestState) -> Unit !{IO} = do
 # The clip is what makes painting over another widget's cells impossible
 # rather than merely discouraged. Design: docs/tui-scroll-view-v0.md §4.
 fn clip_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(6, 3))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(6, 3))
 
   full <- scr.screen_clip(s)
   assert_eq(state, "a new screen clips to the whole of itself", full,
@@ -235,7 +235,7 @@ fn clip_cases(state: TestState) -> Unit !{IO} = do
 
   # A wide cluster whose second column is outside the clip has nowhere to put
   # its continuation — the same case as the screen's last column.
-  s2 <- scr.screen_new(g.Size(6, 1))
+  s2 <- scr.screen_new(scr.BlankTerminal, g.Size(6, 1))
   scr.screen_clipped(s2, g.Region(0, 0, 3, 1), \ (u) -> w(s2, 2, 0, "日", plain()))
   straddle <- scr.text_at(s2, 2, 0)
   spilled <- scr.text_at(s2, 3, 0)
@@ -244,14 +244,14 @@ fn clip_cases(state: TestState) -> Unit !{IO} = do
   assert_eq(state, "and paints nothing past it", spilled, " ")
 
   # An empty clip is not a missing one: the frame still runs, and nothing lands.
-  s3 <- scr.screen_new(g.Size(4, 2))
+  s3 <- scr.screen_new(scr.BlankTerminal, g.Size(4, 2))
   scr.screen_clipped(s3, g.Region(0, 0, 4, 0), \ (u) -> w(s3, 0, 0, "zz", plain()))
   none <- scr.text_at(s3, 0, 0)
   assert_eq(state, "a clip of no rows drops everything", none, " ")
 
   # Clearing is an ordinary write, so it obeys the clip too — a container that
   # clears its own region must not blank its neighbour's.
-  s4 <- scr.screen_new(g.Size(4, 2))
+  s4 <- scr.screen_new(scr.BlankTerminal, g.Size(4, 2))
   w(s4, 0, 1, "keep", plain())
   scr.screen_clipped(s4, g.Region(0, 0, 4, 1),
                      \ (u) -> scr.screen_clear(s4, sty.with_bold(plain(), true)))
@@ -261,7 +261,7 @@ fn clip_cases(state: TestState) -> Unit !{IO} = do
 # A frame is judged against the one before it, so what the first leaves behind
 # decides what the second sends.
 fn frame_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(6, 2))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(6, 2))
   w(s, 0, 0, "abc", plain())
   w(s, 0, 1, "xyz", plain())
   first <- scr.diff_to_ansi(s)
@@ -302,7 +302,7 @@ fn frame_cases(state: TestState) -> Unit !{IO} = do
 # the next frame has to send its BLANK cells too: one that is skipped keeps the
 # old character on screen.
 fn resize_cases(state: TestState) -> Unit !{IO} = do
-  old <- scr.screen_new(g.Size(5, 1))
+  old <- scr.screen_new(scr.BlankTerminal, g.Size(5, 1))
   w(old, 0, 0, "wxyz", plain())
   shown <- scr.diff_to_ansi(old)
   assert_true(state, "the old frame reached the terminal", string.length(shown) > 0)
@@ -331,7 +331,7 @@ fn resize_cases(state: TestState) -> Unit !{IO} = do
 
 # `screen_clear` under a clip narrower than the screen on both axes.
 fn clear_clip_cases(state: TestState) -> Unit !{IO} = do
-  s <- scr.screen_new(g.Size(5, 4))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(5, 4))
   w(s, 0, 0, "aaaaa", plain())
   w(s, 0, 1, "bbbbb", plain())
   w(s, 0, 2, "ccccc", plain())
@@ -367,7 +367,7 @@ fn clear_clip_cases(state: TestState) -> Unit !{IO} = do
 
 # The frame a row holding `clusters` produces.
 fn frame_of(clusters: List (List Int)) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(12, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(12, 1))
   _ <- scr.screen_write_clusters(s, 0, 0, clusters, plain())
   scr.diff_to_ansi(s)
 
@@ -397,7 +397,7 @@ fn control_cases(state: TestState) -> Unit !{IO} = do
   clean <- frame_of([[101, 769]])
   assert_eq(state, "a control character among combining marks is dropped", marked, clean)
 
-  s <- scr.screen_new(g.Size(12, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(12, 1))
   w(s, 0, 0, `${esc()}]0;x${codepoint_to_string(7)}`, plain())
   title <- scr.diff_to_ansi(s)
   assert_eq(state, "a sequence in the text reaches the terminal as plain characters",
@@ -445,7 +445,7 @@ fn zero_width_cases(state: TestState) -> Unit !{IO} = do
   assert_eq(state, "a combining mark with nothing to join is drawn over a space", lone, based)
 
   # The exceptions are `Prepend`: terminals give those a column of their own.
-  s <- scr.screen_new(g.Size(2, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(2, 1))
   narrow <- starting_narrow(s, 0, 131071, Nil)
   assert_eq(state, "no other cell starts with a codepoint that has no column", list_reverse(narrow),
             [1536, 1537, 1538, 1539, 1540, 1541, 1757, 1807, 2192, 2193, 2274, 69821, 69837])
