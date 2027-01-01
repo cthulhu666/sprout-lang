@@ -182,9 +182,10 @@ its child inside the viewport (`docs/tui-scroll-view-v0.md`). Widgets write the 
 emits a cursor move plus a styled run for each changed span, swaps, and returns one `String`. The
 app writes it with a single `term_write`.
 
-`screen_new` takes what the terminal shows at the start: `BlankTerminal` after switching to the
-alternate screen, `UnknownTerminal` after a resize. Over an unknown terminal the first frame erases
-and sends every cell. `Unknown` is its own constructor because a blank cell is a claim: the first
+`screen_new` takes what the terminal shows at the start. `app.run` passes `UnknownTerminal`, both at
+startup (a terminal may ignore the switch to the alternate screen, and nothing reports it) and after
+a resize; `BlankTerminal` is for a caller that has blanked it. Over an unknown terminal the first
+frame erases and sends every cell. `Unknown` is its own constructor because a blank cell is a claim: the first
 version started a resized screen as blank, so blanks were never sent and old text showed through.
 
 `docs/string-building-v0.md` gives the assembly rule; the frame is built as a `List String`
@@ -248,28 +249,28 @@ No builtin is added, so `runtime/APPROVED_BUILTINS` is unchanged.
    on Ambiguous-width characters under a CJK locale — renders a line at a width the diff engine did
    not predict, and the cursor arithmetic drifts from there on. Any real fix is a negotiation with
    the terminal rather than a change to the tables; there is active work on such a mode, not
-   surveyed here. Recovery in the meantime is a full repaint, which `screen.sprout` supports.
+   surveyed here. The full repaint after a resize recovers a terminal that draws a wide cluster one
+   column wide, not one that draws a cluster wider than counted.
 
 ## 8. Tests
 
 No terminal and no fixture process. `geometry`, `style`, `event` and `keys` are pure, so those are
-`run_suite`/`check_eq`; `screen` mutates a `MutMatrix` and so uses the `TestState` form. **183
-assertions, all passing.**
+`run_suite`/`check_eq`; `screen` mutates a `MutMatrix` and so uses the `TestState` form.
 
-- `test_tui_geometry.spr` — 37: intersect/clamp/split, empty and degenerate regions.
-- `test_tui_style.spr` — 19: `style_to_ansi` byte-exactness for each `Color` arm and attribute combination.
-- `test_tui_keys.spr` — 101, the bulk. Byte fixtures per sequence family: plain ASCII, ctrl chords,
+- `test_tui_geometry.spr` — intersect/clamp/split, empty and degenerate regions.
+- `test_tui_style.spr` — `style_to_ansi` byte-exactness for each `Color` arm and attribute combination.
+- `test_tui_keys.spr` — the bulk. Byte fixtures per sequence family: plain ASCII, ctrl chords,
   UTF-8 assembly and malformed-UTF-8 replacement, `ESC [ A`–`D`, modified arrows (`ESC [ 1;5C`), `ESC O P` (F1, SS3 form), `ESC [ 15~`
   (F5, CSI-tilde form), SGR mouse (`ESC [ < 0;12;5M`), bracketed paste, and — the point of §3.2 —
   every proper prefix of each of those returning `([], <the whole input>)`.
-- `test_tui_screen.spr` — 26: a diff over a known mutation emits exactly the changed run; an
+- `test_tui_screen.spr` — a diff over a known mutation emits exactly the changed run; an
   unchanged frame emits the empty string. Plus the §3.3 cases, which are where this gets
   interesting: a wide cluster claims the cell to its right; writing over that `Continuation` repairs
   the wide cell to a space; writing over the wide cell clears its stale continuation; a wide cluster
   in the last column becomes a space; a combining mark joins the cell to its left rather than taking
   its own; and a diff that crosses a wide cell emits one cluster for two columns.
 - `test_tui_screen_terminal.spr` — applies frames to a model terminal that can start full of junk, and
-  checks that it then shows the screen: fixed cases, and 1,200 random frames.
+  checks that it then shows the screen: fixed cases, and 1,205 random frames.
 
 Byte-exact ANSI output also gets `tests/conformance/run/tui_frame.{spr,out}`, following
 `terminal_escapes.{spr,out}`. It pins the stdout of a real binary, which the unit suites cannot:

@@ -119,6 +119,9 @@ want() {
 
 # The chrome proves the app loop started and painted a frame.
 want 'Sprout' 'the title'
+# Nothing resizes here, so an erase can only be the first frame's. Without it a
+# terminal that ignores the alternate screen shows the shell's text through it.
+want $'\x1b\\[2J' 'the erase before the first frame'
 # The fixture's own entries prove `boot`'s read reached the tree — the splice
 # at the empty path.
 want 'tree_dir' 'the fixture directory'
