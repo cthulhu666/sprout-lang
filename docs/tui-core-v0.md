@@ -152,9 +152,14 @@ has no "undefined effects" available:
 Zero-width codepoints are not cells at all — a combining mark joins the `List Int` of the cell to
 its left, which is what makes `e` + U+0301 one cell rather than two.
 
-A control character becomes a space when its cluster becomes a cell (`cluster_cell`). A cell's text is
-sent as it is, so this is what keeps an escape sequence in a file name from reaching the terminal,
-whichever widget draws it.
+A cell's text is sent as it is, so it is made safe where a cluster becomes a cell (`cluster_cell`),
+whichever widget draws it:
+
+- **A control or format character becomes a space** (`grapheme.is_control`). An escape sequence in a
+  file name does not reach the terminal, a bidi control cannot make one name look like another, and a
+  zero-width space does not shift the row by the column it was counted for. This changes only what is
+  drawn: an editable field keeps bidi and zero-width characters in its value.
+- **A combining mark with nothing to join is drawn over a space**, which has the column counted for it.
 
 ### 3.4 Colour keeps the terminal palette reachable
 
