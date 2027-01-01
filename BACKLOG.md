@@ -2304,6 +2304,14 @@ deferral happened, not for current behaviour. Still open:
 
 ### Sprout-IR / Model-C codegen
 
+- [ ] `P2` **A `main` that calls itself type-checks, then fails in clang.** A `fn main() -> Unit
+  !{IO}` whose body calls `main()` emits `call i64 @$entry.main()`, which nothing defines: "use of
+  undefined value". `ast_to_ir.translate_decl_with_idx` emits the entry under `user_main_fn_name`,
+  while the call keeps the source name. An `Int`-returning `main` is affected too. Fix: lower a
+  reference to the entry to its emitted name, or reject it in the checker with a location.
+  Lowering it also needs the entry-point test in `ast_to_ir.maybe_tco`, dead today, removed or
+  made to match, and a deep tail-recursive `main` tested.
+
 - [ ] `P3` **No golden shows codegen on the compiler's back end or its tooling.** The one corpus
   entry bundling compiler source, `tests/smoke_shapes/11_compiler_bundle.spr`, reaches only the
   front end. `infer`, `ast_to_ir`, `bundler` and the rest are in the seed, where the fixed point

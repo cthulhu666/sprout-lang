@@ -136,9 +136,6 @@ fn bind_params(names: List String, ssas: List String, captures: Dict String Stri
       | Cons s srest -> bind_params(nrest, srest, dict_set(n, s, captures))
 
 # Free vars in a TDo step list, threading bound names left-to-right.
-# Unreachable today (translate_expr rejects TDo); kept for when that
-# translation lands — closure capture will then be correct without further
-# changes to this helper.
 # O(n * k * log(k)) where n = steps, k = expr size.
 fn compute_free_vars_do_steps(steps: List typed_ast.TypedDoStep,
                               bound: Set String) -> Set String =
@@ -906,7 +903,8 @@ fn reuse_join(a: List ReuseTok, b: List ReuseTok) -> List ReuseTok =
 # Fresh-name counter threaded through the translator. Every synthetic temp is
 # sprout_ir.temp_ssa(idx), so none can collide with a source-derived name.
 # The same counter is reused for block labels via fresh_then/else/join_label
-# below — different namespaces, so uniqueness is preserved.
+# below. LLVM keeps values and labels in ONE namespace; the `$` in every temp, which
+# no label has, is what keeps them apart.
 fn fresh_name(idx: Int) -> String = sprout_ir.temp_ssa(idx)
 
 fn fresh_then_label(idx: Int) -> String =
@@ -983,8 +981,8 @@ fn is_list_type(t: types.Type) -> Bool =
 
 # The LLVM type of a value of type `t` at a `define`, `ret` or phi: i64 for every
 # type, Bool included (0 or 1). Parameters and call arguments are always emitted as
-# i64, so an i1 Bool would mismatch the signature. i1 appears only as the result of
-# an icmp and the operand of `br i1`, both local to a block.
+# i64, so an i1 Bool would mismatch the signature. An i1 (from icmp, fcmp, @str_eq or
+# an overflow flag) never leaves its block: it is widened to i64 or branched on.
 fn llvm_ret_type(t: types.Type) -> String =
   "i64"
 
@@ -3004,8 +3002,8 @@ fn fresh_body_label(branch_idx: Int, base_idx: Int) -> String =
 # assert the strong "no GC can trigger inside these" invariant, and what lets
 # ir_rooting.is_nonallocating_unboxed_read treat the whole list as non-triggers.
 # Do not add an extern here that allocates GC memory: `argv_get_bytes`,
-# `env_get_bytes`, `regex_find_match` and `term_read_line` do, so they take the
-# ordinary boxed call.  Pinned by
+# `env_get_bytes`, `regex_find_match` and `term_read_line_bytes` do, so they take
+# the ordinary boxed call.  Pinned by
 # tests/stdlib/test_ir_codegen_cpr_maybe_externs.spr.
 fn unboxed_maybe_extern_name(base: String) -> Maybe String =
   if base == "vector_get" || base == "bytes_get" || base == "str_char_at"
@@ -4994,9 +4992,11 @@ fn translate_closure_call(callee_ssa: String, args: List typed_ast.TypedExpr,
          list_builder_add(sprout_ir.IRApplyClosure(fresh_name(idx1), callee_ssa, arg_names), arg_cur_ops),
          fresh_name(idx1), idx1 + 1))
 
-# Boxed n-arity constructor application: evaluate args left-to-right, then emit a
-# single IRMakeCtor.  Under-application is an Err: a bare `C` or a `C(_, x)` is
-# already a lambda around the full application by the time it gets here.
+# N-arity constructor application: evaluate args left-to-right, then finish_make_ctor,
+# which allocates (IRMakeCtor) or rebuilds a consumed linear cell (IRReuseCtor).  A
+# `wrap` emits no op: its value is its argument.  Under-application is an Err: a bare
+# `C` or a `C(_, x)` is already a lambda around the full application by the time it
+# gets here.
 #
 # `actual_ar` is the per-ctor field count from the ctor-table.  We validate
 # that the call-site provides exactly that many arguments before emitting IR.
@@ -6416,8 +6416,10 @@ fn tco_ops_have_empty_phi_in(blocks: List sprout_ir.IRBlock) -> Bool =
   | Just _ -> true
   | Nothing -> false
 
-# Apply TCO unless this is the program entry point. tco_rewrite is itself a no-op
-# without a tail self-call.
+# Apply TCO. tco_rewrite is itself a no-op without a tail self-call. The entry-point
+# test never holds: translate_decl_with_idx has already given the entry its emitted
+# name (user_main_fn_name). A call to `main` still names `$entry.main`, so tco_rewrite
+# finds no self-call there either.
 fn maybe_tco(name: String, f: sprout_ir.IRFunction, next_idx: Int) -> (sprout_ir.IRFunction, Int) =
   if source.is_entry_main(name) then (f, next_idx) else tco_rewrite(f, next_idx)
 
@@ -7005,7 +7007,7 @@ fn pb_tail_graph(decls: List typed_ast.TypedDecl, fnset: Set String) -> Dict Str
                    pb_tail_graph(rest, fnset))
       | _ -> pb_tail_graph(rest, fnset)
 
-# All members pass the return gate (v0: scalar return — see pb_scalar_ret_map).
+# All members pass the return gate (pb_ret_unifiable, tabulated by pb_unifiable_ret_map).
 fn pb_all_ret_ok(members: List String, ok: Dict String Bool) -> Bool =
   match members with
   | Nil -> true
@@ -7284,8 +7286,7 @@ fn translate_user_fn(name: String, params: List ast.Param, body: typed_ast.Typed
     (blocks, next_idx) <- translate_body(body, pnames, env, 0, dict_empty())
     lifted <- ref_read(lifted_ref)
     # TCO: rewrite self-tail-recursion into an alloca-slot loop before
-    # rooting. Skipped for the program entry point (never recursive) and
-    # internally a no-op unless the body has a tail self-call.
+    # rooting. A no-op unless the body has a tail self-call.
     match maybe_tco(name, sprout_ir.IRFunction(name, params_with_kinds, ret_ty, blocks), next_idx) with
     | (tco_fn, next_idx2) ->
         Ok(Just((tco_fn, next_idx2, list_reverse(lifted))))
