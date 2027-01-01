@@ -343,8 +343,8 @@ declare void @vector_truncate(i64, i64)
 @__sprout_sclo.__sprout_ir_eta_stdlib.unicode.width.zerow_chunk_5 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.unicode.width.zerow_chunk_5 }
 @__sprout_sclo.__sprout_ir_eta_stdlib.unicode.width.wide_chunk_6 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.unicode.width.wide_chunk_6 }
 @__sprout_sclo.__sprout_ir_eta_stdlib.tui.text.cluster_width_7 = private unnamed_addr constant { i64, ptr } { i64 70368744177666, ptr @__sprout_ir_eta_stdlib.tui.text.cluster_width_7 }
-@.str.218 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 89, column 33)\00" }
-@.str.219 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 110, column 38)\00" }
+@.str.218 = private unnamed_addr constant { i64, [39 x i8] } { i64 622602, [39 x i8] c"Int overflow in - (line 95, column 33)\00" }
+@.str.219 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 116, column 38)\00" }
 @.str.220 = private unnamed_addr constant { i64, [1 x i8] } { i64 10, [1 x i8] c"\00" }
 @.str.221 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in - (line 131, column 48)\00" }
 @.str.222 = private unnamed_addr constant { i64, [40 x i8] } { i64 638986, [40 x i8] c"Int overflow in + (line 135, column 50)\00" }
@@ -901,7 +901,6 @@ declare void @vector_truncate(i64, i64)
 @stdlib.unicode.tables.incb_count = private constant i64 505
 @stdlib.unicode.tables.incb_chunks = private constant i64 2
 @stdlib.tui.text.space = private constant i64 32
-@stdlib.tui.text.newline = private constant i64 10
 @stdlib.tui.screen.blank = global i64 zeroinitializer
 @stdlib.tui.screen.no_style = global i64 zeroinitializer
 @stdlib.tui.widget.namespace_sep = global i64 zeroinitializer

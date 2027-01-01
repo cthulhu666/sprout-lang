@@ -91,6 +91,9 @@ fn main() -> Unit !{IO} =
     check_eq("hard-break after a fitting word", wrapped("ab cdefgh", 4), "ab|cdef|gh"),
     check_eq("an existing newline is a hard break", wrapped("ab\ncd", 10), "ab|cd"),
     check_eq("a newline breaks even mid-fit", wrapped("a\nb", 10), "a|b"),
+    # CR LF is ONE cluster, whose primary is the CR.
+    check_eq("CR LF is one hard break", wrapped("one\r\ntwo", 20), "one|two"),
+    check_eq("and so is a lone CR", wrapped("one\rtwo", 20), "one|two"),
     check_eq("wide clusters count as two",
       wrapped(shi_jie_shi(), 4), shi_jie() ++ "|" ++ shi()),
     check_eq("runs of spaces collapse at a break", wrapped("aa   bb", 2), "aa|bb"),

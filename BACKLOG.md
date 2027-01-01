@@ -864,6 +864,10 @@ Legend:
   the first, and because the open set is keyed by path, opening one opens both. A filesystem
   cannot produce this, which is why `ide/filetree` is safe, but a general caller can. The lift is
   `tui-tree-widget`'s caller-chosen identifier. Pinned in `tests/stdlib/test_tui_tree.spr`.
+- [ ] `P3` **TUI `text.wrap_to` drops blank lines.** `wrap_to("a\n\nb", 9)` gives 2 lines, because
+  `wrap_line` makes no line from a hard line with no words, so paragraphs lose the gap between them.
+  Nothing in `stdlib/`, `ide/` or `examples/` calls it yet. Decide what `wrap_to("", n)` gives too:
+  `tests/stdlib/test_tui_text.spr` pins an empty result.
 - [ ] `P3` **TUI `input` — word motion, selection and the chord family.** `ctrl-w`/`ctrl-u`,
   ctrl-arrows, a selection anchor beside the caret, and the terminal clipboard. Deliberately not
   claimed by C2b: every one is a binding an application may want, and a field that took them would

@@ -15,13 +15,12 @@ module stdlib.tui.text
 
 import stdlib.list as list
 import stdlib.math.int as imath
+import stdlib.string as string
 import stdlib.unicode.grapheme as grapheme
 import stdlib.unicode.utf8 as utf8
 import stdlib.unicode.width as uwidth
 
 let space: Int = 32
-
-let newline: Int = 10
 
 # ── Segmentation ────────────────────────────────────────────────────────────
 
@@ -66,6 +65,13 @@ export fn clusters_width(cs: List (List Int)) -> Int =
 # the codepoints of all the lines.
 export fn widest(ls: List String) -> Int =
   maybe_with_default(0, maximum(list_map(width, ls)))
+
+# ── Lines ───────────────────────────────────────────────────────────────────
+
+# The text cut at LF, CR LF and a lone CR, which are dropped. The one definition
+# of a line break, for the wrapper and the text area's document alike.
+export fn lines(text: String) -> List String =
+  string.split("\n", string.replace_all("\r", "\n", string.replace_all("\r\n", "\n", text)))
 
 # ── Truncation ──────────────────────────────────────────────────────────────
 
@@ -116,8 +122,9 @@ fn narrowed(cs: List (List Int), w: Int, cols: Int) -> List (List Int) =
 # Greedy: fill a line with whole words while they fit, and cut mid-word only
 # when a single word cannot fit a line at all — a word with no break
 # opportunity still has to be placed, and overflowing the caller's region is
-# not an option. An existing newline is a hard break. Space runs at a break are
-# consumed, so no wrapped line begins with the space that ended the last one.
+# not an option. An existing line break (`lines`) is a hard break. Space runs at
+# a break are consumed, so no wrapped line begins with the space that ended the
+# last one.
 #
 # A non-positive width has no line to fill; returning the input whole
 # terminates, where a search for room that never appears would not.
@@ -126,25 +133,7 @@ fn narrowed(cs: List (List Int), w: Int, cols: Int) -> List (List Int) =
 # (`wrap Meters = Int`) and cannot be a function name.
 export fn wrap_to(text: String, cols: Int) -> List String =
   if cols <= 0 then [text]
-  else list_flat_map(\line -> wrap_line(line, cols), hard_lines(clusters(text)))
-
-# Split on newline clusters. The newline itself is dropped: it is a break, not
-# content, and keeping it would make every line one column wider than measured.
-fn hard_lines(cs: List (List Int)) -> List (List (List Int)) =
-  list_reverse(finish_line(split_lines(cs, Nil, Nil)))
-
-fn split_lines(cs: List (List Int), cur: List (List Int),
-               acc: List (List (List Int))) -> (List (List Int), List (List (List Int))) =
-  match cs with
-  | Nil -> (cur, acc)
-  | Cons c rest ->
-      if cluster_is(c, newline)
-      then split_lines(rest, Nil, Cons(list_reverse(cur), acc))
-      else split_lines(rest, Cons(c, cur), acc)
-
-fn finish_line(state: (List (List Int), List (List (List Int)))) -> List (List (List Int)) =
-  match state with
-  | (cur, acc) -> Cons(list_reverse(cur), acc)
+  else list_flat_map(\line -> wrap_line(clusters(line), cols), lines(text))
 
 # One hard line, greedily filled. Words are the runs between space runs; the
 # spaces are dropped, which is what collapses a run of them at a break.
