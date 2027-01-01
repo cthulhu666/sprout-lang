@@ -1036,20 +1036,14 @@ fn ftv_effect_type_list_acc(items: List Type, acc: List String) -> List String =
 export fn scheme_effect_vars_of(t: Type, e: Effect) -> List String =
   list_union(ftv_effect_type(t), ftv_effect(e))
 
-# Does this signature WRITE a multi-label effect row anywhere?
+# Does this signature WRITE an effect row holding a variable, such as `!{IO, e}`?
 #
-# §7 defines an effect annotation as a concrete closed effect (`!{IO}`) or a
-# singleton variable (`!{e}`); it defines no row form. `effect_from_labels` builds one
-# only for a source annotation of two or more labels, so this is asking a question
-# about what the author wrote, not about anything inference produced.
-#
-# Separate from the singleton count because `!{IO, e}` names exactly ONE variable
-# and so satisfies rule 9 — it is undefined for a different reason, and saying so
-# with rule 9's wording is what made the old diagnostic call `IO` a variable.
+# §7 allows a closed row of labels (`!{IO}`, `!{IO, Gfx}`) or a singleton variable
+# (`!{e}`), and nothing that mixes them (`effect_is_row`). Separate from the singleton
+# count because `!{IO, e}` names exactly ONE variable and so satisfies that limit.
 #
 # Walks arrows, not just the top-level effect: a parameter `f: Int -> Unit !{IO, e}`
-# is the same undefined form written one level in, and a check that saw only the
-# top level would accept it — the half-coverage this whole change exists to end.
+# is the same undefined form written one level in.
 # Returns the labels of the first row found, or `Nil` for a signature that writes
 # none. One walk answers both questions a caller has — whether to reject, and
 # which labels to name in the diagnostic — so the predicate below is derived from

@@ -2529,26 +2529,16 @@ fn linear_result(owned: List LinBinder, borrowed: List String, once_names: List 
                              local_names, once_names, body),
         once_names, body, env)
 
-# CALLEE-SIDE HONESTY. `once` is a promise the callee makes, and the caller's whole
-# licence to move a linear value into the closure rests on it — so it is checked
-# rather than taken on trust: `fn run_twice(work: once Unit -> Int) = work(()) +
-# work(())` would release the caller's moved-in value twice.
+# CALLEE-SIDE HONESTY. The caller may move a linear value into a `once` closure only
+# because the callee runs it at most once, so that is checked:
+# `fn run_twice(work: once Unit -> Int) = work(()) + work(())` would release it twice.
 #
-# Reuses the ordinary walk with ONLY this parameter in scope, which buys exact
-# branch-aware counting for free: `if c then work(()) else work(())` is one
-# invocation per path and stays legal, where a syntactic occurrence count would
-# reject it. Run strictly AFTER the main walk has passed, which is what makes the
-# attribution sound — with no other name tracked, any error this walk reports can
-# only be about this parameter.
+# Reuses the ordinary walk with ONLY this parameter in scope, which counts per path:
+# `if c then work(()) else work(())` is one run and stays legal. It runs after the main
+# walk has passed, so any error is about this parameter, and after the escape walk,
+# which names a run hidden behind a closure at a non-`once` slot correctly.
 #
-# Runs AFTER the escape walk, because every error here is reported as a reuse: a
-# run hidden behind a closure at a non-`once` slot also trips the count, and the
-# escape walk names that cause correctly.
-#
-# ZERO uses stay legal. `once` bounds invocations from ABOVE ("at most once", per
-# Rust's FnOnce and OxCaml's `once`), so a callee may decline to invoke, on any
-# path. The name is therefore walked `at_most`: a branch or a fallible bind may
-# skip it, and only a reuse is an error.
+# ZERO uses are legal, on any path, so the name is walked `at_most`.
 # Regression: tests/conformance/type_error/once_callee_{invokes_twice,
 # branch_then_reuse}, and tests/stdlib/test_once_closures.spr `declines_to_run`
 # and `one_path` for the skipped side.

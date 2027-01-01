@@ -65,8 +65,9 @@ export fn field_obligation_pos(o: FieldObligation) -> source.SourcePos =
 export type ParkedBind (..) = ParkedBind types.Type source.SourcePos
 
 # One function's declared effect next to the effect its body actually performs.
-# Recorded by infer.check_fn_body for every declaration, whether or not the two
-# agree; printed by `--phase effects` and enforced by `checker`.
+# Recorded whether or not the two agree: for functions by infer.settle_group_effects at
+# the binding-group boundary, for instance methods and top-level `let`s by their own
+# checks. Printed by `--phase effects` and enforced by `checker`.
 #
 # The declared scheme is carried alongside the two effects because the two rules
 # ask about different things. Rule 8 (spec-v0.md §7) compares declared against
@@ -260,31 +261,18 @@ export fn performed_rigid_vars(eff_subst: Dict String types.Effect, e: types.Eff
 export fn effect_in_source_names(eff_subst: Dict String types.Effect, e: types.Effect) -> types.Effect =
   types.effect_of_names(list_dedup(list_map(rigid_written(eff_subst, _), types.effect_names(e))))
 
-# "This signature is not a singleton effect variable." The second rejection, for
-# spec §7 rule 9. The SINGLE definition, read by both `--phase effects` (to label
-# a line ROW) and `checker` (to reject) — same no-drift contract as rule 8 above.
+# The second rejection, for spec §7 rule 9. The SINGLE definition, read by both
+# `--phase effects` (to label a line ROW) and `checker` (to reject). Two causes:
 #
-# Two distinct causes, because they are two different defects:
-#
-#   - more than one effect variable named — `f: a -> Unit !{e}, g: b -> Unit !{d}`.
-#     Rule 9's singleton limit, stated directly.
-#   - a written multi-label row — `!{IO, e}`. Names ONE variable, so it satisfies
-#     the singleton count; it is undefined for the separate reason that §7 has no
-#     row form, and rule 9's wording would call `IO` an effect variable.
+#   - more than one effect variable: `f: a -> Unit !{e}, g: b -> Unit !{d}`.
+#   - a label beside a variable: `!{IO, e}`. It names ONE variable, but §7 allows only
+#     closed rows of labels (`!{IO, Gfx}`).
 #
 # This reads the DECLARATION, never the inferred effect, which is wrong both ways
-# (docs/effect-enforcement-v0.md §13):
-#
-#   - false REJECTION. An inferred row is also what two fresh instantiations of ONE
-#     variable produce, as when `fn maybe_do(n: Int) -> Unit !{e}` is called twice.
-#     Fixture: `run/effect_one_variable_unpinned_ok.spr`.
-#   - false ACCEPTANCE. A signature naming two variables whose body never makes
-#     them meet builds no row at all.
-#     Fixture: `type_error/effect_two_variables_uncombined.spr`.
-#
-# This opens no rule-8 hole: a body that performs IO still infers a row bearing
-# `IO`, which the gap report reads (`gap_between`). Pinned by
-# `type_error/effect_var_merged_with_io.spr`.
+# (docs/effect-enforcement-v0.md §13; `run/effect_one_variable_unpinned_ok.spr`,
+# `type_error/effect_two_variables_uncombined.spr`). Reading the declaration opens no
+# rule-8 hole: a body that performs IO still infers a row bearing `IO`, which
+# `gap_between` reports (`type_error/effect_var_merged_with_io.spr`).
 export fn effect_report_is_multi_var(r: EffectReport) -> Bool =
   list_length(effect_report_effect_vars(r)) > 1
     || effect_report_has_row(r)
@@ -332,7 +320,8 @@ export type Unified (..) =
 # (docs/effect-subsumption-v0.md §6.2).
 #
 # `NoExpectation` is a peer meet — a join (`unify_join`), or a pattern against its
-# scrutinee — where neither side is the contract. It binds without rejecting.
+# scrutinee — where neither side is the contract. It records no bound and leaves arrow
+# effects alone, except under an invariant type argument, which meets in `Exact`.
 #
 # `Exact` is an invariant type argument (spec §7 rule 8): the two sides must be the
 # same type, so no side is a contract and none is a peer either. It holds at every
