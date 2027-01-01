@@ -10,6 +10,8 @@ import stdlib.compiler.type_kind as type_kind
 # ast_to_ir builds it, ir_rooting inserts the GC root ops, ir_lowering renders it as
 # LLVM text. The basic ops are described here, the others at their constructors:
 #
+#   IRConst  String Int                — result = an immediate: an Int, a Bool (0/1),
+#                                          a Char codepoint or Unit (0).
 #   IRRet    String                    — return-from-function, referencing a value name.
 #   IRIAdd   String String String      — result = lhs + rhs   (i64)
 #   IRISub   String String String      — result = lhs - rhs   (i64)
@@ -114,9 +116,9 @@ export type IROp (..) =
   | IRISub String String String
   | IRIMul String String String
   # IRIDiv <result> <lhs> <rhs>  — signed integer division (lowers to `sdiv i64`).
-  # Sprout's `/` operator on Int operands.  The runtime contract for division by
-  # zero matches LLVM's: undefined behaviour.  Source-level division-by-zero
-  # guards must be inserted by the user (or by a later pass) before the IRIDiv.
+  # Sprout's `/` operator on Int operands.  `sdiv` is undefined for a zero divisor
+  # and for INT_MIN / -1, so the emitter must guard both.  The one emit site,
+  # ast_to_ir.finish_checked_div, panics on either before the op runs.
   | IRIDiv String String String
   # IRCheckedArith <result> <intrinsic> <lhs> <rhs>  — overflow-checked Int
   # arithmetic (bigint-v0 Stage 1, docs/bigint-v0.md §5.1). <intrinsic> is one
@@ -191,13 +193,12 @@ export type IROp (..) =
   # (lowers to `sub i64 0, %x`).  Distinct from IRISub because the LHS is the
   # literal 0, not an SSA name.
   #
-  # INVARIANT (bigint-v0 Stage 1, docs/bigint-v0.md §5.1): nothing constructs
-  # this today. Sprout's unary `-` on Int lowers through IRCheckedArith
-  # ("ssub" with a literal "0" lhs — ast_to_ir.finish_checked_arith), never
-  # this — a structural guarantee, same as IRIAdd/IRISub/IRIMul above.
-  # Emitting it opts out of the overflow policy (INT_MIN negates to itself
-  # under a bare `sub`) and needs a justification at the emit site. Kept for
-  # the same future consumer as those three: see their doc comment.
+  # INVARIANT (docs/bigint-v0.md §5.1): Sprout's unary `-` on Int never lowers to
+  # this; it goes through IRCheckedArith ("ssub" with a literal "0" lhs —
+  # ast_to_ir.finish_checked_arith).  Emitting IRINeg opts out of the overflow
+  # policy (INT_MIN negates to itself under a bare `sub`) and needs a
+  # justification at the emit site.  The one emit site is
+  # ast_to_ir.translate_lend_call, whose operand is only ever 0 or 1.
   | IRINeg String String
   # IRLoadGlobal <result> <global-name>  — read a top-level let binding.
   # Lowers to `<result> = load i64, ptr @<global-name>`.  Used at every TVar
@@ -214,7 +215,10 @@ export type IROp (..) =
   # Emitted immediately after the global's IRStoreGlobal in
   # `@__sprout_init_globals`, for every global not known to hold a non-heap scalar.
   # Without it the GC sweeps a top-level heap value on the next collection
-  # (silent UAF).
+  # (silent UAF).  A C closure slot emits a second one, before its IRStoreGlobal
+  # and with no store of its own: ast_to_ir.translate_closure_slot_init registers
+  # the slot's word (ir_lowering.closure_slot_word_name), which keeps the held
+  # closure alive.
   | IRRegisterGlobalRoot String
   # IRMakeTuple <result> <element-ssas>  — heap-allocate a tuple blob and
   # store each element.  Lowers to:
@@ -252,9 +256,11 @@ export type IROp (..) =
   # appear as IR-level values, so the rooting pass sees exactly two defs:
   # <tag> (always IRTScalar — a ctor tag) and <val> (the payload, kind <val_kind>).
   # No `Just` heap allocation occurs (the C `_unboxed` variant returns both words
-  # in registers), eliminating ~20 ns/get of box+strip overhead.  GC: op_triggers_gc
-  # = true (regex/term_read variants allocate their payload before returning);
-  # <val> is rooted per <val_kind> exactly as the boxed IRGetField result was.
+  # in registers), eliminating ~20 ns/get of box+strip overhead.  GC: the callee
+  # decides, as for IRCall (ir_rooting.op_triggers_gc_summary).  A Sprout `_worker`
+  # goes by its own summary.  An extern is a trigger unless it is listed in
+  # is_nonallocating_unboxed_read, so list one only if its C body cannot allocate.
+  # <val> is rooted per <val_kind>, as a boxed IRGetField result is.
   | IRCallUnboxed2 String String IRType String (List String)
   # IRRetUnboxed2 <base> <tag> <val> — Tier-2 CPR: a CPR worker's return.  Packs
   # the ctor tag and its single payload (0 for a nullary ctor) into the
@@ -272,8 +278,8 @@ export type IROp (..) =
   # top-level fn returning a scalar 3-tuple routes to `@f_worker` returning
   # { i64, i64, i64 } DIRECTLY (LLVM-to-LLVM; no sret — that is only needed at the
   # LLVM-to-C extern boundary, see docs/compiler-internals.md).  Lowers to a
-  # `call { i64, i64, i64 }` + three extractvalues.  <val_kind> is IRTScalar for
-  # the milestone (all three fields non-heap → no rooting).  The struct SSA is
+  # `call { i64, i64, i64 }` + three extractvalues.  <val_kind> is always IRTScalar:
+  # all three fields are non-heap, so none is rooted.  The struct SSA is
   # synthesized at lowering (derived from <s0>); the rooting pass sees three defs.
   | IRCallUnboxed3 String String String IRType String (List String)
   # IRRetUnboxed3 <base> <s0> <s1> <s2> — width-3 tuple-CPR worker return.  Packs
@@ -296,10 +302,10 @@ export type IROp (..) =
   # returns -1/0/1 per the C signature), then `icmp <pred> i64 <result>, 0`, then
   # zexts the i1 to i64 (Bool ABI).
   # pred is one of: "slt" / "sle" / "sgt" / "sge".
-  # Emitted by translate_binop for `<` / `<=` / `>` / `>=` on String operands.  A Char
+  # Emitted by translate_binary for `<` / `<=` / `>` / `>=` on String operands.  A Char
   # is an i64 codepoint and orders with a plain icmp.
   # Note: String literal ordering is additionally gated by infer.sprout's check_compare
-  # (which currently accepts only Int/Char); the is_string_type routing arm here is a
+  # (which accepts only Int, Char or Double); the is_string_type arm in translate_binary is a
   # forward-compatibility hook for when that restriction is lifted.
   | IRStrCompare String String String String
   # IRStrFromInt's IR-op name diverges from the runtime name; it lowers to @int_to_string.
@@ -331,18 +337,19 @@ export type IROp (..) =
   #   - captures: list of '%'-prefixed value-names to store into env slots 1..N
   #     (slot 0 reserved for the code pointer).  Order is observable: lifted
   #     bodies access captures via IRLoadEnvSlot at the same slot index.
-  #   Lowering: single call @sprout_alloc_closure(i64 sz, i64 arity) + GEP+store
-  #   per capture + final ptrtoint pack to i64.
+  #   Lowering: single call @sprout_alloc_closure(i64 sz, i64 arity), which returns
+  #   the i64 handle, + a store of the code pointer + GEP+store per capture.
   #   With no captures (closure_is_static) it is a pointer into a static constant
   #   instead: no allocation, not a GC root.
   | IRMkClosure String String Int (List String)
   # IRApplyClosure <result> <callee> <args>
-  #   - result: '%t<N>' for the i64 (or i1) call result.
+  #   - result: '%t<N>' for the i64 call result.
   #   - callee: '%'-prefixed closure-handle value.
   #   - args: list of '%'-prefixed value-names (excluding env; lowering passes
   #     env as the implicit first arg).
-  #   Lowering: load code-ptr from env slot 0 + indirect LLVM call(env, args...).
-  #   Result type is i64 in M2 (everything is i64).
+  #   Lowering: call @sprout_closure_arity_check(callee, arg count), which aborts on
+  #   a mismatch, + load code-ptr from env slot 0 + indirect LLVM call(env, args...).
+  #   Result type is i64.
   | IRApplyClosure String String (List String)
   # IRMkFrame <result> <label> <code-fns> <captures> — a handler frame for effect
   # <label> (its canonical name): word 0 is the label's address, words 1..3 stay zero, then one
@@ -544,17 +551,19 @@ export type IROp (..) =
   | IRPanic String
   # IRZextI1ToI64 <result> <source>
   # Lowers to: %result = zext i1 %source to i64
-  # Emitted after every IRICmp so comparison
-  # results become i64-typed Bool values. NOT a GC trigger.
+  # Emitted where an IRICmp or IRFCmp result becomes an i64 Bool value. A compare
+  # that only feeds a branch (the guards in ast_to_ir.finish_checked_div, say) goes
+  # to IRCondBr as the i1 it is. NOT a GC trigger.
   | IRZextI1ToI64 String String
   # IRTruncI64ToI1 <result> <source>
   # Lowers to: %result = trunc i64 %source to i1
-  # Emitted before every IRCondBr so the cond
-  # operand has the i1 type LLVM's `br i1` requires. NOT a GC trigger.
+  # Emitted before an IRCondBr whose condition is an i64 Bool, since LLVM's `br i1`
+  # needs an i1. NOT a GC trigger.
   | IRTruncI64ToI1 String String
   # ----- Tail-call optimization (self-recursion) -----
   # These three ops turn a self-tail-recursive function into an alloca-slot
-  # loop.  The function's params are
+  # loop.  The function's params are renamed to `<p>$in` in its signature
+  # (ast_to_ir.tco_rename_params), and each gets a stack slot that the body
   # re-loads at the loop header every iteration, and each tail self-call stores
   # new values into the slots and branches back.  Because state flows through the
   # SLOTS (re-loaded per iteration), no SSA value spans the back-edge, so the

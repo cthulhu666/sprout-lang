@@ -2644,7 +2644,7 @@ long long sprout_alloc_closure(long long size, long long arity) {
   if ((unsigned long long)arity > SPROUT_CLOSURE_ARITY_MASK)
     sprout_fail("sprout_alloc_closure: arity exceeds the header's arity field");
   sprout_gc_maybe_collect_threshold(sprout_slot_charge((size_t)size));
-  /* SYNC WITH stdlib/compiler/ir_lowering.sprout IRMkClosure lowering (FIX R4#8):
+  /* SYNC WITH stdlib/compiler/ir_lowering.sprout IRMkClosure lowering:
    *   IR computes size = (n_caps + 1) * 8.
    *   Runtime computes aux_slots = (size / 8) - 1 = n_caps.
    * Any layout change must update both formulas. */
@@ -2654,7 +2654,7 @@ long long sprout_alloc_closure(long long size, long long arity) {
                                                        (unsigned long long)arity),
                                     (size_t)size, "sprout_alloc_closure: out of memory");
   if (g_debug_alloc_enabled) g_debug_alloc_closure++;
-  /* FIX R4#9: zero-init the env payload to eliminate any window between
+  /* Zero-init the env payload to eliminate any window between
    * allocation and the IR-emitted capture stores where GC could observe
    * uninitialized slot values. */
   if (size > 0) memset(out, 0, (size_t)size);

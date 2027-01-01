@@ -6,12 +6,9 @@ module stdlib.compiler.type_kind
 # codepoint (not a heap string), so it is never a managed pointer and never needs
 # GC rooting — exactly like Int.  (char_to_string encodes a codepoint to a heap
 # String on demand; that String is rooted, but the Char itself is not.)
-# Used by both backend paths to decide whether a value needs GC rooting:
-#   - stdlib.compiler.codegen (direct AST→LLVM): elides push_temp_root_typed
-#     for scalar-typed values.
-#   - stdlib.compiler.ast_to_ir (Sprout-IR path): tags IRFunction params,
-#     IRLoadEnvSlot, and IRGetField with kind=IRTScalar so ir_rooting's
-#     params_heap_origin / op_produces_simple_heap skip them.
+# ast_to_ir uses it to tag IRFunction params, IRLoadEnvSlot and IRGetField with
+# kind=IRTScalar, so ir_rooting's params_heap_origin / op_produces_simple_heap
+# skip them.
 #
 # This module is also the only place a `ScalarWhy` can be built, and
 # `sprout_ir.IRTScalar` needs one.  A heap value tagged IRTScalar is never rooted
