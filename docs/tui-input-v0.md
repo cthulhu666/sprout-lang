@@ -150,11 +150,11 @@ flatten Unicode's Cc category (U+0000–U+001F, U+007F–U+009F) to a space, so 
 zipper never holds one. The C1 half is not optional: U+0085 is a line
 terminator to a terminal, and `codepoint_width` gives it an ordinary cell.
 
-This is not tidiness. `cluster_width` reports 1 for U+000A, `screen` stores it
-as an ordinary cell, and `diff_to_ansi` emits cell text in runs with no
-per-cell cursor move — so a pasted newline is written to the terminal verbatim,
-the real cursor drops a row, every later cell of that run lands on the wrong
-one, and the front buffer then takes them as drawn, so nothing repaints the damage.
+The screen draws a control character as a space whatever widget it comes from
+(`docs/tui-core-v0.md` §3.3), so this is not what protects the terminal. It keeps
+the value honest: without it a field would hold, and hand to the application, a
+newline that the user sees as a space. Bidi and zero-width characters stay in the
+value, because the user may have meant them.
 
 Replaced rather than dropped, as bubbles' `textinput` does
 (`runeutil.NewSanitizer(ReplaceTabs(" "), ReplaceNewlines(" "))`): losing the
