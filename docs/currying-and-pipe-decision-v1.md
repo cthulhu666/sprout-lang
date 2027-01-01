@@ -4,7 +4,7 @@
 document is retained for rationale; `docs/spec-v0.md` §5.3 is normative for the placeholder
 syntax. Implementation is staged: **part 1 — placeholder partial application — LANDED** (parser desugar;
 `tests/stdlib/test_placeholder_partial.spr`). **Part 2 — n-ary arity checking (Approach B) —
-LANDED** (`under_application_error` in `infer.sprout` rejects under-application of known functions;
+LANDED** (`call_arity_error` in `infer.sprout` rejects under-application of known functions;
 `add3(1)(2)(3)` is now a clean compile error, not a segfault). **Approach A (arity-aware types)**,
 which extends enforcement through function-typed values, is future completeness work in `BACKLOG.md`.
 

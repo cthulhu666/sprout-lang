@@ -5414,10 +5414,9 @@ fn translate_general_call(fname: String, call_ty: types.Type,
   match dict_get(fname, fn_arities) with
   | Just info ->
       # Under-application of a known-arity direct fn is rejected in inference
-      # (infer.under_application_error, n-ary Package C-b), so it never reaches
-      # codegen. If it does, the arity check leaked — fail loudly rather than
-      # silently synthesize a partial wrapper (precise-or-loud; the wrapper path is
-      # retired). `_`-placeholder partials build ordinary lambdas, not this path.
+      # (infer.call_arity_error), so it never reaches codegen. If it does, the arity
+      # check leaked — fail loudly rather than silently synthesize a partial wrapper.
+      # `_`-placeholder partials build ordinary lambdas, not this path.
       if info.arity > list_length(arg_names)
       then Err("internal error: under-application of '" ++ fname ++ "' reached codegen (arity "
                  ++ int_to_string(info.arity) ++ ", got " ++ int_to_string(list_length(arg_names))
