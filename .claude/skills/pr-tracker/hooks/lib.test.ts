@@ -4,7 +4,7 @@ import {
   blank,
   cells,
   ciSummary,
-  createdPrNumber,
+  createdPrCandidates,
   fit,
   footerLines,
   fitSegs,
@@ -28,6 +28,7 @@ import {
   storedPr,
   totalsSegs,
   touchesPrs,
+  wasCreatedSince,
   withAll,
   without,
 } from './lib'
@@ -183,7 +184,7 @@ test('gh pr view output parses into a PR', () => {
   expect(parsePrView(json)).toEqual({
     number: 782, title: 'ledger', state: 'OPEN', branch: 'review-ledger-targets',
     ledgerBranch: 'review-ledger-targets', oid: 'abc',
-    mergeState: '', base: '', draft: false,
+    mergeState: '', base: '', draft: false, createdAt: '',
     ci: { ok: 1, fail: 0, pending: 0, total: 1 }, error: null,
   })
   const merge = JSON.stringify({
@@ -202,16 +203,29 @@ test('gh pr view output parses into a PR', () => {
   expect(parsePrView('{"title":"x"}')).toBe(null)
 })
 
-test('a created PR is found in gh pr create output', () => {
-  const url = 'https://github.com/cthulhu666/sprout-lang/pull/801'
-  expect(createdPrNumber('gh pr create --base master --fill', `Creating...\n${url}\n`)).toBe(801)
-  expect(createdPrNumber('cd x && gh pr create --fill', url)).toBe(801)
-  expect(createdPrNumber('gh pr view 5', url)).toBe(null)
-  expect(createdPrNumber('gh pr create --fill', 'no url here')).toBe(null)
-  expect(createdPrNumber('gh pr create', 'a https://github.com/o/r/pull/7 and https://github.com/o/r/pull/9')).toBe(9)
+test('every PR in gh pr create output is a candidate, each once', () => {
+  const url = (n: number) => `https://github.com/cthulhu666/sprout-lang/pull/${n}`
+  expect(createdPrCandidates('gh pr create --base master --fill', `Creating...\n${url(801)}\n`)).toEqual([801])
+  expect(createdPrCandidates('cd x && gh pr create --fill', url(801))).toEqual([801])
+  expect(createdPrCandidates('gh pr view 5', url(801))).toEqual([])
+  expect(createdPrCandidates('gh pr create --fill', 'no url here')).toEqual([])
+  // `gh pr edit` after the create printed the older PR last; #1132 was missed.
+  expect(createdPrCandidates('gh pr create --fill\ngh pr edit 1130', `${url(1132)}\n${url(1130)}\n${url(1132)}`))
+    .toEqual([1132, 1130])
   expect(touchesPrs('git push -u origin x')).toBe(true)
   expect(touchesPrs('gh pr merge 3')).toBe(true)
   expect(touchesPrs('git status')).toBe(false)
+})
+
+test('a PR counts as created by a command when it is not older; an unknown age counts too', () => {
+  const at = Date.parse('2027-01-01T10:26:15Z')
+  const pr = (createdAt: string) => ({ ...blank(1), createdAt })
+  expect(wasCreatedSince(pr('2027-01-01T10:26:49Z'), at)).toBe(true)
+  expect(wasCreatedSince(pr('2026-12-31T13:29:25Z'), at)).toBe(false)
+  // GitHub's clock may run a little behind this machine's.
+  expect(wasCreatedSince(pr('2027-01-01T10:26:05Z'), at)).toBe(true)
+  expect(wasCreatedSince(pr(''), at)).toBe(true)
+  expect(wasCreatedSince(null, at)).toBe(true)
 })
 
 test('/prs arguments', () => {

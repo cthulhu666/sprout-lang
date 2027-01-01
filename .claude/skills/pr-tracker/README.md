@@ -8,10 +8,12 @@ the ledger.
 ## Commands
 
 - `/prs` shows it; `/prs pane` and `/prs band` pick the view.
-- `/prs add <n…>` and `/prs remove <n…>` edit the list. The list holds the PRs added here plus
+- `/prs add <n…>` and `/prs remove <n…>` edit the list. The reply names a PR whose lookup failed
+  (still added) and one that is not tracked (nothing removed). The list holds the PRs added here plus
   any PR that a review from any session in this repo (the ledger is shared) finished after this
   session started, unless removed.
-- The default view draws only PRs this session created (`gh pr create`) or added by hand. The
+- The default view draws only PRs this session created (`gh pr create`) or added by hand. Of the
+  PR URLs such a command printed, those created while it ran count, by GitHub's `createdAt`. The
   `all` button draws the full list; `mine` switches back. Each new session starts on `mine`.
   Scope only filters the drawing: auto-adding goes on for every PR, and polling for every PR but
   merged ones (see Data). A PR you opened that the scope then hides stops being the chosen one;

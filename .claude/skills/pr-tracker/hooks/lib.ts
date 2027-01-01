@@ -125,7 +125,7 @@ function ledgerBranchOf(j: Record<string, unknown>, head: string): string {
 
 /** What `gh pr view` is asked for; `parsePrView` reads these. */
 export const PR_FIELDS =
-  'number,title,state,headRefName,headRefOid,isCrossRepository,headRepositoryOwner,statusCheckRollup,mergeStateStatus,baseRefName,isDraft'
+  'number,title,state,headRefName,headRefOid,isCrossRepository,headRepositoryOwner,statusCheckRollup,mergeStateStatus,baseRefName,isDraft,createdAt'
 
 /** A PR not fetched yet. */
 export const blank = (n: number): PrTrackerPr => ({
@@ -138,6 +138,7 @@ export const blank = (n: number): PrTrackerPr => ({
   mergeState: '',
   base: '',
   draft: false,
+  createdAt: '',
   ci: ciSummary(null),
   error: null,
 })
@@ -164,6 +165,7 @@ export function parsePrView(stdout: string): PrTrackerPr | null {
       mergeState: String(j['mergeStateStatus'] ?? ''),
       base: String(j['baseRefName'] ?? ''),
       draft: j['isDraft'] === true,
+      createdAt: String(j['createdAt'] ?? ''),
       ci: ciSummary(j['statusCheckRollup'] as Check[] | null),
       error: null,
     }
@@ -172,12 +174,23 @@ export function parsePrView(stdout: string): PrTrackerPr | null {
   }
 }
 
-/** The PR number a `gh pr create` printed, or null. Only a `gh pr create` command counts. */
-export function createdPrNumber(command: string, output: string): number | null {
-  if (!/\bgh\s+pr\s+create\b/.test(command)) return null
-  const all = [...output.matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/g)]
-  const last = all[all.length - 1]
-  return last?.[1] === undefined ? null : Number(last[1])
+/**
+ * The PRs a `gh pr create` command may have created: every PR URL it printed, each once. The
+ * output may name others too, in any order, so `wasCreatedSince` decides.
+ */
+export function createdPrCandidates(command: string, output: string): number[] {
+  if (!/\bgh\s+pr\s+create\b/.test(command)) return []
+  const all = output.matchAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)/g)
+  return withAll([], [...all].map(m => Number(m[1])))
+}
+
+/** How far GitHub's clock may run behind this machine's. */
+const CLOCK_SKEW_MS = 60_000
+
+/** Whether a PR was created at `since` (epoch ms) or later. An unknown age counts: a wrong add shows, a miss does not. */
+export function wasCreatedSince(pr: PrTrackerPr | null, since: number): boolean {
+  const at = Date.parse(pr?.createdAt ?? '')
+  return Number.isNaN(at) || at >= since - CLOCK_SKEW_MS
 }
 
 /** Commands after which the PR data is worth refetching at once. */

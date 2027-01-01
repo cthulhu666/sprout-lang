@@ -89,14 +89,17 @@ const world = () => ({
   states: {} as Record<number, string>,
   /** statusCheckRollup `gh pr view` answers for 771-776; empty when absent. */
   rollups: {} as Record<number, unknown[]>,
+  /** createdAt `gh pr view` answers for 771-776; absent when absent. */
+  createdAt: {} as Record<number, string>,
   /** While set, `gh` calls wait for it. */
   gate: null as Promise<void> | null,
 })
 
-const prJson = (n: number, branch: string, state = 'OPEN', rollup: unknown[] = []) =>
+const prJson = (n: number, branch: string, state = 'OPEN', rollup: unknown[] = [], createdAt?: string) =>
   JSON.stringify({
     number: n, title: 'older', state, headRefName: branch, headRefOid: 'abc',
     isCrossRepository: false, headRepositoryOwner: { login: 'o' }, statusCheckRollup: rollup,
+    createdAt,
   })
 
 const DONE = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' }
@@ -130,7 +133,7 @@ const rowsDrawn = async (ui: { findAll: (q: object) => Promise<readonly unknown[
 }
 
 // Each hook stands for the engine: it answers a call on `$` with { value } or { deny }.
-const wire = (on: On, runs = RUNS, stored: Record<string, unknown> = {}, cwd = '/work', w = world()) => {
+const wire = (on: On, runs: string | (() => string) = RUNS, stored: Record<string, unknown> = {}, cwd = '/work', w = world()) => {
   const clock = mock.clock(on)
   on('store.get', (_, e) => ({ value: stored[e.key] }))
   on('store.set', (_, e) => {
@@ -173,12 +176,12 @@ const wire = (on: On, runs = RUNS, stored: Record<string, unknown> = {}, cwd = '
     if (a === 'gh' && b === 'pr' && e.argv[3] === '782') return ok(PR_782)
     if (a === 'gh' && b === 'pr' && /^77[1-6]$/.test(e.argv[3] ?? '')) {
       const n = Number(e.argv[3])
-      return ok(prJson(n, `old-${n}`, w.states[n], w.rollups[n]))
+      return ok(prJson(n, `old-${n}`, w.states[n], w.rollups[n], w.createdAt[n]))
     }
     if (a === 'gh') return out(1, '', 'no pull requests found\n')
     if (a === 'bash' && isLedgerScript(b)) {
       if (e.argv[2] === 'dir') return ok(`${LEDGER}\n`)
-      if (e.argv[2] === 'runs') return ok(doneRows(runs))
+      if (e.argv[2] === 'runs') return ok(doneRows(typeof runs === 'string' ? runs : runs()))
       if (e.argv[2] === 'issues') {
         const r = w.issues(e.argv[3] ?? '')
         return out(r.exitCode, r.stdout)
@@ -195,7 +198,7 @@ test('/prs add fills the pane: header, totals, issues, and an error marker per f
   await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
 
   const out = await $.command.run({ ...CMD, args: 'add 782 999' })
-  expect(out.text).toBe('Tracking #782 #999.')
+  expect(out.text).toBe('Tracking #782 #999.\n⚠ #999: no pull requests found')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -247,16 +250,79 @@ test('an empty list shows the hint', async ($, on) => {
 })
 
 test('a gh pr create in Bash adds the PR it printed', async ($, on) => {
-  wire(on)
+  const clock = wire(on)
   on('tool.call', () => ({
     result: { stdout: '', stderr: '', interrupted: false },
     text: 'https://github.com/cthulhu666/sprout-lang/pull/782\n',
   }))
   await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
   await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
+  await clock.advance(1)
+  await settle()
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Button', key: 'pr-782' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('of the PRs a gh pr create command printed, only those created while it ran are added', async ($, on) => {
+  const w = world()
+  // 771 and 774 are older and were only mentioned, before and after the two created ones.
+  w.createdAt = {
+    771: '2020-01-01T00:00:00Z', 774: '2020-01-01T00:00:00Z',
+    772: '2099-01-01T00:00:00Z', 773: '2099-01-01T00:00:00Z',
+  }
+  const clock = wire(on, RUNS, {}, '/work', w)
+  on('tool.call', () => ({
+    result: { stdout: '', stderr: '', interrupted: false },
+    text: [771, 772, 773, 774].map(n => `https://github.com/cthulhu666/sprout-lang/pull/${n}`).join('\n'),
+  }))
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill; gh pr create --fill; gh pr edit 774' })
+  await clock.advance(1)
+  await settle()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const isShown = async (n: number) => (await ui.find({ type: 'Button', key: `pr-${n}` })) !== undefined
+  expect([await isShown(771), await isShown(772), await isShown(773), await isShown(774)])
+    .toEqual([false, true, true, false])
+  await ui.unmount()
+})
+
+test('a printed PR whose lookup fails is added with its error, not dropped', async ($, on) => {
+  const clock = wire(on)
+  on('tool.call', () => ({
+    result: { stdout: '', stderr: '', interrupted: false },
+    text: 'https://github.com/cthulhu666/sprout-lang/pull/999\n',
+  }))
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: 'gh pr create --fill' })
+  await clock.advance(1)
+  await settle()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Button', key: 'pr-999' }))?.text).toContain('⚠ no pull requests found')
+  await ui.unmount()
+})
+
+test('/prs remove names what it removed, and does not dismiss a PR that is not tracked', async ($, on) => {
+  const runs = { text: RUNS }
+  const clock = wire(on, () => runs.text)
+  await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })
+  await $.command.run({ ...CMD, args: 'add 782' })
+
+  const out = await $.command.run({ ...CMD, args: 'remove 782 901' })
+  expect(out.text).toBe('Removed #782.\n#901 is not tracked.')
+  expect((await $.command.run({ ...CMD, args: 'remove 901' })).text).toBe('#901 is not tracked.')
+
+  // A later run that names 901 still adds it.
+  runs.text = `${RUNS}\n${LATER(901)}`
+  await clock.advance(5_000)
+  await settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'scope' })
+  await settle()
+  expect(await ui.find({ type: 'Button', key: 'pr-901' })).toBeDefined()
   await ui.unmount()
 })
 
