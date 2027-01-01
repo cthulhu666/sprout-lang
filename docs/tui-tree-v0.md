@@ -118,8 +118,9 @@ the widget remembers which paths are open and which is selected. The reason is
 the same one that makes content updates announce a clamp: a replacement must not
 silently collapse a tree the user spent ten keystrokes opening.
 
-Open paths are a `Dict Bool` keyed by the joined path, not a `List (List
-String)`: flattening asks "is this open?" once per visited node, and linear
+Open paths are a `Set (List String)`. Joining a path into one string would let two
+paths be equal, since a file name may hold any separator but `/`. Not a `List (List
+String)` either: flattening asks "is this open?" once per visited node, and linear
 membership would make a repaint O(visible × open). `render` and `measure` flatten
 once per call and share the rows; `flat_one` asks once per node and hands the
 answer to `mark_of`.

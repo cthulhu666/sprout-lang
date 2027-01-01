@@ -55,13 +55,14 @@ export fn tree_opts() -> TreeOpts m =
 
 # INVARIANTS — `sel` is a path present in the flattening whenever the forest
 # has any visible row, which `started` establishes and `settled` maintains.
-# `open` holds the paths the user has opened, keyed by `key_of`; it survives a
-# content replacement, or refreshing a tree would collapse what the user spent
+# `open` holds the paths the user has opened, as paths: joined into one string,
+# two could be equal, since a label may hold any character. It survives a content
+# replacement, or refreshing a tree would collapse what the user spent
 # ten keystrokes opening (§4.3). `has_focus` is the tree's own copy of "the
 # keyboard is mine", set by the ring (docs/tui-focus-v0.md §4.1).
 type Tr m = (id: widget.WidgetId, roots: List Node,
              on_select: List String -> m, opts: TreeOpts m, sel: List String,
-             open: Dict String Bool, has_focus: Bool)
+             open: Set (List String), has_focus: Bool)
 
 type alias Reply m = Maybe(widget.Handled(Tr m) m)
 
@@ -107,13 +108,8 @@ fn tr_plain(t: Tr m, k: event.Key) -> Reply m =
 
 # ── the flattening ──────────────────────────────────────────────────────────
 
-# The open set is keyed on the path joined with a newline, which no label a
-# terminal can show contains — `fs.path`'s separator would collide with a
-# label that legitimately holds one.
-fn key_of(path: List String) -> String = string.join("\n", path)
-
 fn is_open(t: Tr m, path: List String) -> Bool =
-  dict_member(key_of(path), t.open)
+  set_member(path, t.open)
 
 # Built reversed and turned once, so appending a row stays O(1).
 fn rows_of(t: Tr m) -> List Row =
@@ -247,7 +243,7 @@ fn right_on(t: Tr m, n: Node) -> Reply m =
   | Loaded cs -> if is_open(t, t.sel) then into_first(t, cs) else opened(t, false)
 
 fn opened(t: Tr m, ask: Bool) -> Reply m =
-  Just(((t with (open = dict_set(key_of(t.sel), true, t.open))),
+  Just(((t with (open = set_insert(t.sel, t.open))),
         if ask then asked(t, t.sel) else Nil, Nil))
 
 fn asked(t: Tr m, path: List String) -> List m =
@@ -268,7 +264,7 @@ fn went_left(t: Tr m) -> Reply m =
   if is_open(t, t.sel) then closed_here(t) else to_parent(t)
 
 fn closed_here(t: Tr m) -> Reply m =
-  Just(((t with (open = dict_remove(key_of(t.sel), t.open))), Nil, Nil))
+  Just(((t with (open = set_remove(t.sel, t.open))), Nil, Nil))
 
 fn to_parent(t: Tr m) -> Reply m =
   match parent_of(t.sel) with
@@ -382,7 +378,7 @@ export fn tree_with(id: widget.WidgetId, roots: List Node,
                     on_select: List String -> m,
                     opts: TreeOpts m) -> widget.Widget m =
   tr_widget(started(Tr(id = id, roots = roots, on_select = on_select,
-                       opts = opts, sel = opts.start, open = dict_empty(),
+                       opts = opts, sel = opts.start, open = set_empty(),
                        has_focus = false)))
 
 fn started(t: Tr m) -> Tr m = rooted(t, rows_of(t))

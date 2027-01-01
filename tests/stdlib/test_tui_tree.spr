@@ -317,6 +317,21 @@ fn expand_cases(state: TestState) -> Unit !{IO} = do
                                 key(event.KLeft)]),
             "[Lit([docs])]")
 
+# A file name may hold a newline, so the directory `a\nb` and the path `a`, `b`
+# must not count as one.
+fn newline_cases(state: TestState) -> Unit !{IO} = do
+  let forest = [loaded("a", [unread("b")]), unread("a\nb")]
+      to_second = [focus_on, pressed(event.KRight), pressed(event.KDown),
+                   pressed(event.KRight), pressed(event.KDown)]
+  assert_eq(state, "opening `b` in `a` leaves the directory `a\\nb` unread",
+            says(forest, expanding(), to_second ++ [pressed(event.KRight)]),
+            to_string([Lit(["a", "b"]), Expanded(["a", "b"]), Lit(["a\nb"]),
+                       Expanded(["a\nb"])]))
+  both <- shown(after_told(view_of(forest, expanding()),
+                           to_second ++ [pressed(event.KRight), pressed(event.KLeft)]),
+                8, 3)
+  assert_eq(state, "and closing it leaves `b` in `a` open", both, "v a     |v   b   |> a b   ")
+
 # ── content that arrives by message ─────────────────────────────────────────
 
 fn content_cases(state: TestState) -> Unit !{IO} = do
@@ -419,6 +434,7 @@ fn main() -> Unit !{IO} = do
   moving_cases(state)
   opening_cases(state)
   expand_cases(state)
+  newline_cases(state)
   content_cases(state)
   ambiguous_cases(state)
   declining_cases(state)
