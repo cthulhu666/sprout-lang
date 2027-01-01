@@ -153,10 +153,6 @@ The do-bind paths (`do_bind_captures`, `do_bind_tuple_items`) were never affecte
 — they reject nested constructor patterns with a clear `Err` rather than
 miscompiling them.
 
-Note: comments in `ast_to_ir.sprout` reference a `codegen.sprout` "ctor_is_wrap
-path" for the mirror behaviour. That file no longer exists; the references are
-stale.
-
 ## Tests
 
 - `tests/stdlib/test_deriving_wrap.spr` — Eq/Ord/ToString on wraps over `Int` and

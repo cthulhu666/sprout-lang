@@ -6,9 +6,12 @@ module stdlib.compiler.type_kind
 # codepoint (not a heap string), so it is never a managed pointer and never needs
 # GC rooting — exactly like Int.  (char_to_string encodes a codepoint to a heap
 # String on demand; that String is rooted, but the Char itself is not.)
-# ast_to_ir uses it to tag IRFunction params, IRLoadEnvSlot and IRGetField with
-# kind=IRTScalar, so ir_rooting's params_heap_origin / op_produces_simple_heap
-# skip them.
+# A wrong "yes" loses a live object. The answer decides:
+#   - the IRTScalar kind of params, env slots, fields and call results, which
+#     ir_rooting does not root;
+#   - whether a top-level `let` is registered as a GC root (ast_to_ir.global_root_ops);
+#   - whether a vector store skips its write hook (vec_wrappers.shape_converts,
+#     ast_to_ir.vec_store_inlinable).
 #
 # This module is also the only place a `ScalarWhy` can be built, and
 # `sprout_ir.IRTScalar` needs one.  A heap value tagged IRTScalar is never rooted

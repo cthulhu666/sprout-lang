@@ -35,7 +35,8 @@ import stdlib.compiler.type_kind as type_kind
 #       — result = icmp <pred> lhs, rhs   (i1)
 #       — argument order: result-name, predicate, lhs, rhs.
 #         Predicate is one of LLVM's i-cmp keywords: "eq", "ne",
-#         "slt", "sle", "sgt", "sge".
+#         "slt", "sle", "sgt", "sge", "uge". "uge" is for bounds checks: as an
+#         unsigned compare it also rejects a negative index.
 #   IRBr     String                    — unconditional branch to a block label.
 #                                          field: target block label (NO '%' prefix).
 #   IRCondBr String String String      — br i1 %<cond>, label %<then>, label %<else>.
@@ -287,8 +288,14 @@ export type IROp (..) =
   # insertvalues + ret).  Emitted only inside a `define { i64, i64, i64 }
   # @<fn>_worker`.  No GC trigger between the fields and the ret.
   | IRRetUnboxed3 String String String String
+  # IRStrConst <result> <raw-ptr> <text>  — a String literal: <result> is its i64
+  # handle, <text> the contents.  <raw-ptr> is a second fresh temp: it names the
+  # intermediate pointer and is ir_lowering's key for the literal's global.  All three
+  # are Strings, so a swap type-checks.  A static constant: no allocation.
   | IRStrConst String String String
+  # IRStrSlice <result> <string> <start> <length>  — lowers to @str_slice.  A GC trigger.
   | IRStrSlice String String String String
+  # IRStrConcat <result> <lhs> <rhs>  — lowers to @str_concat.  A GC trigger.
   | IRStrConcat String String String
   # IRStrEq <result> <lhs> <rhs>  — String equality (lowers to @str_eq).
   # Both operands are i64-uniform String handles.  Lowering coerces each
@@ -327,9 +334,9 @@ export type IROp (..) =
   | IRReuseCtor String String Int String Int (List String) Bool
   # IRMkClosure <result> <code-fn-name> <arity> <captures>
   #   - result: '%t<N>' for the i64 closure handle.
-  #   - code-fn-name: top-level synthetic function name (no '@' prefix); MUST use the
-  #     '@__sprout_ir_lambda_' prefix in emission to avoid collisions with user-defined
-  #     functions (the '__sprout_' namespace is reserved by the compiler).
+  #   - code-fn-name: top-level synthetic function name (no '@' prefix). MUST start with
+  #     '__sprout_', which ast_to_ir.validate_reserved_namespace denies to user code. No
+  #     longer prefix is shared: lambdas, eta wrappers and operation wrappers each have one.
   #   - arity: how many arguments ONE application of this closure consumes, i.e.
   #     the code function's parameter count excluding the leading env.  A Sprout
   #     function type does not determine this (`\(x, y) -> …` and `\x -> \y -> …`
@@ -546,8 +553,9 @@ export type IROp (..) =
   #   unreachable
   # A noreturn terminator like IRAbortMatch, but with a caller-supplied message
   # String (<msg> is an i64 handle). Reuses the existing `panic` builtin
-  # (long long panic(long long)); no runtime addition. Used by the `/`
-  # divide-by-zero guard. NOT a GC trigger — panic exits the process.
+  # (long long panic(long long)). Ends the failing branch of the runtime guards
+  # ast_to_ir emits (division, Int overflow, shift counts, null and bounds checks) and
+  # is the body of an unresolved-dictionary thunk.  NOT a GC trigger — panic exits the process.
   | IRPanic String
   # IRZextI1ToI64 <result> <source>
   # Lowers to: %result = zext i1 %source to i64

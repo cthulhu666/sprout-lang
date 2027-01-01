@@ -135,7 +135,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRCallUnboxed3 _ _ _ _ _ _ -> false
   # IRRetUnboxed3 is a terminator: three insertvalues + ret, pure — no allocation.
   | sprout_ir.IRRetUnboxed3 _ _ _ _ -> false
-  # IRMakeCtor lowers to @sprout_alloc_obj, which always allocates; trigger.
+  # IRMakeCtor lowers to @sprout_alloc_obj, which may allocate (a nullary ctor is
+  # interned on first use); trigger.
   | sprout_ir.IRMakeCtor _ _ _ _ -> true
   # IRReuseCtor writes into a cell that already exists: no allocation, no trigger. Its
   # write-barrier call only appends to a malloc'd remembered set, so it is no trigger either.
@@ -201,8 +202,8 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRTailCall _ _ _ _ -> false
   # Remaining ops are non-allocating (arithmetic, control flow, loads/stores,
   # and the root ops themselves).  EXHAUSTIVE on purpose — no `_` catch-all, so
-  # a new IROp is a COMPILE ERROR here until its GC-trigger status is decided
-  # (P11-2e: IRMakeTuple silently defaulting to non-trigger caused a UAF).
+  # a new IROp is a COMPILE ERROR here until its GC-trigger status is decided.  A
+  # trigger defaulting to `false` is a use-after-free (test_ir_rooting.spr, Test 10).
   | sprout_ir.IRConst _ _ -> false
   | sprout_ir.IRRet _ -> false
   | sprout_ir.IRRetVoid -> false
@@ -311,8 +312,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   # IRCallUnboxed3 produces three scalar defs.  The router only emits it for an
   # all-non-heap-scalar 3-tuple (scalar_tuple_width guard), so none of the three
   # slots is heap → no rooting.  A future heap-field width-3 increment must extend
-  # this (op_heap_def returns a single Maybe; three heap slots would need multi-def
-  # rooting here AND in update_scope).
+  # this (op_produces_simple_heap returns a single Maybe; three heap slots would need
+  # multi-def rooting here AND in update_scope).
   | sprout_ir.IRCallUnboxed3 _ _ _ _ _ _ -> Nothing
   # IRRetUnboxed3 is a terminator — it produces no SSA def to root.
   | sprout_ir.IRRetUnboxed3 _ _ _ _ -> Nothing
@@ -396,8 +397,8 @@ fn op_produces_simple_heap(op: sprout_ir.IROp) -> Maybe String =
   # Remaining ops produce no heap value (scalars, control flow, void, the root
   # ops; IRPhi heap-ness is resolved in compute_heap_origin/update_scope, so it
   # is Nothing here).  EXHAUSTIVE on purpose — no `_` catch-all, so a new
-  # heap-producing IROp is a COMPILE ERROR until classified (P11-2e: IRMakeTuple
-  # /IRGetTupleField silently defaulting to Nothing left tuple values unrooted).
+  # heap-producing IROp is a COMPILE ERROR until classified.  One defaulting to
+  # Nothing leaves its value unrooted (test_ir_tuple_result_rooting.spr).
   | sprout_ir.IRConst _ _ -> Nothing
   | sprout_ir.IRRet _ -> Nothing
   | sprout_ir.IRRetVoid -> Nothing

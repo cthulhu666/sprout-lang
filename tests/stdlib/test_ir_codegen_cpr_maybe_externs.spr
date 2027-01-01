@@ -241,6 +241,17 @@ fn main() -> Unit !{IO} =
     assert_false(state, "env_get no longer gets CPR",
                  has(eget, "env_get_unboxed"))
 
+    # The `_bytes` externs allocate their payload, so each takes the boxed call.
+    abytes <- translate_or_msg(probe_one_arg("argv_get_bytes"))
+    assert_true(state, "argv_get_bytes lowers to the BOXED call",
+                has(abytes, "call i64 @argv_get_bytes("))
+    ebytes <- translate_or_msg(probe_one_arg("env_get_bytes"))
+    assert_true(state, "env_get_bytes lowers to the BOXED call",
+                has(ebytes, "call i64 @env_get_bytes("))
+    tbytes <- translate_or_msg(probe_no_arg("term_read_line_bytes"))
+    assert_true(state, "term_read_line_bytes lowers to the BOXED call",
+                has(tbytes, "call i64 @term_read_line_bytes("))
+
     # --- The ir_lowering declare block, pinned POSITIVELY. -------------------
     # Checking only that the two removed names are ABSENT would stay green if a
     # survivor were dropped from the declare block while remaining in the
