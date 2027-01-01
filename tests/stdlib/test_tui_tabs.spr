@@ -153,7 +153,7 @@ fn rows_step(s: scr.Screen, row: Int, rows: Int, cols: Int) -> String !{IO} = do
   if row + 1 >= rows then here else here ++ "|" ++ rest
 
 fn painted(w: widget.Widget Msg, cols: Int, rows: Int) -> scr.Screen !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, rows), s)
   s
 

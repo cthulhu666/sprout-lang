@@ -640,7 +640,7 @@ fn rows_step(s: scr.Screen, row: Int, cols: Int, rows: Int) -> List String !{IO}
 # The frame as one string, rows joined by newline — what the pane painted, seen
 # the way its own value reads.
 fn frame(w: widget.Widget Msg, cols: Int, rows: Int) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, rows), s)
   ls <- rows_text(s, 0, cols, rows)
   string.join("\n", ls)

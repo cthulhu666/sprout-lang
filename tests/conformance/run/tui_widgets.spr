@@ -156,7 +156,7 @@ fn main() -> Unit !{IO} = do
   # --- the tree, rendered ---
   # `Cells 3` then two fractions over 17 remaining columns: 3, 9, 8 by largest
   # remainder. A lost column here would leave a cell nothing ever paints.
-  s <- scr.screen_new(g.Size(20, 1))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(20, 1))
   widget.render(box([layout.Cells(3), layout.Fraction(1), layout.Fraction(1)],
                     [label("ab"), label("cd"), label("ef")]),
                 g.Region(0, 0, 20, 1), s)

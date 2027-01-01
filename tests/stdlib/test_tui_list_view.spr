@@ -344,7 +344,7 @@ fn live(evs: List event.Event) -> widget.Widget Msg =
   after(ring_of(view()), evs)
 
 fn painted(w: widget.Widget Msg, cols: Int, rows: Int) -> scr.Screen !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, rows), s)
   s
 
@@ -372,7 +372,7 @@ fn shown(w: widget.Widget Msg, cols: Int, rows: Int) -> String !{IO} = do
 # still visible in the answer.
 fn into(w: widget.Widget Msg, cols: Int, rows: Int,
         region_rows: Int) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, region_rows), s)
   rows_from(s, 0, rows, cols)
 

@@ -151,7 +151,7 @@ fn rows_step(s: scr.Screen, row: Int, rows: Int, cols: Int) -> String !{IO} = do
   if row + 1 >= rows then here else here ++ "|" ++ rest
 
 fn shown(w: widget.Widget Msg, cols: Int, rows: Int) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, rows), s)
   rows_from(s, 0, rows, cols)
 
@@ -159,7 +159,7 @@ fn shown(w: widget.Widget Msg, cols: Int, rows: Int) -> String !{IO} = do
 # still visible in the answer.
 fn into(w: widget.Widget Msg, cols: Int, rows: Int,
         region_rows: Int) -> String !{IO} = do
-  s <- scr.screen_new(g.Size(cols, rows))
+  s <- scr.screen_new(scr.BlankTerminal, g.Size(cols, rows))
   widget.render(w, g.Region(0, 0, cols, region_rows), s)
   rows_from(s, 0, rows, cols)
 
