@@ -21,6 +21,8 @@ export type PrTrackerPr = {
   base: string
   /** `isDraft`. */
   draft: boolean
+  /** ISO 8601; empty if absent. */
+  createdAt: string
   ci: PrTrackerCi
   error: string | null
 }

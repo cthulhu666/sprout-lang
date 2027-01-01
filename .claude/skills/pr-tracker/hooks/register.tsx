@@ -5,7 +5,7 @@ import type { PrTrackerIssue, PrTrackerPr } from '../types'
 import {
   PR_FIELDS,
   clock,
-  createdPrNumber,
+  createdPrCandidates,
   emptyText,
   footerLines,
   headerSegs,
@@ -26,6 +26,7 @@ import {
   storedPr,
   totalsSegs,
   touchesPrs,
+  wasCreatedSince,
   withAll,
   without,
 } from './lib'
@@ -183,7 +184,19 @@ async function addPrs($: Dollar, numbers: readonly number[], isTyped: boolean): 
   return isAdded
 }
 
-async function removePrs($: Dollar, numbers: readonly number[]): Promise<void> {
+/** Adds the candidates created at `since` or later, as PRs of this session. */
+async function addCreated($: Dollar, candidates: readonly number[], since: number): Promise<void> {
+  const fresh = without(candidates, await read($, mineA))
+  if (fresh.length === 0) return
+  const cwd = await $.session.cwd()
+  const found = await Promise.all(fresh.map(n => fetchPr($, cwd, n)))
+  await addPrs($, found.filter(r => wasCreatedSince(r.pr, since)).map(r => r.n), true)
+}
+
+/** Removes the tracked PRs among `numbers` and returns them; the others are left alone. */
+async function removePrs($: Dollar, asked: readonly number[]): Promise<number[]> {
+  const tracked = await read($, prsA)
+  const numbers = withAll([], asked).filter(n => tracked.includes(n))
   await update($, prsA, list => without(list, numbers))
   await update($, mineA, list => without(list, numbers))
   await update($, dismissedA, list => withAll(list, numbers))
@@ -192,6 +205,7 @@ async function removePrs($: Dollar, numbers: readonly number[]): Promise<void> {
     for (const n of numbers) delete next[String(n)]
     return next
   })
+  return numbers
 }
 
 /** Re-reads the ledger, adds PRs it names, and refreshes issues for the runs of tracked PRs. */
@@ -276,6 +290,8 @@ async function setView($: Dollar, view: PrsView): Promise<void> {
 
 const quiet = (p: Promise<unknown>): void => void p.catch(() => {})
 
+const hashes = (numbers: readonly number[]): string => numbers.map(n => `#${n}`).join(' ')
+
 const viewReply = (view: PrsView): string => (view === 'pane' ? 'PRs pane opened.' : 'PRs band shown.')
 
 function ensureTimers($: Dollar): void {
@@ -321,10 +337,19 @@ export const register: Register = on => {
     if (cmd.kind === 'add') {
       await addPrs($, cmd.numbers, true)
       await refreshAll($, false)
-      text = `Tracking ${cmd.numbers.map(n => '#' + n).join(' ')}.`
+      const data = await read($, dataA)
+      const failed = cmd.numbers.flatMap(n => {
+        const error = data[String(n)]?.error ?? null
+        return error === null ? [] : [`⚠ #${n}: ${error}`]
+      })
+      text = [`Tracking ${hashes(cmd.numbers)}.`, ...failed].join('\n')
     } else if (cmd.kind === 'remove') {
-      await removePrs($, cmd.numbers)
-      text = `Removed ${cmd.numbers.map(n => '#' + n).join(' ')}.`
+      const removed = await removePrs($, cmd.numbers)
+      const unknown = without(cmd.numbers, removed)
+      text = [
+        ...(removed.length === 0 ? [] : [`Removed ${hashes(removed)}.`]),
+        ...unknown.map(n => `#${n} is not tracked.`),
+      ].join('\n')
     }
     if (view === 'pane') await $.ui.open({ id: PANE, title: 'PRs' })
 
@@ -333,16 +358,16 @@ export const register: Register = on => {
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     ensureTimers($)
+    const startedAt = Date.now()
     const ran = await next(e)
     if (ran.deny !== undefined) return ran
 
     // Tracking must never break the Bash call it watches.
     try {
-      const created = createdPrNumber(e.command, ran.text ?? '')
-      if (created !== null) await addPrs($, [created], true)
-      if (created !== null || touchesPrs(e.command)) {
+      if (touchesPrs(e.command)) {
+        const candidates = createdPrCandidates(e.command, ran.text ?? '')
         // Not awaited: the result goes to the model first. A timer outlives this dispatch.
-        $.clock.after(0, () => void refreshAll($, false).catch(() => {}))
+        $.clock.after(0, () => quiet(addCreated($, candidates, startedAt).then(() => refreshAll($, false))))
       }
     } catch {
       // Dropped; the next timer round catches up.
