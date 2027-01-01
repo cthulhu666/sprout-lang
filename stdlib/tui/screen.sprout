@@ -212,10 +212,16 @@ fn put_pair(s: Screen, col: Int, row: Int, cluster: List Int, st: style.Style,
   set_raw(s, col + 1, row, if whole then Continuation else Cell(32, Nil, st))
   2
 
+# The only way text becomes a cell, so the only place a control character has to
+# be stopped: what a cell holds is sent as it is, and the text may be anyone's — a
+# file name can hold an escape sequence. CR LF is one cluster and becomes one
+# space; segmentation puts no other control character behind a primary.
 fn cluster_cell(cluster: List Int, st: style.Style) -> Cell =
   match cluster with
   | Nil -> Cell(32, Nil, st)
-  | Cons primary combining -> Cell(primary, combining, st)
+  | Cons primary combining ->
+      if text.is_control(primary) then Cell(32, Nil, st)
+      else Cell(primary, list_filter(\cp -> !text.is_control(cp), combining), st)
 
 # Segment into grapheme clusters and place each one. Returns the column after
 # the last cluster written. Stops at the right edge rather than wrapping:

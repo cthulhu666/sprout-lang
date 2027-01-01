@@ -41,6 +41,7 @@ fn main() -> Unit !{IO} = do
   frame_cases(state)
   resize_cases(state)
   clear_clip_cases(state)
+  control_cases(state)
   summary(state)
 
 fn narrow_cases(state: TestState) -> Unit !{IO} = do
@@ -359,3 +360,43 @@ fn clear_clip_cases(state: TestState) -> Unit !{IO} = do
   last <- scr.text_at(s, 4, 3)
   assert_eq(state, "an unclipped clear reaches the first cell", first, " ")
   assert_eq(state, "and the last", last, " ")
+
+# ── control characters ──────────────────────────────────────────────────────
+
+# The frame a row holding `clusters` produces.
+fn frame_of(clusters: List (List Int)) -> String !{IO} = do
+  s <- scr.screen_new(g.Size(12, 1))
+  _ <- scr.screen_write_clusters(s, 0, 0, clusters, plain())
+  scr.diff_to_ansi(s)
+
+# The codepoints from `cp` to `last` whose frame is not `want`.
+fn framed_differently(want: String, cp: Int, last: Int) -> List Int !{IO} =
+  if cp > last then Nil
+  else do
+    got <- frame_of([[97], [cp], [98]])
+    rest <- framed_differently(want, cp + 1, last)
+    if got == want then rest else Cons(cp, rest)
+
+# The text on screen may be anyone's: a file name can hold an escape sequence,
+# which the terminal would obey.
+fn control_cases(state: TestState) -> Unit !{IO} = do
+  spaced <- frame_of([[97], [32], [98]])
+  c0 <- framed_differently(spaced, 0, 31)
+  assert_eq(state, "every C0 control is drawn as one space", c0, Nil)
+  c1 <- framed_differently(spaced, 127, 159)
+  assert_eq(state, "and DEL and every C1", c1, Nil)
+  separators <- framed_differently(spaced, 8232, 8233)
+  assert_eq(state, "and the line and paragraph separators", separators, Nil)
+
+  # CR LF is one cluster, so the LF arrives where a combining mark would.
+  crlf <- frame_of([[97], [13, 10], [98]])
+  assert_eq(state, "and so is CR LF", crlf, spaced)
+  marked <- frame_of([[101, 27, 769]])
+  clean <- frame_of([[101, 769]])
+  assert_eq(state, "a control character among combining marks is dropped", marked, clean)
+
+  s <- scr.screen_new(g.Size(12, 1))
+  w(s, 0, 0, `${esc()}]0;x${codepoint_to_string(7)}`, plain())
+  title <- scr.diff_to_ansi(s)
+  assert_eq(state, "a sequence in the text reaches the terminal as plain characters",
+            title, `${cup(1, 2)}${reset()}]0;x${reset()}`)

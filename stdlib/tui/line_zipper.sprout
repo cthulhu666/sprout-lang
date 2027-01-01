@@ -11,7 +11,7 @@ module stdlib.tui.line_zipper
 # INVARIANT — no cluster here holds a control character. `zipper_open` and
 # `zipper_insert` are the only ways text enters and both flatten; every other
 # operation moves or drops clusters already present. A new entry point must
-# flatten too, or a newline reaches a screen cell and corrupts the frame.
+# flatten too, or the field holds text that its screen cells show as spaces.
 
 import stdlib.string as string
 import stdlib.tui.text as text
@@ -34,12 +34,7 @@ export fn zipper_open(s: String) -> Zipper =
 export fn flatten(s: String) -> String =
   utf8.from_codepoints(list_map(blanked, utf8.codepoints(s)))
 
-# Unicode's Cc category (U+0000–U+001F and U+007F–U+009F, so U+0085 NEL with
-# it), plus U+2028 Zl and U+2029 Zp, which are not Cc but are line separators
-# a terminal may break on while the width tables give each a cell.
-fn blanked(cp: Int) -> Int =
-  if cp < 32 || (cp >= 127 && cp <= 159) || cp == 8232 || cp == 8233 then 32
-  else cp
+fn blanked(cp: Int) -> Int = if text.is_control(cp) then 32 else cp
 
 # The whole line in order, split at no boundary the caret did not already know.
 export fn zipper_clusters(z: Zipper) -> List (List Int) =

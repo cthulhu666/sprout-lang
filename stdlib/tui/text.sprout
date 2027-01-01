@@ -40,6 +40,13 @@ export fn cluster_width(cluster: List Int) -> Int =
   | Nil -> 1
   | [primary | _] -> imath.max(1, uwidth.codepoint_width(primary))
 
+# Whether a terminal may ACT on a codepoint instead of drawing it: Unicode's Cc
+# category (U+0000–U+001F and U+007F–U+009F, so U+0085 NEL with it), plus U+2028
+# Zl and U+2029 Zp, which are not Cc but are line separators a terminal may break
+# on. `cluster_width` gives each of them one column, so a space can stand in.
+export fn is_control(cp: Int) -> Bool =
+  cp < 32 || (cp >= 127 && cp <= 159) || cp == 8232 || cp == 8233
+
 fn cluster_is(cluster: List Int, cp: Int) -> Bool =
   match cluster with
   | Nil -> false
