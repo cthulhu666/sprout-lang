@@ -4,6 +4,7 @@ import stdlib.tui.geometry as g
 import stdlib.tui.screen as scr
 import stdlib.tui.style as sty
 import stdlib.unicode.utf8 as utf8
+import stdlib.unicode.width as uwidth
 
 # The double-buffered screen and its diff. Stateful, so this suite uses the
 # TestState form rather than `run_suite`. Design: docs/tui-core-v0.md §3.3, §3.5.
@@ -42,6 +43,7 @@ fn main() -> Unit !{IO} = do
   resize_cases(state)
   clear_clip_cases(state)
   control_cases(state)
+  zero_width_cases(state)
   summary(state)
 
 fn narrow_cases(state: TestState) -> Unit !{IO} = do
@@ -400,3 +402,50 @@ fn control_cases(state: TestState) -> Unit !{IO} = do
   title <- scr.diff_to_ansi(s)
   assert_eq(state, "a sequence in the text reaches the terminal as plain characters",
             title, `${cup(1, 2)}${reset()}]0;x${reset()}`)
+
+# ── characters a terminal gives no column ───────────────────────────────────
+
+# The codepoints from `cp` to `last` that, alone in a cluster, become a cell
+# starting with a codepoint the terminal gives no column. Newest first.
+fn starting_narrow(s: scr.Screen, cp: Int, last: Int, acc: List Int) -> List Int !{IO} =
+  if cp > last then acc
+  else do
+    _ <- scr.screen_put(s, 0, 0, [cp], plain())
+    cell <- scr.cell_at(s, 0, 0)
+    starting_narrow(s, cp + 1, last, if starts_drawn(cell) then acc else Cons(cp, acc))
+
+fn starts_drawn(c: scr.Cell) -> Bool =
+  match c with
+  | scr.Cell primary _ _ -> uwidth.codepoint_width(primary) > 0
+  | scr.Continuation -> false
+
+# The screen counts one column for each of these, so one sent as it is shifts
+# the rest of its run, and a bidi control can reorder it as well.
+fn zero_width_cases(state: TestState) -> Unit !{IO} = do
+  spaced <- frame_of([[97], [32], [98]])
+  arabic_mark <- framed_differently(spaced, 1564, 1564)
+  assert_eq(state, "the Arabic letter mark is drawn as one space", arabic_mark, Nil)
+  marks <- framed_differently(spaced, 8206, 8207)
+  assert_eq(state, "and the left-to-right and right-to-left marks", marks, Nil)
+  overrides <- framed_differently(spaced, 8234, 8238)
+  assert_eq(state, "and the bidi embeddings and overrides", overrides, Nil)
+  isolates <- framed_differently(spaced, 8294, 8297)
+  assert_eq(state, "and the bidi isolates", isolates, Nil)
+  zwsp <- framed_differently(spaced, 8203, 8203)
+  assert_eq(state, "and the zero-width space", zwsp, Nil)
+  bom <- framed_differently(spaced, 65279, 65279)
+  assert_eq(state, "and the byte order mark", bom, Nil)
+  inside <- frame_of([[101, 8238, 769]])
+  clean <- frame_of([[101, 769]])
+  assert_eq(state, "a bidi control among combining marks is dropped", inside, clean)
+
+  # Kept, because it is visible, on a space that gives it the column.
+  lone <- frame_of([[769], [98]])
+  based <- frame_of([[32, 769], [98]])
+  assert_eq(state, "a combining mark with nothing to join is drawn over a space", lone, based)
+
+  # The exceptions are `Prepend`: terminals give those a column of their own.
+  s <- scr.screen_new(g.Size(2, 1))
+  narrow <- starting_narrow(s, 0, 131071, Nil)
+  assert_eq(state, "no other cell starts with a codepoint that has no column", list_reverse(narrow),
+            [1536, 1537, 1538, 1539, 1540, 1541, 1757, 1807, 2192, 2193, 2274, 69821, 69837])

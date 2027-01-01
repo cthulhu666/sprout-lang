@@ -15,7 +15,9 @@ import stdlib.string as string
 import stdlib.tui.geometry as geometry
 import stdlib.tui.style as style
 import stdlib.tui.text as text
+import stdlib.unicode.grapheme as grapheme
 import stdlib.unicode.utf8 as utf8
+import stdlib.unicode.width as uwidth
 
 # A cell holds a grapheme CLUSTER — a primary codepoint plus any combining
 # marks — not a single codepoint, so `e` + U+0301 is one cell. The primary is
@@ -212,16 +214,29 @@ fn put_pair(s: Screen, col: Int, row: Int, cluster: List Int, st: style.Style,
   set_raw(s, col + 1, row, if whole then Continuation else Cell(32, Nil, st))
   2
 
-# The only way text becomes a cell, so the only place a control character has to
-# be stopped: what a cell holds is sent as it is, and the text may be anyone's — a
-# file name can hold an escape sequence. CR LF is one cluster and becomes one
-# space; segmentation puts no other control character behind a primary.
+# The only way text becomes a cell. What a cell holds is sent as it is, and the
+# text may be anyone's — a file name can hold an escape sequence — so this is
+# where it is made safe to send, in two ways:
+#   - a control or format character becomes a space: the terminal may act on it,
+#     reorder the row by it, or give it no column where one was counted;
+#   - a combining mark with nothing to join goes on a space, which has the column
+#     counted for it.
 fn cluster_cell(cluster: List Int, st: style.Style) -> Cell =
   match cluster with
   | Nil -> Cell(32, Nil, st)
   | Cons primary combining ->
-      if text.is_control(primary) then Cell(32, Nil, st)
-      else Cell(primary, list_filter(\cp -> !text.is_control(cp), combining), st)
+      if grapheme.is_control(primary) then Cell(32, Nil, st)
+      else if is_lone_mark(primary) then Cell(32, without_controls(cluster), st)
+      else Cell(primary, without_controls(combining), st)
+
+# `P` is Prepend, as U+0600 ARABIC NUMBER SIGN: the width tables give it no
+# column, but it is a visible sign that terminals draw in one.
+fn is_lone_mark(primary: Int) -> Bool =
+  uwidth.codepoint_width(primary) == 0 && grapheme.gcb(primary) != "P"
+
+# Segmentation leaves only the LF of a CR LF here, but `screen_put` takes any list.
+fn without_controls(cps: List Int) -> List Int =
+  list_filter(\cp -> !grapheme.is_control(cp), cps)
 
 # Segment into grapheme clusters and place each one. Returns the column after
 # the last cluster written. Stops at the right edge rather than wrapping:

@@ -75,6 +75,11 @@ fn incb_of(s: BreakState) -> Int = match s with | BreakState _ _ i -> i
 
 fn is_ctrl(c: String) -> Bool = c == "C" || c == "R" || c == "N"
 
+# Whether a codepoint is a control or an invisible format character: every Cc,
+# U+2028 and U+2029, the bidi controls, the zero-width space, the byte order
+# mark. ZWJ and ZWNJ are not, because they belong to the text around them.
+export fn is_control(cp: Int) -> Bool = !is_ascii_printable(cp) && is_ctrl(gcb(cp))
+
 fn advance(st: BreakState, cur: String, cp: Int) -> BreakState =
   BreakState(next_ri(st, cur), next_pict(st, cur, cp), next_incb(st, cp))
 

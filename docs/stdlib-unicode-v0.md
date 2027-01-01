@@ -58,7 +58,8 @@ context cannot be established. A library cannot establish that context, so it do
 **Zero columns** is not an East Asian Width question at all — it is general category `Mn`, `Me`
 (combining marks) and `Cf` (format). This follows the conventional `wcwidth(3)` treatment.
 
-**Control characters return 0**, and the renderer is expected to filter them. `wcwidth` returns −1
+**Control characters return 0**, and the renderer is expected to filter them, with
+`grapheme.is_control` (UAX #29 CR, LF and Control, which includes the format characters). `wcwidth` returns −1
 here, but Sprout has `Maybe` and an error channel for one arm of a three-valued function is worse
 than a documented convention; a control character does not advance the cursor, so 0 is also true.
 
