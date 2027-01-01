@@ -1,7 +1,6 @@
 module stdlib.compiler.field_kinds
 
-# Single source of truth for the ctor-field-kinds encoding used by both
-# native backends (stdlib.compiler.codegen and stdlib.compiler.ast_to_ir).
+# Single source of truth for the ctor-field-kinds encoding.
 #
 # Encoding (byte per constructor field, in source order):
 #   'i' — Int | Char    (scalar, not GC-tracked; a Char is an immediate i64

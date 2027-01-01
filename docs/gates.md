@@ -165,7 +165,9 @@ The checks below are easy to run together and are not the same thing:
 Edit only a comment in a compiler source, without adding or removing a line, and the source bytes
 change while the emitted IR does not, so `seed-stale` reports STALE while the fixed point holds. (If
 lines move, the IR changes too: panic messages embed `(line N, column N)`. Mask those numbers in the
-old and new seed; what is left must be identical.) **CI runs only the fixed-point check, so
+old and new seed, and on those strings also the `[N x i8]` length and the `i64` header, which change
+when a number gains or loses a digit. What is left, apart from the `; seed-fingerprint:` line, must
+be identical.) **CI runs only the fixed-point check, so
 a red `seed-stale` is not evidence CI will fail.** The git pre-commit hook does run it, so a commit
 that stages `stdlib/compiler/` needs a reseed even then; if no line
 moved, its diff is the fingerprint line alone, which confirms the IR did not change. The

@@ -2284,7 +2284,7 @@ fn translate_binary(op: String, left: typed_ast.TypedExpr, right: typed_ast.Type
   # Char ordering is NOT here: a Char is an immediate i64 codepoint and orders via
   # integer icmp through the Int/Char path below (codepoint order == UTF-8 order).
   # Note: String literal ordering is currently also gated at the type-checker level
-  # (infer.sprout check_compare accepts only Int/Char); the is_string_type arm here
+  # (infer.check_compare accepts only Int, Char or Double); the is_string_type arm here
   # is a forward-compatibility hook for when that restriction is lifted.
   else if (op == "<" || op == "<=" || op == ">" || op == ">=")
        && is_string_type(typed_ast.typed_expr_type(left))
@@ -3620,7 +3620,7 @@ fn translate_argw_call(fname: String, site: ArgwSite, args: List typed_ast.Typed
 # --- Tuple-CPR (docs/scalar-replacement-v0.md, Stage 1) ---------------------
 # `match f(args) with | (a, b) -> body` over a top-level fn returning a 2-tuple of non-heap scalars
 # unboxes to `@f_worker` returning `i128`, so the tuple never touches the heap. All-scalar
-# fields ⇒ the two returned slots carry no GC-rooting obligation (the guard). The tuple
+# fields (all_non_heap_scalar) ⇒ the two returned slots need no GC rooting. The tuple
 # pattern is irrefutable (one arm, no tag test), so the call site is simpler than the Maybe path.
 
 # A 2-tuple whose fields are both non-heap scalars (Int/Bool/Char, or a `wrap` of one).
@@ -4821,7 +4821,8 @@ fn translate_bulk_call(fname: String, args: List typed_ast.TypedExpr,
 # `unsafe_lend_bytes(f, x)` (docs/foreign-memory-v0.md §4.5): read `x`'s data word, substitute the
 # sentinel (the address of an empty string constant, which is never null and sits in read-only
 # memory) when it is 0, apply `f` to it, then use `x` again. The use after the call keeps `x`
-# rooted across it. Branch-free: `data | (sentinel & -(data == 0))`.
+# rooted across it. Branch-free: `data | (sentinel & -(data == 0))`. The unchecked IRINeg cannot
+# overflow: its operand is a zero-extended i1, so 0 or 1.
 fn translate_lend_call(args: List typed_ast.TypedExpr,
                        params: List String, env: TxEnv, idx: Int,
                        cur_label: String, cur_ops: ListBuilder sprout_ir.IROp,
@@ -7310,8 +7311,9 @@ fn validate_instance_methods(methods: List typed_ast.TypedInstanceMethod) -> Res
 # Checked once up-front in translate_program so every decl variant is covered
 # by a single source of truth (avoids per-arm repetition and bypass bugs).
 # TFnDecl and TExternFnDecl both carry a name field; TLetDecl carries a name
-# field; TInstanceDecl has no single name field (it's a typeclass instance) and
-# is skipped. TPassThrough contains type declarations, not fn names — skipped.
+# field; a TInstanceDecl has no name of its own, so its method names are checked
+# (validate_instance_methods). TPassThrough contains type declarations, not fn
+# names — skipped.
 # Returns Ok(()) on success; Err describing the first violating name on failure.
 # O(n) where n = number of declarations.
 export fn validate_reserved_namespace(decls: List typed_ast.TypedDecl) -> Result String Unit =
@@ -8850,8 +8852,7 @@ export fn synthesize_init_globals_fn(runtime_lets: List (source.GlobalName, type
 #
 # This mirrors the policy `ir_rooting` already applies to SSA values — "Intentional design
 # — do not root non-heap scalars" (docs/compiler-internals.md), where type-aware rooting
-# measured 1.5-2.7x on N-queens — which the global path did not previously honour: the
-# registration was emitted unconditionally, with no type check.
+# measured 1.5-2.7x on N-queens.
 #
 # Conservative by construction, per the companion invariant "when no source-level type is
 # available, root conservatively": type_is_non_heap_scalar returns false for everything

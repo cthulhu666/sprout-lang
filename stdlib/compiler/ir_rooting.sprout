@@ -135,7 +135,7 @@ fn op_triggers_gc(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRCallUnboxed3 _ _ _ _ _ _ -> false
   # IRRetUnboxed3 is a terminator: three insertvalues + ret, pure — no allocation.
   | sprout_ir.IRRetUnboxed3 _ _ _ _ -> false
-  # IRMakeCtor lowers to @sprout_makeN which always allocates; trigger.
+  # IRMakeCtor lowers to @sprout_alloc_obj, which always allocates; trigger.
   | sprout_ir.IRMakeCtor _ _ _ _ -> true
   # IRReuseCtor writes into a cell that already exists: no allocation, no trigger. Its
   # write-barrier call only appends to a malloc'd remembered set, so it is no trigger either.
@@ -1159,10 +1159,9 @@ fn live_across(pending_rev: List String, i: Int, bl: BlockLive) -> List String =
 # allocation that can fire GC, and (unlike @str_concat, which SPROUT_HANDLEs
 # its inputs first) do NOT protect those operands.  Their heap operands must
 # therefore be rooted across the op even when they are dead afterward:
-#   IRMakeCtor    -> @sprout_makeN: allocate, then store fields.
+#   IRMakeCtor    -> @sprout_alloc_obj: allocate, then store fields.
 #   IRMkClosure   -> @sprout_alloc_closure: allocate env, then store caps.
 #   IRMkFrame     -> @sprout_alloc_closure: allocate the frame, then store label, code, caps.
-# IRCall is in the SAME class: a runtime builtin may collect BEFORE consuming
 # IRCall is in the SAME class: a runtime builtin may collect BEFORE consuming
 # its operands.  @ref_new calls sprout_gc_maybe_collect_threshold() and
 # allocates the RefVal before `r->value = value`, so an unrooted heap operand would
@@ -1176,7 +1175,7 @@ export fn op_exposes_operands(op: sprout_ir.IROp) -> Bool =
   | sprout_ir.IRMkClosure _ _ _ _ -> true
   | sprout_ir.IRMkFrame _ _ _ _ -> true
   # @sprout_alloc_tuple_blob allocates, then the lowering stores the element
-  # operands — same store-after-alloc exposure as @sprout_makeN.
+  # operands — same store-after-alloc exposure as IRMakeCtor.
   | sprout_ir.IRMakeTuple _ _ -> true
   # A call may collect before consuming its operands (e.g. @ref_new); root the
   # heap operands across the call.  See the function-level comment above.  The B2
