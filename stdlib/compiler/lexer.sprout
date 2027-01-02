@@ -11,16 +11,16 @@ fn slice_between(raw: String, start: source.SourceCursor, end: source.SourceCurs
 
 # scan_ident_end / scan_int_end: advance past a maximal run from the cursor.
 # take_while consumes the leading char too (an ident-start / digit also
-# satisfies the continue predicate), matching the old advance-then-while.
+# satisfies the continue predicate).
 #
 # A `.` continues an identifier run — that is what keeps a qualified name
-# (`string.trim`) and a Scope-A field path (`p.x`) a SINGLE token — but the run
+# (`string.trim`) and a field path (`p.x`) a SINGLE token — but the run
 # stops before a `..`, so the range operator survives an identifier on its left.
 # The stop needs one character of lookahead, which is why this is a hand-rolled
 # walk rather than one `take_while(ident_continue_or_dot)`: `try_multi_char_symbol`
-# recognises `..` only at a token START, so a dot-inclusive take_while swallowed
-# the operator and `lo..hi` arrived at the checker as a field read of `.hi`
-# (BACKLOG P1, 2026-08-19 — `just fmt` rewrote the working `lo .. hi` into it).
+# recognises `..` only at a token START, so a dot-inclusive take_while would swallow
+# the operator and `lo..hi` would read as a field `.hi`
+# (tests/stdlib/compiler/test_lexer.spr).
 fn scan_ident_end(cursor: source.SourceCursor) -> source.SourceCursor =
   scan_ident_dotted(source.take_while(cursor, string.is_ident_continue))
 
@@ -80,9 +80,7 @@ let single_symbol_chars: String = "()=,:+-*/<>\\!{}[]|."
 # A dot INSIDE an identifier run is absorbed by `scan_ident_end`, so `p.x` and
 # `stdlib.string.trim` are still single tokens; `.` is not an ident-START, so a
 # dot that begins a token falls through to here and becomes a standalone symbol.
-# That is postfix field access — dot-access "Scope B", docs/records-v0.md §4.3.
-# Before this, such a dot was `Unexpected character .`, so nothing that lexes
-# today changes meaning.
+# That is postfix field access (docs/records-v0.md §4.3).
 #
 # `..` never reaches here: `try_multi_char_symbol` runs BEFORE this fallback, so
 # the range operator wins over two single dots — and `scan_ident_end` stops its
@@ -112,7 +110,7 @@ fn unexpected_char_error(ch: Char, cursor: source.SourceCursor) -> token.Tokeniz
   )
 
 # Maps an escape character (the char after \) to its decoded value.
-# Returns Nothing only for \0 (explicitly rejected per Python tokenizer parity).
+# Returns Nothing only for \0 (rejected: the callers report it).
 # All other unrecognised escapes fall back to the raw character.
 fn decode_escape(ch: Char) -> Maybe Char =
   if ch == 'n' then Just('\n')
@@ -319,7 +317,7 @@ fn try_ops(cursor: source.SourceCursor, ops: List String) -> Maybe source.Source
       | Just c -> Just(c)
       | Nothing -> try_ops(cursor, rest)
 
-# Tries all multi-char operators in Python-matching priority order.
+# The multi-char operators. No entry is a prefix of another, so their order is free.
 fn try_multi_char_symbol(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
   try_ops(cursor, ["->", "<-", "==", "!=", "<=", ">=", "&&", "||", ">>", "<<", "|>", "++", ".."])
 
@@ -357,9 +355,7 @@ fn scan_radix_digits(cursor: source.SourceCursor, pred: Char -> Bool) -> Maybe s
 # A prefix with no valid digit after it is deliberately NOT an error here: `0x`
 # falls back to the decimal int `0` followed by the identifier `x`, which the
 # parser rejects as two adjacent expressions. That keeps scan_int_next free of a
-# Result (it is called from two places that would each have to thread it), and it
-# cannot silently change the meaning of any existing program, because `0x` was a
-# parse error before radix literals existed too.
+# Result (it is called from two places that would each have to thread it).
 fn scan_radix_end(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
   match source.next(cursor) with
   | Nothing -> Nothing

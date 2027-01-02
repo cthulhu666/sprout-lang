@@ -5,10 +5,10 @@ import stdlib.compiler.source as source
 # ---------------------------------------------------------------------------
 # Codegen for `deriving (...)` clauses on TypeDecls, RecordDecls and WrapDecls.
 #
-# v1 scope: synthesize ast.InstanceDecl nodes for each (class, type) pair in
-# a declaration's deriving list. Implements Eq, ToString, and Ord for all ADT
-# shapes (nullary and field-bearing). Serialize/Deserialize were explored and
-# reverted on 2026-06-10; see docs/deriving-v1-draft.md "Scope revision" for why.
+# Synthesizes ast.InstanceDecl nodes for each (class, type) pair in a
+# declaration's deriving list: Eq, ToString and Ord, for all ADT shapes (nullary and
+# field-bearing). Why not Serialize/Deserialize: docs/deriving-v1-draft.md "Scope
+# revision".
 #
 # Records get their own emitters (fields by name); wraps reuse the ADT emitters
 # over a reconstructed synthetic constructor — see "Wrap support" below.
@@ -24,9 +24,7 @@ import stdlib.compiler.source as source
 #
 # Identifies WHICH side of a generated body a synthesized field binding belongs
 # to. Eq compares two values so its bodies use both DLeft and DRight; ToString
-# renders one value, so it uses DValue. Replacing the previous string
-# identifiers ("l", "r", "v") with this ADT makes the set of legal sides
-# explicit and turns typos into type errors.
+# renders one value, so it uses DValue.
 type Side =
   | DLeft
   | DRight

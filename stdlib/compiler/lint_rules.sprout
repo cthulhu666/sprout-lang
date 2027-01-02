@@ -540,8 +540,8 @@ fn chain_findings(lines: Vec String, pats: List ast.Pattern, terminates: ast.Pat
 #
 # Sibling to list-shape-pattern: flags a hand-written Cons chain whose tail
 # is a discarded wildcard (`Cons h _`), matchable with `[h | _]` sugar. This
-# is the `Cons h _` case list-shape-pattern deliberately deferred out of its
-# own scope (BACKLOG.md) — a materially different signal from fixed-length:
+# is the `Cons h _` case list-shape-pattern leaves out — a different signal from
+# fixed-length:
 # no exact-length claim, just "match a prefix, discard the rest." Unlike a
 # bound tail variable (`Cons h t`, used to keep recursing — NOT flagged,
 # same as list-shape-pattern), a wildcard tail can never be inspected
@@ -1014,10 +1014,9 @@ fn brace_body_findings(tokens: Vec token.Token) -> List LintFinding =
 # work in repos that have no prelude on disk; reading it would make this rule
 # fire only inside sprout-lang.
 #
-# That is a second copy, so the property §5 got from having one copy is now a
-# test's job: `tests/stdlib/compiler/test_lint_combinators.spr` derives from the
-# real prelude and requires the two to be alpha-equal. Keep them in sync there,
-# not by eye.
+# That is a second copy, so `tests/stdlib/compiler/test_lint_combinators.spr` derives
+# from the real prelude and requires the two to be alpha-equal. Keep them in sync
+# there, not by eye.
 
 # Name, holes, pattern. The holes are in DECLARATION order and a reconstructed
 # call fills its arguments from them positionally, so permuting them still

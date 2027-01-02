@@ -457,9 +457,8 @@ fn format_line(line: String) -> String =
 # ---------------------------------------------------------------------------
 # format_source
 #
-# string.split("\n", src) includes a trailing empty string when src ends with "\n",
-# unlike Python's str.splitlines(). We normalise by dropping the trailing
-# empty-string element if present, to match Python behaviour.
+# string.split("\n", src) includes a trailing empty string when src ends with "\n".
+# It is no line of the file, so it is dropped.
 
 fn drop_trailing_empty(lines: List String) -> List String =
   match list_reverse(lines) with

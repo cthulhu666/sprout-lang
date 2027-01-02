@@ -9,10 +9,9 @@ import stdlib.string as string
 # Iface codec — hand-written serialize/deserialize for types.Scheme and its
 # transitive deps (types.Type, types.Effect).
 #
-# Phase 1 of the iface PR series (docs/iface-precompiled-modules-v1-draft.md
-# §"Smallest verifiable Phase 1 unit"): provides round-trip primitives only.
-# No bundler integration, no .iface file I/O, no source-hash check, no ctor
-# /class/instance metadata yet — those are follow-up phases.
+# Round-trip primitives and the whole-file format (`IfaceFile` below), for
+# docs/iface-precompiled-modules-v1-draft.md. No bundler integration, file I/O or
+# source-hash check: nothing type-checks against a decoded iface.
 #
 # Format (bespoke S-expression, all ASCII):
 #   <scheme>  := ( Scheme <strs> <strs> <type> <effect> )
@@ -22,7 +21,7 @@ import stdlib.string as string
 #              | ( TFunc <type> <type> <effect> <own> )
 #              | ( TThunk <type> <effect> )      # `() -> T`, no param, no own
 #              | ( TTuple <types> )
-#   <own>     := borrow | consume        # M4.6 parameter ownership
+#   <own>     := borrow | once | local | oncelocal | consume   # parameter ownership
 #   <effect>  := ( EffectPure )
 #              | ( EffectIO )
 #              | ( EffectRow <strs> <strs> )     # labels, then variables
@@ -369,27 +368,17 @@ fn decode_type_list_at(s: String, i: Int) -> Maybe (List types.Type, Int) =
 # Wraps the scheme table with metadata for format versioning and module
 # identification. Per docs/iface-precompiled-modules-v1-draft.md §Format.
 #
-# v1 schema (intentionally minimal):
-#   version      : Int — currently always 1; future bumps purge CI cache
-#   module_name  : qualified name, e.g. "stdlib.compiler.types"
-#   schemes      : list of (qualified_name, Scheme) pairs
-#
-# Deferred to later phases:
-#   - source_hash + compiler_fingerprint (freshness check; needs Phase 2
-#     `bundle_file_with_iface` integration to be load-bearing)
-#   - ctor / class / instance tables (typeclass resolution metadata)
-#   - ast_hash (parser-skipping path)
-#   - emit_time (debug only)
+# Not carried: a source hash or compiler fingerprint (the freshness check
+# `bundle_file_with_iface` would need), an AST hash, an emit time.
 #
 # Wire format:
-#   (IfaceFile 1 stdlib.compiler.types
+#   (IfaceFile <version> stdlib.compiler.types
 #     ((NamedScheme stdlib.compiler.types.mono <scheme>)
 #      (NamedScheme stdlib.compiler.types.scheme_vars <scheme>)
 #      ...))
 #
 # `version` is encoded as a bare atom and checked by string equality against
-# `iface_version`, which the driver also writes; see decode_iface_version for the
-# change log.
+# `iface_version`, which the driver also writes; see decode_iface_version.
 
 export let iface_version: Int = 17
 
@@ -441,10 +430,7 @@ export type EffectInfo (..) =
 #     (InstanceInfo ...)*        # instance declarations
 #     (EffectInfo ...)*)         # effect declarations
 #
-# Phase 1.x: schemas defined here and round-trip tested with hand-built data.
-# Extraction from a typechecked program (so --emit-iface actually populates
-# the ctor/class/instance tables) is a follow-up — current --emit-iface
-# emits empty Nil lists for these three.
+# The extract_* functions below fill the tables from a typechecked program.
 export type IfaceFile (..) =
   | IfaceFile Int String (List NamedScheme) (List CtorInfo) (List ClassInfo) (List InstanceInfo) (List EffectInfo)
 
@@ -541,47 +527,13 @@ fn decode_iface_v2_tail(s: String, i: Int, version: Int) -> Maybe (IfaceFile, In
       Just end = expect_close(s, skip_ws(s, n5)) else Nothing
   in Just((IfaceFile(version, mod_name, schemes, ctors, classes, instances, effects), end))
 
-# Accept only the current version — future bumps add to the if-chain. Using
-# string equality (rather than parse_int) avoids parse_int's partial behaviour
-# on non-digit input. v1 (schemes-only) retired when metadata tables were added;
-# v2→v3 added the Scheme constraint field; v3→v4 changed the constraint pair wire
-# form from (position, class) to (head_token, class); v4→v5 added the M4.6
-# parameter-ownership tag to TFunc; v5→v6 added the M4.4a `once` case to that tag
-# and to ParamMode; v6→v7 added the TypeThunk tag, so a nullary signature is
-# `() -> T` rather than bare `T`; v7→v8 gave a class method's scheme a constraint
-# list of its own, so a v7 ClassInfo decodes with every method-level `where`
-# silently empty; v8→v9 widened a compound-head token from "#app:<Head>" to
-# "#app:<Head>:<args>", so a v8 token reads as the head alone and dispatch falls
-# back to scanning arguments — the defect the arguments exist to fix. An argument
-# position holds a variable's index, a type constructor's own name, or "#any"; the
-# name case is what lets a FIXED argument name its parameter instead of leaving the
-# choice to the scan.
-# Old ifaces are rejected loudly (the Scheme wire format changed)
-# — from v5 on that matters doubly, since an older iface decoded leniently would
-# silently read every `borrowing`/`once` parameter as consuming, which is the
-# exact silent erasure both milestones exist to remove.
-# v10: `(TypeArrow …)` gained a ParamMode field, so an arrow TypeExpr on the wire
-# now says how its parameter is taken. A v9 iface has no such field and would
-# decode every arrow as consuming — the same silent erasure as above, one layer up.
-# v12: the ownership tag gained `local` and `oncelocal` (docs/local-closures-v0.md).
-# A v11 reader would decode neither, so they take a new version.
-# v11: a tuple constraint subject writes a compound-head token (`#app:Tuple2:…`)
-# where v10 wrote `#none`, and a structured argument writes a nested token
-# (`[Maybe;b]`) where v10 wrote `#any`. A v10 file read back would dispatch a tuple
-# through its first element's dictionary, and a nested argument not at all.
-# `WrapDecl` gaining a type-parameter list did NOT bump this: an IfaceFile carries
-# schemes, ctors, classes and instances, never decls, so no on-disk iface holds one.
-# v13: user class method names are module-qualified (`m.method`) in NamedScheme and
-# ClassInfo (docs/qualified-class-methods-v0.md); a v12 file names them bare.
-# v14: an InstanceInfo's dispatch key names the class in full (`main.Eq_Int`); a v13
-# file names it short.
-# v15: an `EffectRow` holds effect variables only, each checked as `EffectVar`'s
-# name is; a v14 file could hold `IO` or any atom in one.
-# v16: an `EffectRow` is two lists, labels then variables, as a scheme can now hold `IO`
-# beside a variable; a v15 file has one list.
-# v17: the file ends with an effect table (`EffectInfo`), and a row's label list admits
-# qualified labels besides `IO`. A v16 file has no table and would decode a scheme naming a
-# declared label as malformed.
+# Only the current version decodes. Bump `iface_version` on any change to what a file
+# holds, including what a token, tag or name in it means: an older file decoded leniently
+# would be silently wrong (a dropped ownership tag reads every `borrowing` parameter as
+# consuming). A change to declarations alone needs no bump, since a file holds schemes,
+# ctors, classes, instances and effects, never decls.
+#
+# String equality, not parse_int, so a version spelled another way (`017`) is rejected.
 fn decode_iface_version(s: String) -> Maybe Int =
   if s == int_to_string(iface_version) then Just(iface_version) else Nothing
 
@@ -657,18 +609,9 @@ fn typeexpr_to_type_with_vars(te: ast.TypeExpr, local_vars: Dict String types.Ty
   | ast.TypeApply base arg ->
       types.TApp(typeexpr_to_type_with_vars(base, local_vars),
                  typeexpr_to_type_with_vars(arg, local_vars))
-  # The effect labels were discarded here until effect unification landed, which
-  # is the same defect `infer.type_from_ast` had — two walkers over the same AST,
-  # one fixed and one not. A class method taking `f: a -> Unit !{IO}` produced a
-  # pure arrow in its serialized scheme.
-  #
-  # Latent, not observed: nothing currently type-checks against a decoded iface
-  # (`decode_iface_file`'s only consumer is `--check-iface`, which counts entries
-  # for well-formedness), so the wrong arrow was written to disk and read by
-  # nobody. Aligned anyway — the day a consumer appears is the worst possible day
-  # to discover the two walks disagree. Pinned by `just effect-report-smoke`,
-  # which asserts on the ENCODED form, since that is the only place this walk's
-  # output is visible.
+  # Keep the effect labels, as `infer.type_from_ast` does: two walkers over the same AST
+  # must agree. Nothing type-checks against a decoded iface, so only
+  # `just effect-report-smoke`, which reads the ENCODED form, would see a dropped one.
   | ast.TypeArrow param ret effs mode ->
       types.TFunc(typeexpr_to_type_with_vars(param, local_vars),
                   typeexpr_to_type_with_vars(ret, local_vars),
@@ -780,11 +723,9 @@ fn arg_names_done(acc: List String) -> Maybe (List String) =
 # The declared effect goes on the INNERMOST arrow and every outer arrow is pure,
 # matching `parser.make_type_arrow` and `infer.build_fn_type_modes`. Sprout
 # applications are n-ary (spec §5.3), so only the arrow that actually returns the
-# result can be the one performing the effect. Every arrow was pure here until
-# effect unification landed, which left a method's declared effect recorded in
-# the scheme's effect field but absent from the type — and `infer.call_arrows_effect`
-# reads the arrows, not that field, for any call with arguments. Latent for the same
-# reason as `typeexpr_to_type_with_vars` above: no consumer reads it back yet.
+# result can be the one performing the effect. It must be on the type and not only in
+# the scheme's effect field: `infer.call_arrows_effect` reads the arrows for any call with
+# arguments.
 # No params at all is `() -> ret`; the same `Nil` inside the recursion is only the
 # end of the chain. Splitting them apart is what keeps a nullary declaration from
 # decoding as its bare return type.

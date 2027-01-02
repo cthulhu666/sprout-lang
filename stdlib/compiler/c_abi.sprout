@@ -12,7 +12,7 @@ import stdlib.compiler.c_layout as c_layout
 import stdlib.compiler.sprout_ir as sprout_ir
 import stdlib.compiler.target as target
 
-# One parameter or result: a C scalar already classified (#923), or a struct to classify.
+# One parameter or result: a C scalar already classified, or a struct to classify.
 export type Shape (..) =
   | ShScalar sprout_ir.CClass
   | ShStruct c_layout.CStructShape

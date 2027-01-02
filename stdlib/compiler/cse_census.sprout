@@ -4,11 +4,9 @@ import stdlib.string as string
 
 # How much common subexpression elimination is there to eliminate?
 #
-# M1 proposes CSE over Sprout-level calls (docs/opt-passes-v0.md). M0 measured that
-# dead-let elimination (since removed) removed ZERO nodes from every real program, which
-# is the reason this counter exists before the pass does: an optimisation nobody can
-# measure an opportunity for is not worth its complexity. This module counts the
-# opportunity and rewrites nothing.
+# This module counts the opportunity for CSE over Sprout-level calls and rewrites
+# nothing. CSE was measured with it and declined (docs/opt-passes-v0.md §M1,
+# bench/results-2026-09-11-cse-census.md).
 #
 # Two numbers, and the gap between them is the point:
 #
@@ -67,7 +65,7 @@ fn add_excess(entry: (String, Int), acc: Dict String Int) -> Dict String Int =
 
 # The same list restricted to what `region_dups` counts — the occurrences CSE
 # could actually reuse, rather than the upper bound. This is the list a decision
-# about building M1 should be read from.
+# about building CSE should be read from.
 export fn region_duplicate_keys(prog: typed_ast.TypedProgram) -> List (String, Int) =
   dict_entries_list(list_fold(\ (acc, b) -> merge_excess(body_region_excess(b), acc), dict_empty(),
                               body_list(prog)))
@@ -136,8 +134,8 @@ fn collect_children(e: typed_ast.TypedExpr, acc: Dict String Int) -> Dict String
 # An arm inherits the dominating path — a call in the scrutinee is available to
 # every arm — but the arms do not see each other, since only one runs, and the
 # code after the branch does not see either. A lambda body starts from nothing:
-# sharing into a closure means computing outside and capturing, which is M2's
-# hoisting question, not CSE's.
+# sharing into a closure means computing outside and capturing, which is a
+# hoisting question (LICM), not CSE's.
 
 fn body_region_excess(body: typed_ast.TypedExpr) -> Dict String Int =
   match scan(body, dict_empty(), dict_empty()) with

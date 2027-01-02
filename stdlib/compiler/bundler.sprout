@@ -280,15 +280,10 @@ fn dict_get_or_default(key: String, d: Dict String String, default: String) -> S
 #
 # The export set and the `(..)` constructor-export markers come from
 # `parser.scan_module_surface`, the single definition of a module's surface
-# (docs/module-surface-authority-v0.md §6). They used to be recovered here by
-# matching line prefixes, which is how this function came to disagree with the
-# REPL's own scanner about what a module publishes — and why the prefix order
-# `export type linear ` before `export type ` was load-bearing (the generic prefix
-# otherwise read the contextual marker word `linear` as the type's name; regression
-# tests/stdlib/test_linear_cross_module.spr `consume_annotated`). A token scan
-# cannot have that hazard.
+# (docs/module-surface-authority-v0.md §6; regression
+# tests/stdlib/test_linear_cross_module.spr `consume_annotated`).
 #
-# Only the module name is still read from the text, because headers are stripped
+# Only the module name is read from the text, because headers are stripped
 # before tokenizing and so `module x.y` never reaches the token stream.
 export fn scan_source_info(src: String) -> (String, List String, List String) =
   match lexer.tokenize_source(src) with
@@ -756,15 +751,9 @@ fn visit_module_iter(
 
 # Collect all modules in topological order, prepending the prelude.
 #
-# The prelude is UNCONDITIONAL (docs/prelude-scope-v0.md). It used to be withheld
-# from a file with no named module anywhere in its import closure, on the theory
-# that such a file was a self-contained unit defining its own types. Two things
-# were wrong with that. It inferred the language available in a file from its
-# import graph, so adding one unrelated `import` silently changed it. And it
-# withheld only the prelude's DECLARATIONS — the checker was handed its schemes
-# regardless — so a call to a prelude function from such a file type-checked,
-# emitted a call with no matching define, and failed inside clang instead of
-# producing a diagnostic.
+# The prelude is UNCONDITIONAL (docs/prelude-scope-v0.md): the language available in a
+# file never depends on its import graph, and the bundle declares every prelude name the
+# checker knows.
 #
 # A headerless entry file keeps its own namespace rather than sharing the
 # prelude's; see name_entry_module.
@@ -932,11 +921,10 @@ fn skip_prelude(entry_path: String, stdlib_root: String, load_env: LoadEnv) -> B
 # Give a headerless ENTRY file the synthetic module name, so its declarations
 # qualify like every other module's.
 #
-# `qualified_name` (:202) reads the empty module name as "do not qualify", and ""
-# is exactly the name the prelude carries. A headerless file therefore shared one
-# flat namespace with the prelude, and every name it redefined — `Maybe`, `map` —
-# collided. Naming it resolves that with the shadowing the language already has:
-# the file's `Just` becomes `$entry.Just` while the prelude keeps `Just`.
+# `qualified_name` reads the empty module name as "do not qualify", and "" is exactly the
+# name the prelude carries. Unnamed, the file would share one flat namespace with the
+# prelude and collide with every name it redefines. Named, it shadows them like any
+# module: the file's `Just` becomes `$entry.Just` while the prelude keeps `Just`.
 #
 # The name itself is `source.entry_module_name`, which is also where the render-
 # time strip lives — one authority, so the two cannot drift. A single FIXED name
@@ -1714,16 +1702,12 @@ fn apply_import_binding(b: ImportBinding, ctx: ResolveCtx) -> ResolveCtx =
 # Import diagnostics
 # ---------------------------------------------------------------------------
 #
-# Applying an import is a fold that can only return a context, so neither of the
-# two ways an import goes wrong could be reported from inside it, and both were
-# silent:
+# Applying an import is a fold that can only return a context, so it cannot report the two
+# ways an import goes wrong:
 #
-#   1. A name the module does not export bound nothing. The import line survived
-#      every rename of the thing it named, and the file kept compiling because
-#      some other import happened to supply the name.
-#   2. Two imports binding one unqualified name kept the last. Which symbol a
-#      bare name meant depended on import ORDER, and the only symptom was a type
-#      error elsewhere naming neither import.
+#   1. A name the module does not export binds nothing.
+#   2. Two imports binding one unqualified name keep the last, so what a bare name means
+#      would depend on import ORDER.
 #
 # Both are checked here instead, over the bindings resolution actually makes, so
 # a name that arrives through `(..)` on a type import is covered like any other.
@@ -1789,20 +1773,12 @@ fn ns_tag(ns: ImportNs) -> String =
   | NsEffect -> "effect"
   | NsPrefix _ -> "prefix"
 
-# One kind of name binds nothing yet is legitimate to import, and would otherwise
-# read as unknown: an EXTERN, which is global once its module is bundled — listing
-# it is what bundles the module.
+# An EXTERN binds nothing yet is legitimate to import: it resolves by bare name once its
+# module is bundled, and listing it is what bundles the module (spec-v0 §"Externs are
+# outside the module system"). Exported or private makes no difference here: a use of a
+# private one is rejected where it is called (`foreign_externs`).
 #
-# The exemption is FORCED, not a leniency. An extern "never enters a
-# module's exported set" (spec-v0 §"Externs are outside the module system"), and
-# `export` on one is a parsed-and-discarded no-op (parser.sprout:2227), so
-# "declared but not exported" is not a state an extern can be in. Rejecting one
-# would reach a message telling the reader to add `export`, which the parser then
-# discards — advice that cannot clear the diagnostic.
-#
-# extern_names holds this module's OWN extern declarations only, unlike
-# module_loader.sprout:305-308, where globals are marker-selected and a module
-# passes on the externs that reached it transitively. A name from an imported
+# extern_names holds this module's OWN extern declarations only. A name from an imported
 # module's imports is still unknown here.
 fn import_name_binds(name: String, symbols: ModuleSymbols) -> Bool =
   match selective_name_bindings(name, symbols) with
@@ -1819,10 +1795,10 @@ fn first_unbound_name(names: List String, symbols: ModuleSymbols) -> Maybe Strin
   find(\name -> !import_name_binds(name, symbols), names)
 
 # A name carrying a parenthesised group reaches here because the import scanner
-# keeps the group rather than letting its `)` end the list
-# (module_loader.sprout:52). It can never be exported — no declaration is spelled
-# with one — so without this branch it would be reported as a missing export, and
-# the reader would go looking in the wrong file for a name they did not write.
+# keeps the group rather than letting its `)` end the list. It can never be
+# exported — no declaration is spelled with one — so without this branch it would be
+# reported as a missing export, and the reader would go looking in the wrong file for a
+# name they did not write.
 #
 # Worded for any group, not just `(..)`: `T(C1)` is the PureScript spelling and
 # the same reflex, and both fixes are the same word.
@@ -2149,8 +2125,8 @@ fn is_reserved_local(ctx: ResolveCtx, name: String) -> Bool =
 # A dotted name no import claims is normally a field chain (`o.inner.n`) or a
 # genuine typo, and is left alone for inference to read. One shape is neither: a
 # `<module>.<name>` someone typed. The bundler flattens modules into one namespace
-# under exactly those names, so before this guard such a name resolved straight to
-# the binding — exported or not — and `export` and `(..)` were advisory.
+# under exactly those names, so unguarded it would resolve straight to the binding,
+# exported or not.
 #
 # Marked rather than reported here: `qualify_value_name` returns a String and has
 # no error channel, and the marked name cannot resolve (nothing declares one), so
@@ -2412,7 +2388,7 @@ fn qualify_ctor_args(ctx: ResolveCtx, ctors: List ast.TypeConstructor) -> List a
   | Cons ctor rest ->
       match ctor with
       # exist_vars are locally-bound type variables (not qualified). exist_constraints
-      # DO get qualified (Stage 0b): a constrained existential `any C` must resolve its
+      # DO get qualified: a constrained existential `any C` must resolve its
       # class name to the same qualified form instance registration and the class marker
       # use, or its instance/witness lookups (@inst / @fwd) miss for a user-defined class
       # in a module. qualify_constraints qualifies the class name; the existential var arg
@@ -2597,10 +2573,9 @@ fn representation_of(published: PublishedTypes, name: String) -> ast.Representat
 # membership test covers BOTH phantom shapes, the bare `T` and the qualified
 # `nosuch.Bar`, with no special case for either.
 #
-# Without this the name became a fresh opaque type: `fn ident(t: T) -> T = t`
-# compiled and ran. The mistake surfaced only where the phantom met a real type,
-# as a mismatch between two spellings that read identically (`T` vs `mod.T`),
-# arbitrarily far from the annotation that caused it.
+# Unchecked, such a name becomes a fresh opaque type: `fn ident(t: T) -> T = t` compiles,
+# and the mistake surfaces only where the phantom meets a real type, far from the
+# annotation that caused it.
 
 # Names that are legitimately used in a type position with no declaration to
 # find. The first row is the language's primitives; the second is opaque
@@ -2609,9 +2584,7 @@ fn representation_of(published: PublishedTypes, name: String) -> ast.Representat
 #
 # The list is derived from the `extern fn` signatures in `stdlib/`, not guessed:
 # every uppercase name appearing in one and declared by no `type`/`wrap`/`class`
-# is here. `Builder` was the miss that made 234 of 656 corpus files fail — it
-# reaches a type position only through an extern, which is exactly the position
-# the pre-existing type-validation pass in infer does not cover.
+# is here.
 let undeclared_type_names: List String =
   ["Int", "Double", "Bool", "String", "Char", "Unit", "Bytes",
    "Vector", "Ref", "Builder"]
@@ -2951,11 +2924,8 @@ fn unresolved_type_error(declared: Dict String String, exported: Dict String Str
   map(unresolved_type_message(_, "`" ++ decl_display_name(d) ++ "`", declared, exported),
       unresolved_in_decl(d, declared))
 
-# The declared set is now the whole story. It used to be widened with an
-# "ambient" list — the prelude's exported names, re-read from source, because a
-# preludeless bundle did not declare them while the checker still knew them. With
-# the prelude unconditional (collect_modules), its types are declared in the
-# bundle like any other module's, so there is nothing left to compensate for.
+# The bundle's declarations are the whole set: the prelude is always in it
+# (collect_modules), so its types are declared like any other module's.
 fn validate_type_names(decls: List ast.Decl, exported: Dict String String) -> Maybe(source.SourcePos, String) =
   find_unresolved_type(decls, declared_type_names(decls, dict_empty()), exported)
 

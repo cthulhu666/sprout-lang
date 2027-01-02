@@ -7,14 +7,12 @@ import stdlib.compiler.types as types
 import stdlib.string as string
 
 # ---------------------------------------------------------------------------
-# Dictionary-passing verifier (Core-lint style) — retro item 1, phase 1
+# Dictionary-passing verifier (Core-lint style)
 # ---------------------------------------------------------------------------
 #
-# A defence-in-depth cross-check on typeclass dictionary selection. Motivated by
-# the vec_sort_by projection-sort crash (PR #176) and its siblings (#141,
-# return-type dispatch): a constraint `Ord k` resolved to the WRONG instance
-# (the element type instead of the projected key), a silent runtime SIGSEGV
-# because dispatch is unenforced (docs/retro-dict-dispatch-soundness-2026-07-13.md).
+# A defence-in-depth cross-check on typeclass dictionary selection. A constraint resolved
+# to the WRONG instance (`Ord` of the element type instead of the projected key) is a
+# silent runtime crash (docs/retro-dict-dispatch-soundness-2026-07-13.md).
 #
 # The check is deliberately INDEPENDENT of the resolver. Truth is re-derived from
 # the callee's SOURCE-level signature (its written param types + `where`-clause,
@@ -84,7 +82,7 @@ fn starts_lower(s: String) -> Bool =
 # `$sk<n>_<binder>` is the skolem minted by unpacking an existential, and `$ex_<binder>` is
 # that skolem's STABLE forwarding identity (types.existential_fwd_head). The
 # compiler's own convention is that `$` marks a NON-CONCRETE head — resolve routes
-# it to EvForward (types.sprout:141) — but `starts_lower` is false for `$`, which
+# it to EvForward — but `starts_lower` is false for `$`, which
 # would otherwise classify both as constructors and compare them as if they were.
 # They deliberately denote the SAME rigid type through different passes: `$ex_<binder>`
 # exists precisely because `$sk<n>_<binder>` is fresh-per-instantiation and unstable. So a

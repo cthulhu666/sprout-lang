@@ -259,9 +259,9 @@ export fn display_ctor_name(name: String) -> String =
 # ── Hand-written canonical names ─────────────────────────────────────────────
 #
 # The bundler names every symbol `<module>.<name>`, exported or not, and its
-# environment is that flat map — so a source name spelled the same way used to
+# environment is that flat map — so a source name spelled the same way would
 # resolve straight to the binding and walk past `export` and `(..)`. The bundler
-# now MARKS such a name with this prefix (`bundler.guard_canonical`), because the
+# MARKS such a name with this prefix (`bundler.guard_canonical`), because the
 # phase that can tell a typed name from a rewritten one has no error channel, and
 # a marked name resolves nowhere. The unknown-name paths downstream raise it.
 #
@@ -770,8 +770,8 @@ fn advance_expected(cursor: SourceCursor, expected: String, index: Int, total: I
     | Just _ -> advance_expected(advance_one(cursor), expected, index + 1, total)
     | Nothing -> cursor
 
-# match_string: O(|expected|) — uses the safe, bounds-checked str_starts_with_at_byte
-# to avoid the old O(N) remaining_text allocation that caused O(N^2) lexing.
+# match_string: O(|expected|), via the bounds-checked str_starts_with_at_byte. Slicing off
+# the remaining text instead would make lexing O(N^2).
 export fn match_string(expected: String, cursor: SourceCursor) -> Maybe SourceCursor =
   if str_starts_with_at_byte(cursor_source(cursor), cursor_byte_offset(cursor), expected) then
     Just(advance_expected(cursor, expected, 0, string.length(expected)))

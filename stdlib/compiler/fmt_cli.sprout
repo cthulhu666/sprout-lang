@@ -26,7 +26,7 @@ export fn parse_command(args: List String) -> Command =
   | [cmd | _] -> CmdUsage("unknown subcommand: " ++ cmd)
 
 # Every remaining argument is a path. A flag here is refused rather than taken as
-# one: `fmt a.spr --check` used to write the file the caller asked to only check.
+# one: otherwise `fmt a.spr --check` would write the file the caller asked to only check.
 fn check_paths(rest: List String, label: String) -> Result String (List String) =
   match find(is_flag, rest) with
   | Just flag -> Err("unknown flag: " ++ flag)

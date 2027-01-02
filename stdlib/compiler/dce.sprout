@@ -73,7 +73,7 @@ fn refs_expr(e: typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set 
   | typed_ast.TMethodRef _ _ _ _ _ -> panic("dce.refs_expr: TMethodRef survived lowering (internal error)")
   | typed_ast.TLambda params body _ _ -> refs_expr(body, bind_params(params, bound), acc)
   # `++` on lists lowers to a call to the prelude's `list_append` whose name is a
-  # STRING LITERAL in codegen (ast_to_ir.sprout:5400), so no TVar names it. Rooted
+  # STRING LITERAL in codegen (ast_to_ir), so no TVar names it. Rooted
   # for every `++` rather than only for list operands: reproducing codegen's
   # `is_list_type` test here would be a second copy of a rule that must agree, and
   # the cost of being wrong is a deleted callee. String `++` lowers to the
@@ -83,8 +83,8 @@ fn refs_expr(e: typed_ast.TypedExpr, bound: Set String, acc: Set String) -> Set 
         set_insert("list_append", refs_expr(r, bound, refs_expr(l, bound, acc)))
       else refs_expr(r, bound, refs_expr(l, bound, acc))
   | typed_ast.TUnary _ operand _ _ -> refs_expr(operand, bound, acc)
-  # Likewise `a..b`, which lowers to a literal-named `range_up` call
-  # (ast_to_ir.sprout:1104) rather than to an inline IntRange construction.
+  # Likewise `a..b`, which ast_to_ir lowers to a literal-named `range_up` call
+  # rather than to an inline IntRange construction.
   | typed_ast.TRange l r _ _ ->
       set_insert("range_up", refs_expr(r, bound, refs_expr(l, bound, acc)))
   | typed_ast.TDo steps _ _ -> refs_steps(steps, bound, acc)
