@@ -622,9 +622,9 @@ fn type_of_in_env(src: String, expr: String, state: StartupState, env: CheckEnv)
 # Strategy:
 #   1. Infer the expression's type (compiler.scheme_of_expr_in_source).
 #   2. Declare a `main` around it in the buffer, chosen by that type:
-#      - Pure type T     → main prints its to_string; requires ToString T
 #      - Unit !{IO}      → main is the expression (runs the IO action directly)
-#      - Other T !{IO}   → error (cannot auto-print effectful non-Unit expressions)
+#      - T or T !{IO}    → main prints its to_string; without a ToString T that is a type
+#        error, and nothing runs
 #   3. Compile that program to LLVM IR in memory (compiler.compile_question_ir),
 #      reusing the session's LoadEnv (imports edited on disk are re-parsed);
 #      `eval_source_path` only names the buffer.
@@ -1266,10 +1266,9 @@ export fn compile_runtime_and_link_eval(
            if stale then ref_write(objs_ref, Nothing) else ()
            Err(msg)
 
-fn eval_main_for(type_str: String) -> Maybe compiler.EvalMain =
-  if string.ends_with(" !{IO}", type_str) then
-    if type_str == "Unit !{IO}" then Just(compiler.RunAction) else Nothing
-  else Just(compiler.PrintValue)
+# A `Unit` action is only run, so its `()` is not printed. Any other result is.
+fn eval_main_for(type_str: String) -> compiler.EvalMain =
+  if type_str == "Unit !{IO}" then compiler.RunAction else compiler.PrintValue
 
 fn string_to_json(s: String) -> json.Json = json.JsonString(s)
 
@@ -1385,10 +1384,7 @@ fn eval_with_scheme(src: String, expr: String, state: StartupState, env: CheckEn
     ok_response(vec_strings_to_json_array(vec_singleton("<fn: " ++ fn_display_type_str(type_str) ++ ">")))
   else if is_polymorphic_scheme(scheme) then
     ok_response(vec_strings_to_json_array(vec_singleton("<value: " ++ fn_display_type_str(type_str) ++ ">")))
-  else
-    match eval_main_for(type_str) with
-    | Nothing -> error_response("eval_expr_in_source: cannot auto-print effectful non-Unit expression of type: " ++ type_str)
-    | Just how -> compile_and_run_eval(src, expr, how, state, env)
+  else compile_and_run_eval(src, expr, eval_main_for(type_str), state, env)
   where type_str = types.scheme_to_string(scheme)
 
 # Evaluation needs the Scheme itself, not its rendering: it branches on function /

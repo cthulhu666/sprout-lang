@@ -164,6 +164,10 @@ The stateful session externs are declared in `stdlib.compiler` and are private t
 - `analysis_session_diagnostics(session_id: Int) -> Vec (String, Int, Int) !{IO}`
 - `analysis_session_destroy(session_id: Int) -> Unit !{IO}`
 
+- Evaluating a `Unit !{IO}` expression runs it and prints nothing more. Any other result, pure or
+  from an `!{IO}` action, is printed through `ToString`, after what the action printed; a type with
+  no instance is an error and nothing runs. A function or a polymorphic value is not run: the reply
+  is its type, as `<fn: …>` or `<value: …>`.
 - Every module can call these hooks without an import (`analysis_entries` in
   `stdlib/compiler/checker.sprout` is part of the builtin environment). `stdlib.compiler` is the
   supported wrapper; application code should use it.

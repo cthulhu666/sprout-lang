@@ -46,6 +46,21 @@ fn linear_source() -> String =
     ++ "  fn to_string(f: File) -> String = match f with | File n -> `File ${int_to_string(n)}`\n"
     ++ "}\n"
 
+# The result of an `!{IO}` expression is printed like a pure value, after what the action printed.
+fn effect_result_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
+  do
+    assert_evals_in(test, "an Int !{IO} expression prints its result",
+      "fn three() -> Int !{IO} = 3\n", "three()", "3", state)
+    assert_evals_in(test, "the action runs once, and its output comes before the result",
+      "fn loud() -> Int !{IO} =\n  do\n    print(\"run\")\n    4\n", "loud()", "run\",\"4", state)
+    assert_evals_in(test, "a Result !{IO} is printed whole, not unwrapped",
+      "fn good() -> Result String Int !{IO} = Ok(1)\n", "good()", "Ok(1)", state)
+    assert_evals_in(test, "an Err from an action is a result, not a failed eval",
+      "fn bad() -> Result String Int !{IO} = Err(\"no\")\n", "bad()", "Err(no)", state)
+    no_instance <- eval_text("", "ref_new(1)", state)
+    assert_true(test, "a result with no ToString is a type error, so the action does not run",
+      string.contains("\"ok\":false", no_instance) && string.contains("No instance of ToString for Ref", no_instance))
+
 fn run_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
   do
     assert_evals_in(test, "the buffer may bind the name eval used to reserve",
@@ -53,6 +68,7 @@ fn run_cases(test: TestState, state: service.StartupState) -> Unit !{IO} =
     assert_evals_in(test, "a linear value is evaluated, not refused as a module binding",
       linear_source(), "File(7)", "File 7", state)
     assert_evals(test, "a Unit !{IO} expression is run", "print(\"hi\")", "hi", state)
+    effect_result_cases(test, state)
 
     has_main <- eval_text("fn main() -> Unit !{IO} = print(\"x\")\n", "1", state)
     assert_true(test, "a buffer that declares main is refused by name",
