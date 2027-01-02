@@ -36,6 +36,8 @@ export let max_bins = 100
 
 export let max_reply_bytes = 65536
 
+export let max_type_bytes = 256
+
 # What a header line and a request cost in memory beyond their bytes (docs/webhooks-v0.md §4).
 export let header_charge = 96
 
@@ -76,7 +78,7 @@ fn new_bin(now_us: Int) -> Bin =
   Bin(reply = reply, requests = dict_empty(), size = reply_size(reply), next_seq = 1, dropped = 0,
       active_us = now_us)
 where
-  reply = BinReply(status = Ok200, content_type = "text/plain", body = "")
+  reply = BinReply(status = Ok200, content_type = "text/plain; charset=utf-8", body = "")
 
 # `bins` with a place for one more: below the cap as it is, at the cap less one abandoned bin.
 fn with_room(now_us: Int, bins: Dict Uuid Bin) -> Maybe (Dict Uuid Bin) =

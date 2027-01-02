@@ -41,10 +41,10 @@ fn start(port_text: String, templates: pages.Templates) -> Unit !{IO} =
 
 fn serve_app(listener: consuming TcpListener, templates: pages.Templates) -> Unit !{IO} =
   do
-    app <- api.new_app(templates)
+    app <- api.new_app(lg, templates)
     bound <- local_port(listener)
     log.info_f(lg, "listening", [("port", int_to_string(bound))])
-    serve_with(config(), listener, logged(lg, app, _))
+    serve_with(config(), listener, logged(app, _))
 where
   lg = log.stderr_logger(log.Info)
 
@@ -53,9 +53,9 @@ fn config() -> ServerConfig =
   default_config() with (max_body_bytes = 262144, max_live_connections = 64)
 
 # Logs the method and the status, never the target: a capture URL is a secret.
-fn logged(lg: log.Logger, app: api.App, req: HttpRequest) -> HttpServerResponse !{IO} =
+fn logged(app: api.App, req: HttpRequest) -> HttpServerResponse !{IO} =
   do
     resp <- api.respond(app, req)
-    log.info_f(lg, "request",
+    log.info_f(app.lg, "request",
                [("method", request_method(req)), ("status", int_to_string(response_status(resp)))])
     resp

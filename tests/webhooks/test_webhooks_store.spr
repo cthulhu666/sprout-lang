@@ -62,7 +62,7 @@ fn captures() -> Vec TestCase =
   let two = captured_times(1, 2, plain(), one_bin())
   in [
     check_eq("a new bin answers 200", status_code(bin(1, one_bin()).reply.status), 200),
-    check_eq("as text", bin(1, one_bin()).reply.content_type, "text/plain"),
+    check_eq("as text", bin(1, one_bin()).reply.content_type, "text/plain; charset=utf-8"),
     check_eq("and empty", bin(1, one_bin()).reply.body, ""),
     check_eq("with nothing captured", store.latest_seq(bin(1, one_bin())), 0),
     check_true("an unknown bin captures nothing",
@@ -109,10 +109,10 @@ fn size_cap() -> Vec TestCase =
   in [
     check_eq("bodies are held to the bin size", held(1, big), 3),
     check_eq("and the drops counted", bin(1, big).dropped, 2),
-    # method 4, target 3, name 4, value 5, body 3, the two charges and the reply's content type 10.
+    # method 4, target 3, name 4, value 5, body 3, the two charges and the reply's content type 25.
     check_eq("what the size counts", bin(1, headed).size,
-             4 + 3 + 4 + 5 + 3 + store.header_charge + store.request_charge + 10),
-    check_eq("header lines are charged", held(1, crowded), (store.max_bin_bytes - 10) / per_request),
+             4 + 3 + 4 + 5 + 3 + store.header_charge + store.request_charge + 25),
+    check_eq("header lines are charged", held(1, crowded), (store.max_bin_bytes - 25) / per_request),
     check_true("so the bin stays in its size", bin(1, crowded).size <= store.max_bin_bytes),
     check_eq("the newest is kept though it alone is too large", seqs(1, alone), "2"),
     check_eq("the reply counts too", seqs(1, answered), "4,3,2"),
