@@ -607,14 +607,17 @@ export fn type_id_symbol(id: TypeId) -> String =
 # TyVarId — type-variable identity
 # ---------------------------------------------------------------------------
 #
-# A type variable's identity IS its name string. Two accessors still tell the uses apart,
-# `tyvar_identity` and `tyvar_name`, so the representation can change here alone.
+# A type variable's identity IS its name string. Two accessors tell the uses apart,
+# `tyvar_identity` and `tyvar_name`, but both return that String and callers use it as one,
+# so a change of representation reaches them too.
 # ---------------------------------------------------------------------------
 
 # Mint a TVar payload from a canonical/fresh name. Single construction point.
 export fn tyvar_id(name: String) -> TyVarId = TyVarId(name)
 
-# The name to print. INVARIANT: a `tyvar_name` call site is display-only.
+# The name to print. New code that correlates variables uses `tyvar_identity`;
+# `infer.type_shape` and `infer.seed_vars` read the name as identity, which holds only
+# while the two are the same string.
 export fn tyvar_name(v: TyVarId) -> String =
   match v with | TyVarId s -> s
 

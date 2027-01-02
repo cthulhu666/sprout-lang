@@ -49,9 +49,11 @@ export fn encode_scheme(s: types.Scheme) -> String =
       string_concat_many(["(Scheme ", encode_str_list(tvars), " ", encode_str_list(evars), " ", encode_type(body), " ", encode_effect(eff), " ", encode_constraints(constraints), ")"])
 
 # Constraints wire form: `(<pair> <pair> ...)`, each pair `(<head_token> <class>)`.
-# Empty = `()`.  head_token is an atom ("#pos:<k>" | "<Name>" | "#app:<Name>" |
-# "#none"); all are atom-safe (no whitespace/parens — a ':' is fine, "#pos:" and
-# "#app:" both carry one). Mirrors encode_str_list / encode_type_list.
+# Empty = `()`.  head_token is an atom ("#pos:<k>" | "<Name>" | "#app:<Head>" |
+# "#app:<Head>:<arg>,<arg>..." | "#none"); all are atom-safe (no whitespace/parens — a ':'
+# is fine, "#pos:" and "#app:" both carry one). Each <arg> is a name, a nested token
+# (types.nested_arg_token) or "#any"; see compound_head_token. Mirrors encode_str_list /
+# encode_type_list.
 fn encode_constraints(cs: List (String, String)) -> String =
   string_concat_many(["(", string.join(" ", list_map(encode_constraint, cs)), ")"])
 
@@ -371,14 +373,9 @@ fn decode_type_list_at(s: String, i: Int) -> Maybe (List types.Type, Int) =
 # Not carried: a source hash or compiler fingerprint (the freshness check
 # `bundle_file_with_iface` would need), an AST hash, an emit time.
 #
-# Wire format:
-#   (IfaceFile <version> stdlib.compiler.types
-#     ((NamedScheme stdlib.compiler.types.mono <scheme>)
-#      (NamedScheme stdlib.compiler.types.scheme_vars <scheme>)
-#      ...))
-#
-# `version` is encoded as a bare atom and checked by string equality against
-# `iface_version`, which the driver also writes; see decode_iface_version.
+# The tables are laid out as the wire-format comment above `IfaceFile` shows. `version` is
+# encoded as a bare atom and checked by string equality against `iface_version`, which the
+# driver also writes; see decode_iface_version.
 
 export let iface_version: Int = 17
 
@@ -389,9 +386,9 @@ export type NamedScheme (..) =
 # the ctor in the typechecker without re-parsing source: ctor name, owning
 # ADT name, and field types (arity is implicit in list_length(field_types)).
 #
-# Example: `type Maybe a = Just a | Nothing` yields:
-#   CtorInfo("Just", "Maybe", [TVar("a")])
-#   CtorInfo("Nothing", "Maybe", [])
+# Example: `type Opt a = Som a | Non` in module `m` yields:
+#   CtorInfo("m.Som", "m.Opt", [TVar("a")])
+#   CtorInfo("m.Non", "m.Opt", [])
 export type CtorInfo (..) =
   | CtorInfo String String (List types.Type)
 
@@ -399,17 +396,17 @@ export type CtorInfo (..) =
 # superclass-class-names (constraint heads, not full constraint exprs — v1
 # limitation; constraint TypeExpr lists are deferred), and method signatures.
 #
-# Example: `class Eq a where Ord a { fn eq(...); fn neq(...) }` yields:
-#   ClassInfo("Eq", ["a"], ["Ord"], [NamedScheme("eq", ...), NamedScheme("neq", ...)])
+# Example: `class Pick a where Base a` with `fn pick(x: a) -> Int` in module `m` yields:
+#   ClassInfo("m.Pick", ["a"], ["m.Base"], [NamedScheme("m.pick", ...)])
 export type ClassInfo (..) =
   | ClassInfo String (List String) (List String) (List NamedScheme)
 
 # Instance declaration metadata. Captures the class being implemented, the
-# head type (e.g. `Int` in `instance Eq Int`), and the dispatch dict name
-# the typechecker uses for resolution.
+# head type (e.g. `Int` in `instance Pick Int`), and the dispatch key the
+# typechecker uses for resolution, which names the class in full.
 #
-# Example: `instance Eq Int { ... }` lowered with dict name `int_eq_inst`:
-#   InstanceInfo("Eq", TConst("Int"), "stdlib.prelude.int_eq_inst")
+# Example: `instance Pick Int` in module `m`, where `Pick` is declared, yields:
+#   InstanceInfo("m.Pick", TConst("Int"), "m.Pick_Int")
 export type InstanceInfo (..) =
   | InstanceInfo String types.Type String
 
