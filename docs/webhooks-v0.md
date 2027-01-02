@@ -1,6 +1,6 @@
 # Webhook inspector (`webhooks/`) — v0
 
-**Status:** proposed. Not normative; `docs/spec-v0.md` governs the language.
+**Status:** landed. Not normative; `docs/spec-v0.md` governs the language.
 
 ## 1. What it is, and why it is in this repo
 
@@ -30,13 +30,14 @@ A *bin* is one URL with its captured requests.
 | `GET /view/<uuid>` | the bin's requests, newest first |
 | `GET /view/<uuid>/<seq>` | one request in full |
 | `GET /view/<uuid>/latest` | `{"latest": <seq>}`, which the page polls |
-| `GET`, `POST /view/<uuid>/response` | the response form; saving answers 303 back |
+| `GET`, `POST /view/<uuid>/response` | the response form; saving answers 303 back to it |
 
 - The first path segment decides: a UUID is a capture, anything else is the app's. `Route` matches
   literal paths, so the app has its own small matcher until path params land (`BACKLOG.md` §2).
 - The matcher also takes an absolute-form target (`GET http://host/<uuid>`).
+- The app's routes take the methods listed; anything else is a 404.
 - An unknown or dropped UUID answers 404, for a capture and for a view.
-- A new bin answers `200`, `text/plain`, empty.
+- A new bin answers `200`, `text/plain`, empty. `latest` is 0 until the first capture.
 - The page polls every 2 seconds and reloads when the number changed. On a 404 it stops and says the
   URL is gone. The form is its own page, so a reload cannot wipe it.
 
@@ -64,9 +65,14 @@ of the first kind goes before any of the second. A capture, a view and a poll ea
 so a bin someone is watching is never dropped. Nothing is dropped below the cap. Dropping the least
 recently active bin regardless was rejected: 100 `POST /new` would then wipe everyone's captures.
 
-**Size** counts the target, headers, body and the bin's response body, plus a fixed charge per header
-line and per request. Without the charge, a peer sending thousands of tiny header lines would use far
-more memory than its bytes. The charge is set from a measurement, and a test fills a bin that way.
+**Size** counts the method, target, headers and body, and the bin's response content type and body,
+plus a fixed charge per header line (96 B) and per request (384 B). Without the charge, a peer sending
+thousands of tiny header lines would use far more memory than its bytes. Measured as live heap after a
+full collection, with 100 bins filled by `store.capture`: a header line costs at most 88 B beyond its
+bytes, a request about 260 B.
+
+The newest request is kept even when it alone is over the cap: 64 KiB of `a:` lines is charged about
+1.6 MB, so such a bin holds about 2 MB until the next capture.
 
 ## 5. Known limits
 
@@ -80,7 +86,9 @@ more memory than its bytes. The charge is set from a measurement, and a test fil
   response therefore carries `content-security-policy: sandbox`, which runs no scripts and gives the
   page an opaque origin, and `x-content-type-options: nosniff`. A test pins both.
 - **Statuses** offered are the 2xx, 4xx and 5xx ones in `HttpStatus`. A 3xx would need a `Location`.
-- **Response bodies** are text.
+- **Response bodies** are text. The form posts a textarea, so a browser sends line ends as CRLF.
+- **The URL shown for copying** takes its origin from the browser. Without JavaScript it is `http://`
+  and the `Host` header, which is wrong behind a TLS proxy.
 - **Requests the server refuses never reach the app**, so the page cannot show them: a chunked body
   (501), an oversized body or header block, a header that is not UTF-8, a duplicate `Host`, a
   conflicting `Content-Length`, a bare CR or LF, a timeout, and anything past the connection cap.
@@ -92,7 +100,7 @@ more memory than its bytes. The charge is set from a measurement, and a test fil
 ```
 webhooks/main.sprout      wiring: port, templates, store, serve
 webhooks/store.sprout     bins, captured requests, caps           (pure)
-webhooks/api.sprout       matcher and handlers
+webhooks/api.sprout       matcher, handlers and template loading
 webhooks/pages.sprout     view models for the templates           (pure)
 webhooks/templates/       home, bin, request and response pages
 tests/webhooks/           suites, run by `just test-webhooks`
@@ -101,8 +109,8 @@ scripts/webhooks_smoke.sh starts the server and drives it with curl
 
 - **Suites:** which requests and bins are dropped and when, the size charge, the dropped count, the
   matcher, escaping of hostile headers and bodies, UTF-8 against hex, and the two security headers.
-- **Smoke:** make a bin, send to it, read it back, change its response. It binds port 0 and reads the
-  port the server logs, because gates run in parallel.
+- **Smoke:** make a bin, send to it, read it back, change its response, and check that no target is
+  logged. It binds port 0 and reads the port the server logs, because gates run in parallel.
 - **Wiring:** `test-webhooks` joins `test` and gets its own `ci.yml` step. `webhooks-smoke` joins
   `gate` and the justfile's `GATES` list.
 - **Docs:** `AGENTS.md` Directory Conventions, `README.md` and `docs/gates.md`.
@@ -111,11 +119,11 @@ scripts/webhooks_smoke.sh starts the server and drives it with curl
 
 ## 7. Order of work
 
-1. `header_pairs` (`docs/http-header-pairs-v0.md`), its own PR.
-2. The app, as above.
+1. ~~`header_pairs` (`docs/http-header-pairs-v0.md`), its own PR.~~ Landed.
+2. ~~The app, as above.~~ Landed.
 3. The stdlib gaps, each filed in `BACKLOG.md` §2 and each starting with a failing app test:
    - small: `Expect: 100-continue`; moving `format_iso8601` to `stdlib.time`;
    - medium: `Bytes` response bodies; showing refused requests;
    - needs its own design: request streaming with chunked bodies; streamed responses for SSE; status
      codes outside `HttpStatus`, which is closed on purpose.
-4. Persistence, then extraction.
+4. Persistence, then extraction (`BACKLOG.md` §4.6).

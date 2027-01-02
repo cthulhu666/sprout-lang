@@ -1966,6 +1966,14 @@ gone. Two things to keep if you touch this again:
 - **Give the writer neither stdin nor stderr.** Killing it orphans its trailing `sleep`, and an orphan
   holding the script's stderr open makes a caller reading to EOF wait out the delay just removed.
 
+## Server smoke — `just webhooks-smoke`
+
+`scripts/webhooks_smoke.sh` starts `webhooks/main.sprout` with `WEBHOOKS_PORT=0` and drives it with
+curl: a capture, the pages, a changed response, the two security headers, and no target in the log.
+The suites in `tests/webhooks/` call the handlers without sockets, so this is the only check of
+`main` and of what goes over the wire. The port comes from the `listening port=N` log line, since
+gates run in parallel. Changing that line fails the gate as "expected 'listening port=N'".
+
 ## Linear grid — `just test-linear-grid`, `just linear-grid-drift`
 
 `scripts/gen_linear_grid.sh <out-root>` writes one program per reach path × misuse

@@ -462,7 +462,7 @@ build-debug-smoke: bootstrap-from-seed
 
 # Run all stdlib + compiler-stage tests (stage-1).
 [group('test')]
-test: test-stdlib-stage1 test-ide test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-target-flags dict-invariant-gate test-front-end-agreement test-renaming-termination test-ir-parity
+test: test-stdlib-stage1 test-ide test-webhooks test-type-errors test-linear-grid test-parse-errors test-check-ok test-executable-errors test-emit-errors test-conformance-run test-package-resolution test-target-flags dict-invariant-gate test-front-end-agreement test-renaming-termination test-ir-parity
 
 # MANUAL, not a gate: runs the whole suite under an instrumented compiler plus every test binary (long).
 # Compiler, stdlib and C runtime coverage from `just test`'s inputs, in build/coverage/results.
@@ -859,6 +859,10 @@ test-stdlib-stage1: bootstrap-from-seed (_test-stdlib "build/compile_driver_bin_
 # with it.
 [group('test')]
 test-ide: bootstrap-from-seed (_test-stdlib "build/compile_driver_bin_stage1" "tests/ide")
+
+# The webhook inspector's suites, apart for the same reason as `ide/`.
+[group('test')]
+test-webhooks: bootstrap-from-seed (_test-stdlib "build/compile_driver_bin_stage1" "tests/webhooks")
 
 # Stage-1, core only (tests/stdlib/*, excluding the tests/stdlib/compiler/ subdir).
 # CI runs this on every PR; the compiler subdir is gated on compiler-affecting paths
@@ -3015,7 +3019,7 @@ check-approved-builtins: bootstrap-from-seed
   # And with a C closure slot, which declares the same runtime symbols a callback does.
   "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" tests/smoke_shapes/19_c_closure.spr >> "$TMPD/header.ll"
   ./scripts/check_approved_builtins.sh --allowlist runtime/APPROVED_BUILTINS --ir "$TMPD/header.ll" \
-    --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide \
+    --extern-root stdlib --extern-root tests --extern-root examples --extern-root ide --extern-root webhooks \
     --exclude tests/approved_builtins -- {{runtime_src}}
 
 # check_approved_builtins.sh against tests/approved_builtins/ fixtures.
@@ -5616,6 +5620,7 @@ ci-fast-gates: bootstrap-from-seed build-fmt-from-seed
     "dict-invariant|dict-invariant-gate"
     "renaming-termination|test-renaming-termination"
     "ide-smoke|ide-smoke"
+    "webhooks-smoke|webhooks-smoke"
     "render-cost|render-cost-gate"
     "json-cost|json-cost-gate"
     "type-errors|test-type-errors"
@@ -5865,6 +5870,16 @@ ide-smoke: bootstrap-from-seed
   clang "{{build_dir}}/ide.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/ide"
   SPROUT_IDE_BIN="{{build_dir}}/ide" bash scripts/ide_smoke.sh
 
+# Starts the webhook inspector on a port the OS picks and drives it with curl: the only check of
+# `webhooks/main.sprout`, the server settings and the real wire.
+webhooks-smoke: bootstrap-from-seed
+  #!/usr/bin/env bash
+  set -euo pipefail
+  SRC="webhooks/main.sprout"
+  "{{build_dir}}/compile_driver_bin_stage1" --emit-ir "{{stdlib_root}}" --package-root "{{justfile_directory()}}" "$SRC" > "{{build_dir}}/webhooks.ll"
+  clang "{{build_dir}}/webhooks.ll" {{runtime_src}} -O2 {{clang_extra}} -o "{{build_dir}}/webhooks"
+  SPROUT_WEBHOOKS_BIN="{{build_dir}}/webhooks" bash scripts/webhooks_smoke.sh
+
 # Counts allocations rather than milliseconds, so the number repeats exactly.
 # Prices one frame of the real render stack against a per-cell budget.
 render-cost-gate: bootstrap-from-seed
@@ -5985,7 +6000,7 @@ dod: verify-bootstrap-fixed-point gate-quick rooting-cost-gate scc-cost-gate rec
 # advisory), so it runs in the body rather than as an arg-less dependency.
 # Full CI-parity battery (slow, ~15-25m); a green run means CI will not surprise you.
 [group('gate')]
-gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate fwd-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate c-runtime-test-tsan test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
+gate: seed-dep-check fmt-check fmt-batch-smoke smoke-shapes bundle-smoke tui-files-smoke ide-smoke webhooks-smoke render-cost-gate json-cost-gate rooting-cost-gate scc-cost-gate rec-inline-cost-gate verify-roots loud-fail-smoke diagnostic-stream-smoke argv-smoke trace-dispatch-smoke verify-dispatch-smoke div-by-zero-smoke stack-overflow-smoke flush-on-crash-smoke tco-runtime-smoke c-runtime-test b1-gate bce-gate noscan-gate spec-gate fnspec-gate fwd-gate spec-corpus-check fnspec-corpus-check check-approved-builtins test-approved-builtins test-check-extern-signatures check-extern-signatures test-check-extern-abi extern-abi-check extern-abi-struct-check extern-abi-e2e c-callback-traps cpr-declare-check ctor-tag-fold-check docs-gates test-runtime-word-casts cloexec-gate c-runtime-test-tsan test-cloexec-gate test-spec-corpus-rule test-gc-safety-check linear-grid-drift verify-bootstrap-fixed-point ir-golden-diff windows-ir-gate compile-examples-stage1 compile-bench run-example-canary test test-asan lsp-smoke repl-smoke analysis-cancel-smoke task-io-smoke http-client-binary-gate twelve-dollar-example http-tls-gate test-stress
   #!/usr/bin/env bash
   set -euo pipefail
   echo "==> gate: gc-safety-check --strict..."

@@ -1,0 +1,170 @@
+import stdlib.test (TestCase, check_eq, check_true, check_false, run_suite)
+import stdlib.bytes as bytes
+import stdlib.http (NotFound404, status_code)
+import stdlib.string as string
+import stdlib.uuid as uuid
+import webhooks.store as store
+
+# Which requests and which bins are dropped, and when. Design: docs/webhooks-v0.md §4.
+
+fn id(n: Int) -> uuid.Uuid =
+  match uuid.parse("00000000-0000-4000-8000-" ++ string.drop(1, int_to_string(1000000000000 + n))) with
+  | Just u -> u
+  | Nothing -> panic("bad test uuid")
+
+let minute = 60000000
+
+let hour = 3600000000
+
+fn request(target: String, headers: Vec (String, String), body: Bytes) -> store.Incoming =
+  store.Incoming(at_us = 0, method = "POST", target = target, headers = headers, body = body)
+
+fn plain() -> store.Incoming = request("/x", [], bytes.empty())
+
+fn added(n: Int, at: Int, s: store.Store) -> store.Store =
+  match store.add_bin(id(n), at, s) with
+  | Just next -> next
+  | Nothing -> panic("the store is full")
+
+fn captured(n: Int, at: Int, req: store.Incoming, s: store.Store) -> store.Store =
+  match store.capture(id(n), at, req, s) with
+  | Just (_, next) -> next
+  | Nothing -> panic("no such bin")
+
+fn captured_times(n: Int, count: Int, req: store.Incoming, s: store.Store) -> store.Store =
+  range_fold(\ (acc, _) -> captured(n, 0, req, acc), s, range_up(1, count))
+
+# Bins 1..count, all made at time `at`.
+fn filled(count: Int, at: Int) -> store.Store =
+  range_fold(\ (acc, n) -> added(n, at, acc), store.empty_store, range_up(1, count))
+
+fn bin(n: Int, s: store.Store) -> store.Bin =
+  match store.find_bin(id(n), s) with
+  | Just found -> found
+  | Nothing -> panic("no such bin")
+
+fn present(n: Int, s: store.Store) -> Bool = is_just(store.find_bin(id(n), s))
+
+fn held(n: Int, s: store.Store) -> Int = dict_size(bin(n, s).requests)
+
+fn seqs(n: Int, s: store.Store) -> String =
+  string.join(",", list_map(\r -> int_to_string(r.seq), store.newest_first(bin(n, s))))
+
+fn one_bin() -> store.Store = added(1, 0, store.empty_store)
+
+# `full` with one more bin asked for at `at`: which of bins `a` and `b` are still there.
+fn survivors(at: Int, a: Int, b: Int, full: store.Store) -> String =
+  match store.add_bin(id(999), at, full) with
+  | Nothing -> "full"
+  | Just next -> `${to_string(present(a, next))} ${to_string(present(b, next))}`
+
+fn captures() -> Vec TestCase =
+  let two = captured_times(1, 2, plain(), one_bin())
+  in [
+    check_eq("a new bin answers 200", status_code(bin(1, one_bin()).reply.status), 200),
+    check_eq("as text", bin(1, one_bin()).reply.content_type, "text/plain"),
+    check_eq("and empty", bin(1, one_bin()).reply.body, ""),
+    check_eq("with nothing captured", store.latest_seq(bin(1, one_bin())), 0),
+    check_true("an unknown bin captures nothing",
+               is_nothing(store.capture(id(2), 0, plain(), one_bin()))),
+    check_eq("newest first", seqs(1, two), "2,1"),
+    check_eq("the latest number", store.latest_seq(bin(1, two)), 2),
+    check_true("a request is found by number", is_just(store.find_request(1, bin(1, two)))),
+    check_true("a missing number is not", is_nothing(store.find_request(3, bin(1, two))))
+  ]
+
+fn count_cap() -> Vec TestCase =
+  let over = captured_times(1, store.max_requests + 2, plain(), one_bin())
+  in [
+    check_eq("at most max_requests are kept", held(1, over), 100),
+    check_eq("the drops are counted", bin(1, over).dropped, 2),
+    check_eq("numbers go on past a drop", store.latest_seq(bin(1, over)), 102),
+    check_true("the oldest went", is_nothing(store.find_request(2, bin(1, over)))),
+    check_true("the third stayed", is_just(store.find_request(3, bin(1, over))))
+  ]
+
+fn quarter() -> Bytes = bytes.from_string(string.repeat(262144, "a"))
+
+# A request of `count` headers named `a`, each with an empty value.
+fn many_headers(count: Int) -> store.Incoming =
+  request("/x", [("a", "") for _ in range_up(1, count)], bytes.empty())
+
+fn reply_of(body: String) -> store.BinReply =
+  store.BinReply(status = NotFound404, content_type = "text/html", body = body)
+
+fn replied(body: String, s: store.Store) -> store.Store =
+  match store.set_reply(id(1), 0, reply_of(body), s) with
+  | Just next -> next
+  | Nothing -> panic("no such bin")
+
+fn size_cap() -> Vec TestCase =
+  let big = captured_times(1, 5, request("/x", [], quarter()), one_bin())
+      headed = captured(1, 0, request("/ab", [("name", "value")], bytes.from_string("abc")), one_bin())
+      per_request = 4 + 2 + 1000 * (1 + store.header_charge) + store.request_charge
+      crowded = captured_times(1, 100, many_headers(1000), one_bin())
+      alone = captured(1, 0, many_headers(16000), captured(1, 0, plain(), one_bin()))
+      three = captured_times(1, 3, request("/x", [], quarter()), one_bin())
+      answered = replied(string.repeat(store.max_reply_bytes, "r"),
+                         captured(1, 0, request("/x", [], bytes.from_string(string.repeat(200000, "a"))), three))
+  in [
+    check_eq("bodies are held to the bin size", held(1, big), 3),
+    check_eq("and the drops counted", bin(1, big).dropped, 2),
+    # method 4, target 3, name 4, value 5, body 3, the two charges and the reply's content type 10.
+    check_eq("what the size counts", bin(1, headed).size,
+             4 + 3 + 4 + 5 + 3 + store.header_charge + store.request_charge + 10),
+    check_eq("header lines are charged", held(1, crowded), (store.max_bin_bytes - 10) / per_request),
+    check_true("so the bin stays in its size", bin(1, crowded).size <= store.max_bin_bytes),
+    check_eq("the newest is kept though it alone is too large", seqs(1, alone), "2"),
+    check_eq("the reply counts too", seqs(1, answered), "4,3,2"),
+    check_eq("and is kept", bin(1, answered).reply.body, string.repeat(store.max_reply_bytes, "r")),
+    check_eq("a capture answers with the saved reply",
+             maybe_with_default("none", map(\r -> r.body, map(first, store.capture(id(1), 0, plain(), replied("hi", one_bin()))))),
+             "hi"),
+    check_true("no reply for an unknown bin", is_nothing(store.set_reply(id(2), 0, reply_of(""), one_bin())))
+  ]
+
+fn first(pair: (store.BinReply, store.Store)) -> store.BinReply =
+  let (reply, _) = pair
+  in reply
+
+fn dropping() -> Vec TestCase =
+  let full = filled(store.max_bins, 0)
+      # Bin 7 has been idle longest of the bins with nothing captured, and bin 8 next.
+      aged = added(8, -minute, added(7, -2 * minute,
+                                      range_fold(\ (acc, n) -> if n == 7 || n == 8 then acc else added(n, 0, acc),
+                                                 store.empty_store, range_up(1, 100))))
+      # Bin 1 has a request and has been idle longer than any empty bin.
+      used_old = captured(1, -minute, plain(), added(1, -minute, range_fold(\ (acc, n) -> added(n, 0, acc),
+                                                                              store.empty_store, range_up(2, 100))))
+      all_used = range_fold(\ (acc, n) -> captured(n, if n == 5 then 0 else hour, plain(), acc), full,
+                            range_up(1, 100))
+      touched = maybe_with_default(full, map(second, store.touch(id(7), 9 * minute, aged)))
+  in [
+    check_eq("below the cap nothing is dropped",
+             store.bin_count(added(2, 48 * hour, one_bin())), 2),
+    check_eq("at the cap nothing idle long enough means full",
+             survivors(10 * minute - 1, 1, 2, full), "full"),
+    check_true("an empty bin idle 10 minutes makes room",
+               is_just(store.add_bin(id(999), 10 * minute, full))),
+    check_eq("one bin goes, and no more",
+             maybe_with_default(0, map(store.bin_count, store.add_bin(id(999), 10 * minute, full))), 100),
+    check_eq("the longest idle empty bin goes", survivors(10 * minute, 7, 8, aged), "false true"),
+    check_eq("empty bins go before used ones", survivors(48 * hour, 1, 2, used_old), "true false"),
+    check_eq("a used bin is safe for 24 hours", survivors(24 * hour - 1, 5, 6, all_used), "full"),
+    check_eq("then the longest idle used bin goes", survivors(25 * hour, 5, 6, all_used), "false true"),
+    check_eq("a look counts as activity", survivors(8 * minute, 7, 8, touched), "full"),
+    check_eq("so another bin goes first", survivors(10 * minute, 7, 8, touched), "true false"),
+    check_eq("a capture counts as activity",
+             survivors(11 * minute, 1, 2, captured(1, 10 * minute, plain(), full)), "true false"),
+    check_true("a captured bin is not empty, however idle under a day",
+               survivors(hour, 1, 2, range_fold(\ (acc, n) -> captured(n, 0, plain(), acc), full,
+                                                range_up(1, 100))) == "full"),
+    check_true("no look at an unknown bin", is_nothing(store.touch(id(999), 0, one_bin())))
+  ]
+
+fn second(pair: (store.Bin, store.Store)) -> store.Store =
+  let (_, next) = pair
+  in next
+
+fn main() -> Unit !{IO} =
+  run_suite("webhooks.store", captures() ++ count_cap() ++ size_cap() ++ dropping())

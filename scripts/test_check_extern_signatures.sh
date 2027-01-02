@@ -56,6 +56,9 @@ expect_pass "(A3) Vec inside a longer name is not a vector type"
 fixture a4 ide/foo.sprout 'extern fn fx_vec(v: MutVec Int) -> Int' ''
 expect_fail "(A4) ide/ is scanned" "fx_vec"
 
+fixture a5 webhooks/foo.sprout 'extern fn fx_vec(v: MutVec Int) -> Int' ''
+expect_fail "(A5) webhooks/ is scanned" "fx_vec"
+
 fixture b1 stdlib/foo.sprout 'extern fn fx_get(x: Int) -> Int' "$C_PTR"
 expect_fail "(B1) -> Int returning sprout_ptr_word" "fx_get" "sprout_ptr_word"
 

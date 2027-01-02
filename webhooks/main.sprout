@@ -1,0 +1,61 @@
+module webhooks.main
+
+# The webhook inspector: the environment, the templates, one store and the listener. It binds
+# loopback and is meant to sit behind a reverse proxy. Design: docs/webhooks-v0.md.
+#
+#   WEBHOOKS_PORT       the port, 8083 by default; 0 lets the OS pick, and the log names it
+#   WEBHOOKS_TEMPLATES  the template directory, webhooks/templates by default
+
+import stdlib.env as env
+import stdlib.http_server (HttpRequest, HttpServerResponse, ServerConfig, default_config, serve_with, request_method, response_status)
+import stdlib.log as log
+import stdlib.net (TcpListener, listen_local, local_port, tcp_error_message)
+import webhooks.api as api
+import webhooks.pages as pages
+
+fn main() -> Unit !{IO} =
+  do
+    port <- setting("WEBHOOKS_PORT", "8083")
+    dir <- setting("WEBHOOKS_TEMPLATES", "webhooks/templates")
+    match api.load_templates(dir) with
+    | Err why -> panic(why)
+    | Ok templates -> start(port, templates)
+
+fn setting(name: String, fallback: String) -> String !{IO} =
+  match env.get(name) with
+  | Ok value -> maybe_with_default(fallback, value)
+  | Err _ -> panic(`${name} is not valid UTF-8`)
+
+fn parse_port(text: String) -> Maybe Int =
+  let Just port = parse_int(text) else Nothing
+  in if port >= 0 && port <= 65535 then Just(port) else Nothing
+
+# A server that cannot listen has nothing to do, and panic exits non-zero with the reason.
+fn start(port_text: String, templates: pages.Templates) -> Unit !{IO} =
+  match parse_port(port_text) with
+  | Nothing -> panic(`WEBHOOKS_PORT must be a number from 0 to 65535, got '${port_text}'`)
+  | Just port ->
+      match listen_local(port) with
+      | Err e -> panic(`cannot listen on port ${port}: ${tcp_error_message(e)}`)
+      | Ok listener -> serve_app(listener, templates)
+
+fn serve_app(listener: consuming TcpListener, templates: pages.Templates) -> Unit !{IO} =
+  do
+    app <- api.new_app(templates)
+    bound <- local_port(listener)
+    log.info_f(lg, "listening", [("port", int_to_string(bound))])
+    serve_with(config(), listener, logged(lg, app, _))
+where
+  lg = log.stderr_logger(log.Info)
+
+# 256 KiB of body and 64 connections; the rest are the server's defaults.
+fn config() -> ServerConfig =
+  default_config() with (max_body_bytes = 262144, max_live_connections = 64)
+
+# Logs the method and the status, never the target: a capture URL is a secret.
+fn logged(lg: log.Logger, app: api.App, req: HttpRequest) -> HttpServerResponse !{IO} =
+  do
+    resp <- api.respond(app, req)
+    log.info_f(lg, "request",
+               [("method", request_method(req)), ("status", int_to_string(response_status(resp)))])
+    resp

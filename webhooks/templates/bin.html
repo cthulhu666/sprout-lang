@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Requests</title>
+<style>
+body { font-family: sans-serif; max-width: 60em; margin: 2em auto; padding: 0 1em; }
+pre, td, input, textarea { font-family: monospace; }
+pre { background: #f4f4f4; padding: 1em; white-space: pre-wrap; word-break: break-all; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ddd; padding: 0.3em 0.6em; text-align: left; vertical-align: top; word-break: break-all; }
+label { display: block; margin-bottom: 1em; }
+input, textarea { box-sizing: border-box; width: 100%; }
+</style>
+<body data-latest="{{ latest }}" data-id="{{ id }}">
+<p><a href="/">Home</a> | <a href="/view/{{ id }}/response">Set the response</a></p>
+<h1>Requests</h1>
+<label>Send requests to <input id="url" readonly value="{{ url }}"></label>
+<p id="gone" hidden>This URL is gone.</p>
+{% if dropped %}<p>{{ dropped }}</p>{% endif %}
+{% if requests %}
+<table>
+<tr><th>#</th><th>Time</th><th>Method</th><th>Target</th><th>Body bytes</th></tr>
+{% for r in requests %}<tr><td><a href="{{ r.href }}">{{ r.seq }}</a></td><td>{{ r.time }}</td><td>{{ r.method }}</td><td>{{ r.target }}</td><td>{{ r.bytes }}</td></tr>
+{% endfor %}</table>
+{% else %}<p>Nothing yet.</p>{% endif %}
+<script>
+(function () {
+  var page = document.body.dataset;
+  document.getElementById("url").value = location.origin + "/" + page.id;
+  var timer = setInterval(function () {
+    fetch("/view/" + page.id + "/latest", { cache: "no-store" }).then(function (answer) {
+      if (answer.status === 404) {
+        clearInterval(timer);
+        document.getElementById("gone").hidden = false;
+        return null;
+      }
+      return answer.ok ? answer.json() : null;
+    }).then(function (found) {
+      if (found && String(found.latest) !== page.latest) location.reload();
+    }).catch(function () {});
+  }, 2000);
+})();
+</script>
+</body>

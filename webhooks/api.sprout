@@ -1,0 +1,219 @@
+module webhooks.api
+
+# The matcher and the handlers. The store sits in one `Ref`: every handler reads it, computes and
+# writes it back with nothing that parks in between, so each change is atomic
+# (docs/http-stateful-server-v0.md §3). Design: docs/webhooks-v0.md §3.
+
+import stdlib.bytes as bytes
+import stdlib.crypto as crypto
+import stdlib.fs as fs
+import stdlib.http (HttpStatus, InternalServerError500, ServiceUnavailable503, status_code)
+import stdlib.http_server (HttpRequest, HttpServerResponse, response, ok, bad_request, not_found, with_header, see_other, request_method, request_path, request_header, request_body_bytes, header_pairs, form_param)
+import stdlib.string as string
+import stdlib.template (Template, TemplateError, TemplateParseError, TemplateRenderError, compile)
+import stdlib.time as time
+import stdlib.uuid as uuid
+import webhooks.pages as pages
+import webhooks.store as store
+
+export type App (..) = (bins: Ref store.Store, templates: pages.Templates)
+
+export type Target (..) =
+  | Home
+  | New
+  | Capture uuid.Uuid
+  | BinPage uuid.Uuid
+  | RequestPage uuid.Uuid Int
+  | Latest uuid.Uuid
+  | ResponseForm uuid.Uuid
+  | Unknown
+
+export fn new_app(templates: pages.Templates) -> App !{IO} =
+  do
+    bins <- ref_new(store.empty_store)
+    App(bins = bins, templates = templates)
+
+# Reads and compiles the four templates in `dir`. The error names the file.
+export fn load_templates(dir: String) -> Result String pages.Templates !{IO} =
+  do
+    home <- try load_template(`${dir}/home.html`)
+    bin <- try load_template(`${dir}/bin.html`)
+    request <- try load_template(`${dir}/request.html`)
+    form <- try load_template(`${dir}/response.html`)
+    Ok(pages.Templates(home = home, bin = bin, request = request, form = form))
+
+fn load_template(path: String) -> Result String Template !{IO} =
+  match fs.read_text(path) with
+  | Err why -> Err(`cannot read template ${why}`)
+  | Ok source -> result_map_error(bad_template(path, _), compile(source))
+
+fn bad_template(path: String, err: TemplateError) -> String =
+  match err with
+  | TemplateParseError why -> `bad template ${path}: ${why}`
+  | TemplateRenderError why -> `bad template ${path}: ${why}`
+
+# The first path segment decides: a UUID is a capture, anything else is the app's.
+export fn match_target(target: String) -> Target =
+  match string.split("/", path_of(target)) with
+  | ["", ""] -> Home
+  | ["", "new"] -> New
+  | ["", "view", raw | rest] -> maybe_with_default(Unknown, map(view_target(rest, _), uuid.parse(raw)))
+  | ["", first | _] -> maybe_with_default(Unknown, map(Capture, uuid.parse(first)))
+  | _ -> Unknown
+
+fn view_target(rest: List String, id: uuid.Uuid) -> Target =
+  match rest with
+  | [] -> BinPage(id)
+  | ["latest"] -> Latest(id)
+  | ["response"] -> ResponseForm(id)
+  | [number] -> maybe_with_default(Unknown, map(RequestPage(id, _), parse_int(number)))
+  | _ -> Unknown
+
+# The target's path: no query, and an absolute-form target loses its scheme and authority.
+fn path_of(target: String) -> String =
+  match string.split_once("://", path) with
+  | Just (scheme, rest) -> if is_http(scheme) then from_slash(rest) else path
+  | Nothing -> path
+where
+  path = before_query(target)
+
+fn before_query(target: String) -> String =
+  match string.split_once("?", target) with
+  | Just (path, _) -> path
+  | Nothing -> target
+
+fn is_http(scheme: String) -> Bool =
+  string.to_lower_ascii(scheme) == "http" || string.to_lower_ascii(scheme) == "https"
+
+fn from_slash(authority_and_path: String) -> String =
+  match string.split_once("/", authority_and_path) with
+  | Just (_, path) -> "/" ++ path
+  | Nothing -> "/"
+
+export fn respond(app: App, req: HttpRequest) -> HttpServerResponse !{IO} =
+  match (match_target(request_path(req)), request_method(req)) with
+  | (Capture id, _) -> take_capture(id, req, app)
+  | (Home, "GET") -> page(pages.home_page(app.templates))
+  | (New, "POST") -> create_bin(uuid.v4(), app)
+  | (BinPage id, "GET") -> viewed(id, bin_view(request_header("host", req), id, app.templates, _), app)
+  | (RequestPage id seq, "GET") -> viewed(id, request_view(seq, id, app.templates, _), app)
+  | (Latest id, "GET") -> viewed(id, latest, app)
+  | (ResponseForm id, "GET") -> viewed(id, form_view(id, app.templates, _), app)
+  | (ResponseForm id, "POST") -> save_reply(id, req, app)
+  | _ -> not_found("not found")
+
+# `drawn` is the new bin's id, taken before the store is read.
+export fn create_bin(drawn: Result crypto.CryptoError uuid.Uuid, app: App) -> HttpServerResponse !{IO} =
+  match drawn with
+  | Err _ -> response(InternalServerError500, "cannot make a URL")
+  | Ok id -> add_bin(id, app)
+
+fn add_bin(id: uuid.Uuid, app: App) -> HttpServerResponse !{IO} =
+  do
+    now <- time.now_micros()
+    s <- ref_read(app.bins)
+    match store.add_bin(id, now, s) with
+    | Nothing -> response(ServiceUnavailable503, "no free URL, try again later")
+    | Just next ->
+        do
+          ref_write(app.bins, next)
+          see_other(`/view/${id}`)
+
+fn take_capture(id: uuid.Uuid, req: HttpRequest, app: App) -> HttpServerResponse !{IO} =
+  do
+    mono <- time.now_micros()
+    wall <- time.wall_micros()
+    s <- ref_read(app.bins)
+    match store.capture(id, mono, incoming(wall, req), s) with
+    | Nothing -> guarded(gone())
+    | Just (reply, next) ->
+        do
+          ref_write(app.bins, next)
+          guarded(reply_response(reply))
+
+fn incoming(wall_us: Int, req: HttpRequest) -> store.Incoming =
+  store.Incoming(at_us = wall_us, method = request_method(req), target = request_path(req),
+                 headers = header_pairs(req), body = request_body_bytes(req))
+
+fn reply_response(reply: store.BinReply) -> HttpServerResponse =
+  with_header("content-type", reply.content_type, response(reply.status, reply.body))
+
+# A capture's answer is what anyone set, served from the app's own origin. The sandbox runs no
+# script and gives the page an opaque origin (docs/webhooks-v0.md §5).
+fn guarded(resp: HttpServerResponse) -> HttpServerResponse =
+  resp
+    |> with_header("content-security-policy", "sandbox")
+    |> with_header("x-content-type-options", "nosniff")
+
+fn gone() -> HttpServerResponse =
+  not_found("this URL is gone")
+
+# Marks the bin active and answers with `show` of it.
+fn viewed(id: uuid.Uuid, show: store.Bin -> HttpServerResponse, app: App) -> HttpServerResponse !{IO} =
+  do
+    now <- time.now_micros()
+    s <- ref_read(app.bins)
+    match store.touch(id, now, s) with
+    | Nothing -> gone()
+    | Just (bin, next) ->
+        do
+          ref_write(app.bins, next)
+          show(bin)
+
+fn bin_view(host: Maybe String, id: uuid.Uuid, templates: pages.Templates, bin: store.Bin) -> HttpServerResponse =
+  page(pages.bin_page(host, id, bin, templates))
+
+fn request_view(seq: Int, id: uuid.Uuid, templates: pages.Templates, bin: store.Bin) -> HttpServerResponse =
+  match store.find_request(seq, bin) with
+  | Just captured -> page(pages.request_page(id, captured, templates))
+  | Nothing -> not_found("no such request")
+
+fn form_view(id: uuid.Uuid, templates: pages.Templates, bin: store.Bin) -> HttpServerResponse =
+  page(pages.response_page(id, bin.reply, templates))
+
+fn latest(bin: store.Bin) -> HttpServerResponse =
+  with_header("content-type", "application/json",
+              ok("{\"latest\": " ++ int_to_string(store.latest_seq(bin)) ++ "}"))
+
+fn page(rendered: Result String String) -> HttpServerResponse =
+  match rendered with
+  | Ok body -> with_header("content-type", "text/html; charset=utf-8", ok(body))
+  | Err _ -> response(InternalServerError500, "template render error")
+
+# An unknown bin is a 404 whatever the form holds.
+fn save_reply(id: uuid.Uuid, req: HttpRequest, app: App) -> HttpServerResponse !{IO} =
+  match parse_reply(req) with
+  | Err why -> viewed(id, \_ -> bad_request(why), app)
+  | Ok reply -> store_reply(id, reply, app)
+
+fn store_reply(id: uuid.Uuid, reply: store.BinReply, app: App) -> HttpServerResponse !{IO} =
+  do
+    now <- time.now_micros()
+    s <- ref_read(app.bins)
+    match store.set_reply(id, now, reply, s) with
+    | Nothing -> gone()
+    | Just next ->
+        do
+          ref_write(app.bins, next)
+          see_other(`/view/${id}/response`)
+
+fn parse_reply(req: HttpRequest) -> Result String store.BinReply =
+  let Just status = and_then(offered_status, form_param("status", req))
+        else Err("the status must be one from the list")
+      Just content_type = form_param("content_type", req) else Err("the content type is missing")
+      Just body = form_param("body", req) else Err("the body is missing")
+  in checked(store.BinReply(status = status, content_type = content_type, body = body))
+
+fn offered_status(code: String) -> Maybe HttpStatus =
+  find(\status -> int_to_string(status_code(status)) == code, store.offered_statuses)
+
+fn checked(reply: store.BinReply) -> Result String store.BinReply =
+  if !is_content_type(reply.content_type) then
+    Err("the content type must be non-empty, with no control characters")
+  else if string.byte_length(reply.body) > store.max_reply_bytes then
+    Err("the body must be at most 64 KiB")
+  else Ok(reply)
+
+fn is_content_type(raw: String) -> Bool =
+  !string.is_empty(string.trim(raw))
+    && bytes.all_bytes(\byte -> byte >= 32 && byte != 127, bytes.from_string(raw))

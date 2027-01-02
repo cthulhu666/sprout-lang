@@ -1,0 +1,123 @@
+import stdlib.test (Test, expect_true, expect_false, run_tests)
+import stdlib.bytes as bytes
+import stdlib.http (NotFound404)
+import stdlib.string as string
+import stdlib.uuid as uuid
+import webhooks.api as api
+import webhooks.pages as pages
+import webhooks.store as store
+
+# What the pages show, and that nothing a client sends is markup. Design: docs/webhooks-v0.md §4, §5.
+
+let raw_id = "11111111-2222-4333-8444-555555555555"
+
+fn the_id() -> uuid.Uuid =
+  match uuid.parse(raw_id) with
+  | Just u -> u
+  | Nothing -> panic("bad test uuid")
+
+let hostile = "<script>alert(\"x\")</script>"
+
+fn incoming(target: String, body: Bytes) -> store.Incoming =
+  store.Incoming(at_us = 86400000000, method = "PO<ST", target = target,
+                 headers = vec_from_list([("X-<b>", hostile), ("Host", "h")]), body = body)
+
+fn captured(count: Int, req: store.Incoming) -> store.Bin =
+  let made = maybe_with_default(store.empty_store, store.add_bin(the_id(), 0, store.empty_store))
+      filled = range_fold(\ (acc, _) -> one_more(req, acc), made, range_up(1, count))
+  in match store.find_bin(the_id(), filled) with
+     | Just bin -> bin
+     | Nothing -> panic("no bin")
+
+fn one_more(req: store.Incoming, s: store.Store) -> store.Store =
+  match store.capture(the_id(), 0, req, s) with
+  | Just (_, next) -> next
+  | Nothing -> panic("no bin")
+
+fn first_request(bin: store.Bin) -> store.Captured =
+  match store.find_request(1, bin) with
+  | Just c -> c
+  | Nothing -> panic("no request")
+
+fn templates() -> pages.Templates !{IO} =
+  match api.load_templates("webhooks/templates") with
+  | Ok t -> t
+  | Err why -> panic(why)
+
+fn page(rendered: Result String String) -> String =
+  match rendered with
+  | Ok text -> text
+  | Err why -> panic(why)
+
+fn contains(label: String, needle: String, text: String) -> Unit !{Test} =
+  expect_true(label, string.contains(needle, text))
+
+fn lacks(label: String, needle: String, text: String) -> Unit !{Test} =
+  expect_false(label, string.contains(needle, text))
+
+fn request_html(req: store.Incoming, t: pages.Templates) -> String =
+  page(pages.request_page(the_id(), first_request(captured(1, req)), t))
+
+fn check_request_page(t: pages.Templates) -> Unit !{Test} =
+  do
+    let html = request_html(incoming("/x?<q>", bytes.from_string(`plain ${hostile}`)), t)
+    lacks("no script from a header or a body", "<script>alert", html)
+    lacks("no markup from a header name", "<b>", html)
+    lacks("no markup from the method", "PO<ST", html)
+    lacks("no markup from the target", "<q>", html)
+    contains("the header is shown escaped", "X-&lt;b&gt;", html)
+    contains("the body is shown as text", "plain &lt;script&gt;alert(&quot;x&quot;)", html)
+    contains("the capture time", "1970-01-02T00:00:00Z", html)
+    let binary = request_html(incoming("/x", bytes.append(bytes.singleton(255), bytes.from_string("A"))), t)
+    contains("a body that is not UTF-8 is hex", "ff41", binary)
+    contains("and says so", "hex", binary)
+    let nul = request_html(incoming("/x", bytes.append(bytes.singleton(0), bytes.singleton(65))), t)
+    contains("a NUL makes it hex", "0041", nul)
+    contains("a leading newline survives the pre", "<pre>\n\nx</pre>",
+             request_html(incoming("/x", bytes.from_string("\nx")), t))
+
+fn bin_html(host: Maybe String, bin: store.Bin, t: pages.Templates) -> String =
+  page(pages.bin_page(host, the_id(), bin, t))
+
+fn position(needle: String, text: String) -> Int =
+  maybe_with_default(-1, string.find(needle, text))
+
+fn check_bin_page(t: pages.Templates) -> Unit !{Test} =
+  do
+    let html = bin_html(Just("evil\"><script>alert(1)</script>"), captured(2, incoming("/x?<q>", bytes.empty())), t)
+    lacks("no script from Host", "<script>alert", html)
+    lacks("no markup from a target", "<q>", html)
+    lacks("no markup from a method", "PO<ST", html)
+    contains("the URL to copy", `http://evil&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;/${raw_id}`, html)
+    contains("a link to a request", `href="/view/${raw_id}/2"`, html)
+    expect_true("newest first",
+                position(`/view/${raw_id}/2"`, html) < position(`/view/${raw_id}/1"`, html))
+    contains("the number the page was made at", "data-latest=\"2\"", html)
+    contains("the bin it polls", `data-id="${raw_id}"`, html)
+    lacks("no drop to report", "dropped", html)
+    contains("the count of drops", "3 older requests were dropped",
+             bin_html(Nothing, captured(103, incoming("/x", bytes.empty())), t))
+    contains("without Host the path is shown", `value="/${raw_id}"`,
+             bin_html(Nothing, captured(1, incoming("/x", bytes.empty())), t))
+
+fn check_form_page(t: pages.Templates) -> Unit !{Test} =
+  do
+    let reply = store.BinReply(status = NotFound404, content_type = "a\"<b>", body = "\n</textarea><b>")
+    let html = page(pages.response_page(the_id(), reply, t))
+    lacks("no markup from the content type or body", "<b>", html)
+    contains("the type is filled in", "value=\"a&quot;&lt;b&gt;\"", html)
+    contains("the body keeps its first newline", ">\n\n&lt;/textarea&gt;", html)
+    contains("the status is selected", "<option value=\"404\" selected>", html)
+    lacks("only that one", "<option value=\"200\" selected>", html)
+    lacks("no 3xx is offered", "value=\"303\"", html)
+
+fn check_all() -> Unit !{IO, Test} =
+  do
+    t <- templates()
+    check_request_page(t)
+    check_bin_page(t)
+    check_form_page(t)
+    contains("the home page posts to /new", "<form method=\"post\" action=\"/new\">", page(pages.home_page(t)))
+
+fn main() -> Unit !{IO} =
+  run_tests("webhooks.pages", \_ -> check_all())

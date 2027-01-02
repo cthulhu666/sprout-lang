@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Response</title>
+<style>
+body { font-family: sans-serif; max-width: 60em; margin: 2em auto; padding: 0 1em; }
+pre, td, input, textarea { font-family: monospace; }
+pre { background: #f4f4f4; padding: 1em; white-space: pre-wrap; word-break: break-all; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ddd; padding: 0.3em 0.6em; text-align: left; vertical-align: top; word-break: break-all; }
+label { display: block; margin-bottom: 1em; }
+input, textarea { box-sizing: border-box; width: 100%; }
+</style>
+<body>
+<p><a href="/view/{{ id }}">All requests</a></p>
+<h1>Response</h1>
+<p>What the URL answers from now on.</p>
+<form method="post" action="/view/{{ id }}/response">
+<label>Status <select name="status">
+{% for s in statuses %}<option value="{{ s.code }}"{% if s.selected %} selected{% endif %}>{{ s.code }} {{ s.reason }}</option>
+{% endfor %}</select></label>
+<label>Content type <input name="content_type" value="{{ content_type }}"></label>
+<label>Body <textarea name="body" rows="12">
+{{ body }}</textarea></label>
+<button>Save</button>
+</form>
+</body>

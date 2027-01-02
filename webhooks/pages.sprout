@@ -1,0 +1,96 @@
+module webhooks.pages
+
+# What each template is rendered with. Pure. Everything a client sent goes in as text, and the
+# templates escape it: none of them uses `safe`.
+
+import stdlib.bytes as bytes
+import stdlib.hex as hex
+import stdlib.http (HttpStatus, status_code, status_reason)
+import stdlib.json as json
+import stdlib.log (format_iso8601)
+import stdlib.template (Template, TemplateError, TemplateParseError, TemplateRenderError, render)
+import stdlib.uuid (Uuid)
+import webhooks.store as store
+
+export type Templates (..) = (home: Template, bin: Template, request: Template, form: Template)
+
+export fn home_page(templates: Templates) -> Result String String =
+  filled(templates.home, json.object_from_pairs([("title", json.string("Webhook inspector"))]))
+
+# The bin's requests, newest first. `host` is the request's `Host`, for the URL to copy.
+export fn bin_page(host: Maybe String, id: Uuid, bin: store.Bin, templates: Templates) -> Result String String =
+  filled(templates.bin, json.object_from_pairs([
+    ("id", json.string(to_string(id))),
+    ("url", json.string(capture_url(host, id))),
+    ("latest", json.int(store.latest_seq(bin))),
+    ("dropped", json.string(dropped_note(bin.dropped))),
+    ("requests", json.array_from_list(list_map(summary(id, _), store.newest_first(bin))))
+  ]))
+
+export fn request_page(id: Uuid, captured: store.Captured, templates: Templates) -> Result String String =
+  filled(templates.request, json.object_from_pairs([
+    ("id", json.string(to_string(id))),
+    ("seq", json.int(captured.seq)),
+    ("time", json.string(format_iso8601(req.at_us))),
+    ("method", json.string(req.method)),
+    ("target", json.string(req.target)),
+    ("headers", json.array_from_list(list_map(header_row, vec_to_list(req.headers)))),
+    ("form", json.string(form)),
+    ("body", json.string(body))
+  ]))
+where
+  req = captured.request
+  (form, body) = shown_body(req.body)
+
+export fn response_page(id: Uuid, reply: store.BinReply, templates: Templates) -> Result String String =
+  filled(templates.form, json.object_from_pairs([
+    ("id", json.string(to_string(id))),
+    ("statuses", json.array_from_list(list_map(status_option(reply.status, _), store.offered_statuses))),
+    ("content_type", json.string(reply.content_type)),
+    ("body", json.string(reply.body))
+  ]))
+
+fn filled(template: Template, context: json.Json) -> Result String String =
+  result_map_error(render_error_message, render(template, context))
+
+fn render_error_message(err: TemplateError) -> String =
+  match err with
+  | TemplateParseError why -> why
+  | TemplateRenderError why -> why
+
+fn capture_url(host: Maybe String, id: Uuid) -> String =
+  match host with
+  | Just name -> `http://${name}/${id}`
+  | Nothing -> `/${id}`
+
+fn dropped_note(count: Int) -> String =
+  if count == 0 then ""
+  else if count == 1 then "1 older request was dropped"
+  else `${count} older requests were dropped`
+
+fn summary(id: Uuid, captured: store.Captured) -> json.Json =
+  json.object_from_pairs([
+    ("href", json.string(`/view/${id}/${captured.seq}`)),
+    ("seq", json.int(captured.seq)),
+    ("time", json.string(format_iso8601(captured.request.at_us))),
+    ("method", json.string(captured.request.method)),
+    ("target", json.string(captured.request.target)),
+    ("bytes", json.int(bytes.length(captured.request.body)))
+  ])
+
+fn header_row(header: (String, String)) -> json.Json =
+  let (name, value) = header
+  in json.object_from_pairs([("name", json.string(name)), ("value", json.string(value))])
+
+# The body as text when it is UTF-8 with no NUL, and as hex when it is not.
+fn shown_body(body: Bytes) -> (String, String) =
+  match bytes.to_string(body) with
+  | Ok text -> ("text", text)
+  | Err _ -> ("hex", hex.encode(body))
+
+fn status_option(chosen: HttpStatus, status: HttpStatus) -> json.Json =
+  json.object_from_pairs([
+    ("code", json.int(status_code(status))),
+    ("reason", json.string(status_reason(status))),
+    ("selected", json.bool(status_code(status) == status_code(chosen)))
+  ])

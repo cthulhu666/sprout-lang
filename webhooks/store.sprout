@@ -1,0 +1,174 @@
+module webhooks.store
+
+# Bins, the requests they captured, and what is dropped when. Pure: time comes in as an argument,
+# as monotonic microseconds. Design: docs/webhooks-v0.md §4.
+#
+# A bin's `size` is its reply's content type and body plus, for each request, its bytes and the two
+# charges below. Both caps hold after every change, except that the newest request is always kept.
+
+import stdlib.bytes as bytes
+import stdlib.http (HttpStatus, Ok200, Created201, Accepted202, NoContent204, BadRequest400, Unauthorized401, Forbidden403, NotFound404, MethodNotAllowed405, RequestTimeout408, Conflict409, Gone410, ContentTooLarge413, UnprocessableContent422, TooManyRequests429, RequestHeaderFieldsTooLarge431, InternalServerError500, NotImplemented501, BadGateway502, ServiceUnavailable503, GatewayTimeout504)
+import stdlib.string as string
+import stdlib.uuid (Uuid)
+
+# What a capture URL answers.
+export type BinReply (..) = (status: HttpStatus, content_type: String, body: String)
+
+# A request as it arrived. `at_us` is the wall clock, for showing.
+export type Incoming (..) = (at_us: Int, method: String, target: String,
+                             headers: Vec (String, String), body: Bytes)
+
+# `seq` counts from 1 and never repeats in a bin.
+export type Captured (..) = (seq: Int, size: Int, request: Incoming)
+
+# `requests` is keyed by `seq`, so the least key is the oldest. `active_us` is the monotonic time of
+# the last capture, view or poll.
+export type Bin (..) = (reply: BinReply, requests: Dict Int Captured, size: Int, next_seq: Int,
+                        dropped: Int, active_us: Int)
+
+export wrap Store = Dict Uuid Bin
+
+export let max_requests = 100
+
+export let max_bin_bytes = 1048576
+
+export let max_bins = 100
+
+export let max_reply_bytes = 65536
+
+# What a header line and a request cost in memory beyond their bytes (docs/webhooks-v0.md §4).
+export let header_charge = 96
+
+export let request_charge = 384
+
+# Idle this long a bin is abandoned: with nothing ever captured, and otherwise.
+let empty_idle_us = 600000000
+
+let used_idle_us = 86400000000
+
+# The 2xx, 4xx and 5xx of `HttpStatus`. A 3xx would need a `Location`.
+export let offered_statuses = [
+  Ok200, Created201, Accepted202, NoContent204, BadRequest400, Unauthorized401, Forbidden403,
+  NotFound404, MethodNotAllowed405, RequestTimeout408, Conflict409, Gone410, ContentTooLarge413,
+  UnprocessableContent422, TooManyRequests429, RequestHeaderFieldsTooLarge431,
+  InternalServerError500, NotImplemented501, BadGateway502, ServiceUnavailable503, GatewayTimeout504
+]
+
+export let empty_store = Store(dict_empty())
+
+export fn bin_count(s: Store) -> Int =
+  match s with
+  | Store bins -> dict_size(bins)
+
+export fn find_bin(id: Uuid, s: Store) -> Maybe Bin =
+  match s with
+  | Store bins -> dict_get(id, bins)
+
+# Nothing when the store is full and no bin is abandoned.
+export fn add_bin(id: Uuid, now_us: Int, s: Store) -> Maybe Store =
+  match s with
+  | Store bins -> map(with_new_bin(id, now_us, _), with_room(now_us, bins))
+
+fn with_new_bin(id: Uuid, now_us: Int, bins: Dict Uuid Bin) -> Store =
+  Store(dict_set(id, new_bin(now_us), bins))
+
+fn new_bin(now_us: Int) -> Bin =
+  Bin(reply = reply, requests = dict_empty(), size = reply_size(reply), next_seq = 1, dropped = 0,
+      active_us = now_us)
+where
+  reply = BinReply(status = Ok200, content_type = "text/plain", body = "")
+
+# `bins` with a place for one more: below the cap as it is, at the cap less one abandoned bin.
+fn with_room(now_us: Int, bins: Dict Uuid Bin) -> Maybe (Dict Uuid Bin) =
+  if dict_size(bins) < max_bins then Just(bins)
+  else map(dict_remove(_, bins), abandoned(now_us, dict_entries(bins)))
+
+# A bin that never captured goes before any that did; within a kind, the longest idle.
+fn abandoned(now_us: Int, bins: Vec (Uuid, Bin)) -> Maybe Uuid =
+  match longest_idle(vec_filter(unused_since(now_us - empty_idle_us, _), bins)) with
+  | Just id -> Just(id)
+  | Nothing -> longest_idle(vec_filter(idle_since(now_us - used_idle_us, _), bins))
+
+fn idle_since(cutoff_us: Int, entry: (Uuid, Bin)) -> Bool =
+  let (_, bin) = entry
+  in bin.active_us <= cutoff_us
+
+fn unused_since(cutoff_us: Int, entry: (Uuid, Bin)) -> Bool =
+  let (_, bin) = entry
+  in bin.next_seq == 1 && bin.active_us <= cutoff_us
+
+fn longest_idle(candidates: Vec (Uuid, Bin)) -> Maybe Uuid =
+  map(entry_id, vec_fold(older, Nothing, candidates))
+
+fn entry_id(entry: (Uuid, Bin)) -> Uuid =
+  let (id, _) = entry
+  in id
+
+fn older(best: Maybe (Uuid, Bin), entry: (Uuid, Bin)) -> Maybe (Uuid, Bin) =
+  let Just(_, held) = best else Just(entry)
+      (_, bin) = entry
+  in if bin.active_us < held.active_us then Just(entry) else best
+
+# The bin's reply, and the store with `req` in the bin. Nothing for an unknown bin.
+export fn capture(id: Uuid, now_us: Int, req: Incoming, s: Store) -> Maybe (BinReply, Store) =
+  match s with
+  | Store bins ->
+      let Just bin = dict_get(id, bins) else Nothing
+      in Just((bin.reply, Store(dict_set(id, with_request(now_us, req, bin), bins))))
+
+fn with_request(now_us: Int, req: Incoming, bin: Bin) -> Bin =
+  trimmed(bin with (requests = dict_set(bin.next_seq, entry, bin.requests), size = bin.size + entry.size,
+                    next_seq = bin.next_seq + 1, active_us = now_us))
+where
+  entry = Captured(seq = bin.next_seq, size = request_size(req), request = req)
+
+fn request_size(req: Incoming) -> Int =
+  vec_fold(\ (total, header) -> total + header_size(header), unheaded, req.headers)
+where
+  unheaded = request_charge + string.byte_length(req.method) + string.byte_length(req.target)
+               + bytes.length(req.body)
+
+fn header_size(header: (String, String)) -> Int =
+  let (name, value) = header
+  in header_charge + string.byte_length(name) + string.byte_length(value)
+
+fn reply_size(reply: BinReply) -> Int =
+  string.byte_length(reply.content_type) + string.byte_length(reply.body)
+
+# Drops the oldest requests until both caps hold. The newest stays, however large.
+fn trimmed(bin: Bin) -> Bin =
+  if dict_size(bin.requests) <= 1
+     || (dict_size(bin.requests) <= max_requests && bin.size <= max_bin_bytes) then bin
+  else
+    match dict_min_entry(bin.requests) with
+    | Nothing -> bin
+    | Just (seq, oldest) ->
+        trimmed(bin with (requests = dict_remove(seq, bin.requests), size = bin.size - oldest.size,
+                          dropped = bin.dropped + 1))
+
+# A view or a poll: the bin, and the store with it marked active. Nothing for an unknown bin.
+export fn touch(id: Uuid, now_us: Int, s: Store) -> Maybe (Bin, Store) =
+  match s with
+  | Store bins ->
+      let Just bin = dict_get(id, bins) else Nothing
+          seen = bin with (active_us = now_us)
+      in Just((seen, Store(dict_set(id, seen, bins))))
+
+# Nothing for an unknown bin.
+export fn set_reply(id: Uuid, now_us: Int, reply: BinReply, s: Store) -> Maybe Store =
+  match s with
+  | Store bins ->
+      let Just bin = dict_get(id, bins) else Nothing
+          size = bin.size - reply_size(bin.reply) + reply_size(reply)
+          next = trimmed(bin with (reply = reply, size = size, active_us = now_us))
+      in Just(Store(dict_set(id, next, bins)))
+
+export fn newest_first(bin: Bin) -> List Captured =
+  list_reverse(vec_to_list(dict_values(bin.requests)))
+
+export fn find_request(seq: Int, bin: Bin) -> Maybe Captured =
+  dict_get(seq, bin.requests)
+
+# 0 before the first capture.
+export fn latest_seq(bin: Bin) -> Int =
+  bin.next_seq - 1
