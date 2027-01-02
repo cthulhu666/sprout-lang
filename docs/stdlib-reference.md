@@ -697,6 +697,7 @@ Experimental HTTP server helpers (in `stdlib/http_server.sprout`):
 - `request_body_bytes(req) -> Bytes` — the body exactly as it arrived, byte for byte; total
 - `request_body(req) -> Result Utf8Error String` — the body decoded as UTF-8. A `Result` because an HTTP body is a byte sequence and nothing guarantees it is text (a PNG upload, a protobuf message, or a `Content-Length` cutting a character in half all reach a handler legitimately). Follows Go (`Body io.ReadCloser`), ASGI (`body` is a byte string) and Jakarta Servlet (`getInputStream` binary / `getReader` character) in treating bytes as the primitive. The body is fully **buffered** and capped by `max_body_bytes`, so binary payloads work up to that cap — not large file uploads, which need streaming
 - `request_header(name, req) -> Maybe String`
+- `header_pairs(req) -> Vec (String, String)` — every header line in the order received, the name as sent and the value trimmed. Repeats stay apart, where `request_header` folds them. Cut from the kept header block on each call
 - Every `serve*` (`serve`, `serve_n`, `serve_pooled` and their `_with` forms) takes a listener the caller has bound with `net.listen_on` or `net.listen_local`, so a bind failure is the caller's `Err`
 - `serve(listener, handler) -> Unit !{IO}` — `serve_n` with no connection limit; never returns in normal
   operation. `serve_with(config, listener, handler)` and

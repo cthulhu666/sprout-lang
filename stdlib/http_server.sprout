@@ -29,7 +29,12 @@ export type HttpRequest =
 # buffer against). Filed in BACKLOG; a streaming API would yield `Bytes` chunks, so this type is on
 # the path to it rather than in its way.
 type HttpRequestMeta =
-  | HttpRequestMeta String (Dict String String) Bytes
+  | HttpRequestMeta String Headers Bytes
+
+# `by_name` is the folded lookup: lowercase names, one value each. `block` is the text it was parsed
+# from, kept because folding loses order, case and repeats. `header_pairs` cuts it on demand, so a
+# request nobody lists pays only for holding it: docs/http-header-pairs-v0.md.
+type Headers = (by_name: Dict String String, block: String)
 
 # Headers in the order the handler set them, a name possibly repeated (`add_header`). Cookies are
 # kept apart and typed, so `with_cookie` replaces one by name and only `render` turns one into text.
@@ -214,10 +219,12 @@ fn has_bare_terminator(line: String) -> Bool =
 # ` Content-Length: 5` and `X Y: 1` as headers that a stricter proxy in front refuses or ignores
 # (RFC 9112 §5.1, §5.2), so the two framed the body differently. `is_token` is a byte scan, so
 # this stays linear; `string.char_at` is per codepoint.
+#
+# The name keeps the case it was sent in; `fold_header` lowercases it for lookup.
 fn parse_header_pair(pair: (String, String)) -> Maybe (String, String) =
   match pair with
   | (name, value) ->
-      if is_token(name) then Just((string.to_lower_ascii(name), string.trim(value)))
+      if is_token(name) then Just((name, string.trim(value)))
       else Nothing
 
 fn parse_header_line(raw: String) -> Maybe (String, String) =
@@ -261,13 +268,14 @@ fn parse_header_lines(lines: Vec String, index: Int, total: Int, headers: Dict S
 #     survive and `cookie_pairs`' first-wins lookup still prefers the earlier one.
 #
 # Every other field keeps the last-wins fold, and that IS lossy for a comma-list header sent as
-# repeats. Not a framing hazard; fixing it needs a list-valued header API (BACKLOG §2).
+# repeats. Not a framing hazard; `header_pairs` has every line.
 fn fold_header(pair: (String, String), headers: Dict String String) -> ServerResult (Dict String String) =
-  match pair with
-  | (name, value) ->
-      match dict_get(name, headers) with
-      | Nothing -> Ok(dict_set(name, value, headers))
-      | Just prior -> fold_repeat(name, value, prior, headers)
+  match dict_get(name, headers) with
+  | Nothing -> Ok(dict_set(name, value, headers))
+  | Just prior -> fold_repeat(name, value, prior, headers)
+where
+  (sent, value) = pair
+  name = string.to_lower_ascii(sent)
 
 fn fold_repeat(name: String, value: String, prior: String, headers: Dict String String) -> ServerResult (Dict String String) =
   if name == "host" then Err(HttpInvalidRequest("duplicate Host header"))
@@ -277,10 +285,11 @@ fn fold_repeat(name: String, value: String, prior: String, headers: Dict String 
   else if name == "cookie" then Ok(dict_set(name, prior ++ "; " ++ value, headers))
   else Ok(dict_set(name, value, headers))
 
-fn parse_headers(raw: String) -> ServerResult (Dict String String) =
+fn parse_headers(raw: String) -> ServerResult Headers =
   do
     lines <- split_header_lines(raw)
-    parse_header_lines(lines, 0, vec_length(lines), dict_empty())
+    by_name <- parse_header_lines(lines, 0, vec_length(lines), dict_empty())
+    Ok(Headers(by_name = by_name, block = raw))
 
 # How many bytes of body this message has, or why it cannot be framed at all. ONE place decides it,
 # and `Transfer-Encoding` is consulted FIRST — that ordering is RFC 9112 §6.3's ("the Transfer-Encoding
@@ -320,7 +329,7 @@ fn parse_content_length(headers: Dict String String) -> ServerResult Int =
 # terminator ends at byte `body_start`. Both are cut at ASCII CRLFs, so decoding the two pieces
 # accepts exactly the blocks that decoding the whole would. A header-less request has an inverted
 # header window, which slices to empty.
-fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (RequestLine, Dict String String, Int) =
+fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (RequestLine, Headers, Int) =
   match bytes.find_from(crlf(), start, raw) with
   | Nothing -> Err(HttpInvalidRequest("missing request line terminator"))
   | Just line_end ->
@@ -329,10 +338,10 @@ fn request_head(raw: Bytes, start: Int, body_start: Int) -> ServerResult (Reques
         block <- decode_header_block(bytes.slice_between(line_end + 2, body_start - 4, raw))
         req <- result_from_maybe(HttpInvalidRequest("invalid request line"), parse_request_line(line))
         headers <- parse_headers(block)
-        content_length <- parse_body_framing(headers)
+        content_length <- parse_body_framing(headers.by_name)
         Ok((req, headers, content_length))
 
-fn build_request(req: RequestLine, headers: Dict String String, body: Bytes) -> HttpRequest =
+fn build_request(req: RequestLine, headers: Headers, body: Bytes) -> HttpRequest =
   match req with
   | RequestLine method pv ->
       match pv with
@@ -341,7 +350,7 @@ fn build_request(req: RequestLine, headers: Dict String String, body: Bytes) -> 
 # The request, once `raw` holds its whole body; Nothing while it does not. `Content-Length` counts
 # bytes, and bytes past it belong to the next request. The body stays Bytes, so a count that splits
 # a codepoint parses here and fails in `request_body`.
-fn complete_request(raw: Bytes, body_start: Int, head: (RequestLine, Dict String String, Int)) -> Maybe HttpRequest =
+fn complete_request(raw: Bytes, body_start: Int, head: (RequestLine, Headers, Int)) -> Maybe HttpRequest =
   if bytes.length(raw) - body_start >= content_length then
     Just(build_request(req, headers, bytes.slice(body_start, content_length, raw)))
   else Nothing
@@ -560,7 +569,7 @@ fn read_remaining_body(conn: borrowing TcpConnection, parts: List Builder, remai
 # charged for however long the headers took, and a client that stalls after its headers must still
 # be cut off.
 fn continue_read_request(conn: borrowing TcpConnection, raw: Bytes, body_start: Int,
-                         prefix: (RequestLine, Dict String String, Int), config: ServerConfig) -> ServerResult (HttpRequest, (Bytes, Int)) !{IO} =
+                         prefix: (RequestLine, Headers, Int), config: ServerConfig) -> ServerResult (HttpRequest, (Bytes, Int)) !{IO} =
   if content_length > config.max_body_bytes then Err(HttpBodyTooLarge)
   else
     match complete_request(raw, body_start, prefix) with
@@ -875,7 +884,17 @@ export fn request_header(name: String, req: HttpRequest) -> Maybe String =
   match req with
   | HttpRequest _ _ meta ->
       match meta with
-      | HttpRequestMeta _ headers _ -> dict_get(string.to_lower_ascii(name), headers)
+      | HttpRequestMeta _ headers _ -> dict_get(string.to_lower_ascii(name), headers.by_name)
+
+# Every header line in the order received: the name as sent, the value trimmed. Repeats stay apart,
+# where `request_header` folds them. A line that is no pair cannot be here, since `parse_headers`
+# refuses the request, so the filter drops only the empty text of a header-less block.
+export fn header_pairs(req: HttpRequest) -> Vec (String, String) =
+  match req with
+  | HttpRequest _ _ meta ->
+      match meta with
+      | HttpRequestMeta _ headers _ ->
+          vec_from_list(list_filter_map(parse_header_line, string.split("\r\n", headers.block)))
 
 # --- Request params (low-level, lossless) --------------------------------------
 # Params are derived on demand from the already-parsed request (mirroring
