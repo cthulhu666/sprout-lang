@@ -790,8 +790,8 @@ where noted) instead of guessing:
 
 Two other repeats are joined rather than folded: `Connection` with `", "`, so a `close` on any line
 survives, and `Cookie` with `"; "` (see above). Every other repeated header still folds last-wins,
-which is lossy for a comma-list header sent as repeats. That is a known limitation awaiting a
-list-valued header API, not a framing hazard.
+which is lossy for a comma-list header sent as repeats. `header_pairs` returns every line; a lookup of
+all values by name is still open (`BACKLOG.md` §2). Neither is a framing hazard.
 
 On the response side, CR and LF in a header **name or value** are replaced with spaces before the
 header reaches the wire (Go's `headerNewlineToSpace`). Without it, a handler putting request-derived
