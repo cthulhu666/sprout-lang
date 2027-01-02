@@ -183,9 +183,12 @@ The stateful session externs are declared in `stdlib.compiler` and are private t
   that need no child process are answered as usual. `just analysis-cancel-smoke` checks this.
 - The first eval needs the C runtime as object files. The service compiles them with clang and
   keeps them in `$XDG_CACHE_HOME/sprout/runtime-objs`, or `~/.cache/sprout/runtime-objs`, so later
-  sessions skip that compile. An entry is keyed by the content of the `.c` and `.h` files in
-  `runtime/` and by `clang --version`, and is checked against a digest before use; the 8 newest are
-  kept. Without a usable cache dir the runtime is compiled once per session. The dir is safe to delete.
+  sessions skip that compile. An entry is keyed by the preprocessed `runtime/*.c` (so by every
+  header they include, and the predefined macros), by `clang --version` and by the optimisation
+  flag, and is checked against a digest before use. The service creates its cache dirs with mode
+  0700, and does not use a cache dir that another user owns, or that group or others can write to;
+  it says so on stderr and compiles. The 8 most recently used entries are kept. Without a usable
+  cache dir the runtime is compiled once per session. The dir is safe to delete.
 
 Native TCP listener and connection handle tables now reuse closed slots, so long-running native servers no longer fail after a fixed total number of accepted connections.
 

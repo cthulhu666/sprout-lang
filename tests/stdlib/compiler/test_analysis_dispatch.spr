@@ -19,7 +19,7 @@ fn reply(state: svc.StartupState, line: String) -> String !{IO} =
 fn main() -> Unit !{IO} =
   do
     t <- new_state()
-    state <- svc.build_startup_state("")
+    state <- svc.build_startup_state("", Nothing)
     a <- reply(state, "{\"op\":\"declared_names_in_source\",\"module_source\":\"fn f() -> Int = 1\"}")
     assert_eq(t, "a source op runs on the request's module_source", a,
               "{\"ok\":true,\"value\":[\"f\"]}")

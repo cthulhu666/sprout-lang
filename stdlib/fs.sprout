@@ -271,22 +271,30 @@ fn read_dir_go(dir: String, names: List String, acc: List (String, Entry))
 # mkdir in C: the interesting part is the "already there is fine" rule, and
 # here it is one readable branch that the test suite can reach.
 export fn make_dir_all(p: String) -> Result FsError Unit !{IO} =
-  make_dir_all_go(if path.is_absolute(p) then "/" else "", path.split(p))
+  make_dir_all_mode(mode_rwx_all, p)
 
-fn make_dir_all_go(prefix: String, comps: List String) -> Result FsError Unit !{IO} =
+# `make_dir_all`, with each level it creates owner-only: the mode is at most 0700, since the umask
+# only clears bits. A level that is there already is left as it is.
+export fn make_private_dir_all(p: String) -> Result FsError Unit !{IO} =
+  make_dir_all_mode(mode_rwx_owner, p)
+
+fn make_dir_all_mode(mode: Int, p: String) -> Result FsError Unit !{IO} =
+  make_dir_all_go(mode, if path.is_absolute(p) then "/" else "", path.split(p))
+
+fn make_dir_all_go(mode: Int, prefix: String, comps: List String) -> Result FsError Unit !{IO} =
   match comps with
   | Nil -> Ok(())
   | Cons c rest ->
-      match make_dir_step(path.join(prefix, c)) with
+      match make_dir_step(mode, path.join(prefix, c)) with
       | Err e -> Err(e)
-      | Ok _ -> make_dir_all_go(path.join(prefix, c), rest)
+      | Ok _ -> make_dir_all_go(mode, path.join(prefix, c), rest)
 
 # `FsAlreadyExists` is success here, but only for a directory: a REGULAR FILE
 # sitting where a parent directory should go is a real failure, and reporting it
 # as `FsNotADirectory` says so instead of letting the next level fail with a
 # confusing error about a path the caller never named.
-fn make_dir_step(p: String) -> Result FsError Unit !{IO} =
-  match fs_make_dir(p, mode_rwx_all) with
+fn make_dir_step(mode: Int, p: String) -> Result FsError Unit !{IO} =
+  match fs_make_dir(p, mode) with
   | Ok _ -> Ok(())
   | Err e ->
       match e with

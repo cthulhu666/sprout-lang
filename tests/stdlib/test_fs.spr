@@ -107,6 +107,10 @@ fn long_listing(dir: String) -> String !{IO} =
   | Err _ -> ""
   | Ok r -> process.proc_stdout_or(r, "")
 
+# The type and permission bits of `dir`, without a trailing ACL or SELinux mark.
+fn mode_of(dir: String) -> String !{IO} =
+  string.take(10, long_listing(dir))
+
 fn main() -> Unit !{IO} =
   do
     state <- new_state()
@@ -317,6 +321,21 @@ fn main() -> Unit !{IO} =
     assert_eq(state, "make_dir creates a directory under a temp dir",
       outcome(fs.make_dir(plain)), "ok")
     assert_eq(state, "the make_dir directory exists", kind_of(fs.stat(plain)), "dir")
+
+    # `make_private_dir_all`: what it creates is owner-only, what was there is left as it was.
+    let shared = temp_a ++ "/shared"
+    assert_eq(state, "make a dir with the default mode", outcome(fs.make_dir(shared)), "ok")
+    let shared_before = mode_of(shared)
+    assert_eq(state, "make_private_dir_all creates a nested tree",
+      outcome(fs.make_private_dir_all(shared ++ "/one/two")), "ok")
+    assert_true(state, "make_private_dir_all creates each level owner-only",
+      mode_of(shared ++ "/one") == "drwx------" && mode_of(shared ++ "/one/two") == "drwx------")
+    assert_eq(state, "make_private_dir_all leaves an existing level as it is", mode_of(shared), shared_before)
+    assert_eq(state, "make_private_dir_all over an existing tree succeeds",
+      outcome(fs.make_private_dir_all(shared ++ "/one/two")), "ok")
+    assert_eq(state, "write a file to block a level", text_outcome(fs.write_text(shared ++ "/file", "")), "ok")
+    assert_eq(state, "make_private_dir_all refuses to treat a file as a parent directory",
+      outcome(fs.make_private_dir_all(shared ++ "/file/under")), "not_a_directory")
 
     assert_eq(state, "remove_dir_all clears the first temp dir", outcome(fs.remove_dir_all(temp_a)), "ok")
     assert_eq(state, "remove_dir_all clears the second temp dir", outcome(fs.remove_dir_all(temp_b)), "ok")

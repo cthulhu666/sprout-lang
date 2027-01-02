@@ -515,9 +515,11 @@ deprecated.
   The mode is at most 0700 (owner only). A name clash retries with a fresh name, up to 8 times.
   `prefix` must not contain `/` (`FsInvalidPath`). The caller removes the directory with
   `remove_dir_all`.
-- `make_dir(p)` / `make_dir_all(p)` / `remove(p)` / `remove_dir_all(p)` /
-  `rename(from, to)` — all `-> Result FsError Unit !{IO}`. `make_dir_all`
-  succeeds when the tree already exists; `remove` on a non-empty directory is
+- `make_dir(p)` / `make_dir_all(p)` / `make_private_dir_all(p)` / `remove(p)` /
+  `remove_dir_all(p)` / `rename(from, to)` — all `-> Result FsError Unit !{IO}`. `make_dir_all`
+  succeeds when the tree already exists. `make_private_dir_all` is `make_dir_all` with each level
+  it creates at mode at most 0700 (owner only); a level that already exists keeps its mode.
+  `remove` on a non-empty directory is
   `FsDirectoryNotEmpty`, and `remove_dir_all` is what recurses.
 - `read_dir(dir) -> Result FsError (List (String, Entry)) !{IO}` — names paired
   with metadata, using `symlink_stat`. An entry that disappears between the

@@ -13,7 +13,8 @@
 # Requests are answered on the service's main task, whose root pool is larger than a forked
 # task's: one case sends a source big enough to need it.
 #
-# Each case runs `sproutd --analysis-service` with a private TMPDIR. Nothing under `just test`
+# Each case runs `sproutd --analysis-service` with a private TMPDIR, and all of them with a runtime
+# object cache of the script's own. Nothing under `just test`
 # starts the service as a process, hence a script.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,7 +84,8 @@ start_service() {
   TMP="$WORK/$CASE/tmp"
   OUT="$WORK/$CASE/out"
   mkdir -p "$TMP"
-  local run=(env TMPDIR="$TMP" PATH="${CASE_PATH:-$PATH}" "$SPROUTD" --analysis-service "$STDLIB")
+  local run=(env TMPDIR="$TMP" XDG_CACHE_HOME="$WORK/cache" PATH="${CASE_PATH:-$PATH}"
+    "$SPROUTD" --analysis-service "$STDLIB")
   case "$2" in
     file)
       printf '%s\n' "$3" > "$WORK/$CASE/in"

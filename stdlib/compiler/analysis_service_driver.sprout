@@ -23,6 +23,7 @@ import stdlib.fs as fs
 import stdlib.fs.path as fspath
 import stdlib.env as env
 import stdlib.crypto as crypto
+import stdlib.time as time
 
 # ---------------------------------------------------------------------------
 # Header stripping is source.strip_headers (line-preserving): stripped lines
@@ -670,37 +671,42 @@ type Scratch = (dir: String, token: String, objects: Ref (Maybe RuntimeObjects))
 # (newest first), and turn `back` into `front` when `front` runs out.
 type Intake = (channel: Maybe (chan.Chan Event), stopped: Bool, front: List Request, back: List Request)
 
-export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake) (Ref (Maybe target.TargetArg))
+export type StartupState = StartupState String bundler.LoadEnv (Ref (Dict String SessionState)) (Ref Int) (Ref (Maybe Scratch)) (Ref Intake) (Ref (Maybe target.TargetArg)) (Maybe String)
   # stdlib_root, cache, sessions, next_session_id, scratch dir (`Nothing` = not yet made), intake,
-  # the host target eval classifies by-value struct calls for (`Nothing` until the first eval asks)
+  # the host target eval classifies by-value struct calls for (`Nothing` until the first eval asks),
+  # the root of the runtime object cache (`Nothing` = no cache)
 
 fn state_stdlib_root(state: StartupState) -> String =
   match state with
-  | StartupState root _ _ _ _ _ _ -> root
+  | StartupState root _ _ _ _ _ _ _ -> root
 
 fn state_cache(state: StartupState) -> bundler.LoadEnv =
   match state with
-  | StartupState _ cache _ _ _ _ _ -> cache
+  | StartupState _ cache _ _ _ _ _ _ -> cache
 
 fn state_sessions(state: StartupState) -> Ref (Dict String SessionState) =
   match state with
-  | StartupState _ _ sessions _ _ _ _ -> sessions
+  | StartupState _ _ sessions _ _ _ _ _ -> sessions
 
 fn state_next_id(state: StartupState) -> Ref Int =
   match state with
-  | StartupState _ _ _ next_id _ _ _ -> next_id
+  | StartupState _ _ _ next_id _ _ _ _ -> next_id
 
 fn state_scratch_ref(state: StartupState) -> Ref (Maybe Scratch) =
   match state with
-  | StartupState _ _ _ _ scratch _ _ -> scratch
+  | StartupState _ _ _ _ scratch _ _ _ -> scratch
 
 fn state_intake_ref(state: StartupState) -> Ref Intake =
   match state with
-  | StartupState _ _ _ _ _ intake _ -> intake
+  | StartupState _ _ _ _ _ intake _ _ -> intake
 
 fn state_target_ref(state: StartupState) -> Ref (Maybe target.TargetArg) =
   match state with
-  | StartupState _ _ _ _ _ _ tgt -> tgt
+  | StartupState _ _ _ _ _ _ tgt _ -> tgt
+
+fn state_cache_root(state: StartupState) -> Maybe String =
+  match state with
+  | StartupState _ _ _ _ _ _ _ cache_root -> cache_root
 
 # The host target, found on the first eval and kept: a session that only checks never runs clang.
 fn state_target(state: StartupState) -> target.TargetArg !{IO} =
@@ -719,8 +725,9 @@ export fn new_intake() -> Ref Intake !{IO} =
 
 # Create the persistent service state. Runtime object compilation is deferred to
 # first eval so the service starts (and answers diagnostics/type-of/hover) even
-# when clang is not on PATH.
-export fn build_startup_state(stdlib_root: String) -> StartupState !{IO} =
+# when clang is not on PATH. Compiled runtime objects are kept between sessions under `cache_root`
+# (`runtime_cache_root`); with `Nothing` each scratch dir compiles its own.
+export fn build_startup_state(stdlib_root: String, cache_root: Maybe String) -> StartupState !{IO} =
   do
     load_env <- bundler.new_load_env()
     sessions <- ref_new(dict_empty())
@@ -728,7 +735,7 @@ export fn build_startup_state(stdlib_root: String) -> StartupState !{IO} =
     scratch_ref <- ref_new(Nothing)
     intake_ref <- new_intake()
     target_ref <- ref_new(Nothing)
-    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref, target_ref)
+    StartupState(stdlib_root, load_env, sessions, next_id, scratch_ref, intake_ref, target_ref, cache_root)
 
 # The scratch dir's path, "" while none has been made.
 export fn scratch_dir_of(state: StartupState) -> String !{IO} =
@@ -909,10 +916,14 @@ fn run_child(intake: Ref Intake, prefix: String, argv: List String) -> Result St
         else task.with_scope(\scope -> watch_child(scope, intake, events, prefix, argv))
 
 # Runs `argv`: `Ok` on exit 0, else `Err` with `prefix` and the reason (the error, or the stderr).
-fn run_checked(intake: Ref Intake, prefix: String, argv: List String) -> Result String Unit !{IO} =
+fn run_succeeding(intake: Ref Intake, prefix: String, argv: List String) -> Result String process.ProcResult !{IO} =
   let result = try run_child(intake, prefix, argv)
-  in if process.proc_ok(result) then Ok(())
+  in if process.proc_ok(result) then Ok(result)
      else Err(prefix ++ ": " ++ process.proc_stderr_or(result, "<stderr was not valid UTF-8>"))
+
+# `run_succeeding` for a child whose output is not used.
+fn run_checked(intake: Ref Intake, prefix: String, argv: List String) -> Result String Unit !{IO} =
+  result_map(\_ -> (), run_succeeding(intake, prefix, argv))
 
 fn fs_failure(prefix: String, r: Result fs.FsError a) -> Result String a =
   result_map_error(\e -> prefix ++ ": " ++ fs.fs_error_message(e), r)
@@ -972,13 +983,19 @@ fn runtime_fingerprint(rt_dir: String, c_names: List String) -> Result String St
 
 # ---------------------------------------------------------------------------
 # The runtime object cache, shared by every service of the user. An entry is the directory
-# `<cache root>/<key>`: the objects, and a `digest` file that hashes them. A service copies an
-# entry into its own scratch dir and links the copy. The cache only saves time: when it cannot be
-# read or written, the runtime is compiled as if there were none.
+# `<cache root>/<key>`: the objects, a `digest` file that hashes them, and a `used` file whose
+# mtime is the last use. A service copies an entry into its own scratch dir and links the copy. The
+# cache only saves time: when it cannot be read or written, the runtime is compiled as if there
+# were none.
 
 let max_cache_entries: Int = 8
 
 let cache_digest_name: String = "digest"
+
+let cache_used_name: String = "used"
+
+# A staging dir this old was left by a service that died while storing.
+let stale_staging_seconds: Int = 3600
 
 # The cache dir under `$XDG_CACHE_HOME`, else under `$HOME/.cache`. An unset, empty or relative
 # value is ignored, as the XDG spec asks. `Nothing` means no cache; a shared temp dir is no
@@ -998,64 +1015,162 @@ fn absolute_dir(value: Maybe String) -> Maybe String =
 fn env_text(name: String) -> Maybe String !{IO} =
   result_with_default(Nothing, env.get(name))
 
-# The entry for these sources: they, the compiler and its flags decide what the objects are.
-# `clang --version` names the version, the target and the install dir. `Nothing` when there is no
-# cache or clang does not answer.
-fn cache_entry(intake: Ref Intake, cache_root: Maybe String, fingerprint: String) -> Maybe String !{IO} =
-  let Just root = cache_root else Nothing
-      Ok r = run_child(intake, "clang --version", ["clang", "--version"]) else Nothing
-      version = process.proc_stdout_or(r, "")
-      key = files_digest([("sources", bytes.from_string(fingerprint)),
-                          ("clang", bytes.from_string(version)),
-                          ("flags", bytes.from_string(runtime_opt_flag))])
-  in if process.proc_ok(r) && version != "" then Just(fspath.join(root, key)) else Nothing
+fn report_cache(message: String) -> Unit !{IO} =
+  eprint("analysis service: runtime object cache: " ++ message)
 
-# Copy the entry's objects into `objs_dir`. False when there is no entry, or its objects are not
-# the ones its digest was made from.
-fn restore_objects(entry: String, o_names: List String, objs_dir: String) -> Bool !{IO} =
+# Makes the cache root, owner-only where it is new, and checks that it is a directory of this user
+# that group and others cannot write to: the objects in it are linked and run.
+fn private_cache_root(intake: Ref Intake, root: String) -> Result String Unit !{IO} =
+  let _ = try result_map_error(\e -> fs.fs_error_message(e), fs.make_private_dir_all(root))
+      id = try run_succeeding(intake, "id", ["id", "-u"])
+      uid = string.trim(process.proc_stdout_or(id, ""))
+      found = try run_succeeding(intake, "find",
+                ["find", root, "-prune", "-type", "d", "-user", uid, "!", "-perm", "-020", "!", "-perm", "-002"])
+  in if process.proc_stdout_or(found, "") == root ++ "\n" then Ok(())
+     else Err(root ++ " is not used: it must be a directory of this user that group and others cannot write to")
+
+# The entry under `root` for these sources: the preprocessed runtime, the compiler and its flags
+# decide what the objects are. Preprocessing takes in what the sources include, libc and `CPATH`
+# headers too; `-dD` keeps the predefined macros, so target features and the deployment version
+# count as well. `clang --version` names the version, the target and the install dir. `Nothing`
+# when clang does not answer.
+fn entry_under(intake: Ref Intake, root: String, rt_dir: String, c_names: List String) -> Maybe String !{IO} =
+  let preprocess = concat_all([["clang", "-E", "-P", "-dD", runtime_opt_flag], list_map(fspath.join(rt_dir, _), c_names)])
+      Ok preprocessed = run_succeeding(intake, "runtime preprocess", preprocess) else Nothing
+      Ok clang = run_succeeding(intake, "clang --version", ["clang", "--version"]) else Nothing
+      sources = process.proc_stdout_bytes(preprocessed)
+      version = process.proc_stdout_bytes(clang)
+      key = files_digest([("sources", sources), ("clang", version),
+                          ("flags", bytes.from_string(runtime_opt_flag))])
+  in if bytes.length(sources) > 0 && bytes.length(version) > 0 then Just(fspath.join(root, key)) else Nothing
+
+# `Nothing` when there is no cache, its root is not private, or there is no key.
+fn cache_entry(intake: Ref Intake, cache_root: Maybe String, rt_dir: String, c_names: List String) -> Maybe String !{IO} =
+  match cache_root with
+  | Nothing -> Nothing
+  | Just root ->
+      match private_cache_root(intake, root) with
+      | Ok _ -> entry_under(intake, root, rt_dir, c_names)
+      | Err why ->
+          do
+            report_cache(why)
+            Nothing
+
+# The entry's objects, when they are the ones its digest was made from.
+fn entry_objects(entry: String, o_names: List String) -> Maybe (List (String, Bytes)) !{IO} =
   match (read_named_files(entry, o_names, Nil), fs.read_text(fspath.join(entry, cache_digest_name))) with
-  | (Ok files, Ok digest) -> digest == files_digest(files) && is_ok(write_named_files(objs_dir, files))
-  | _ -> false
+  | (Ok files, Ok digest) -> if digest == files_digest(files) then Just(files) else Nothing
+  | _ -> Nothing
+
+# Writes the `used` file of `dir`, which sets the last use that eviction goes by.
+fn mark_used(dir: String) -> Result fs.FsError Unit !{IO} =
+  fs.write_bytes(fspath.join(dir, cache_used_name), bytes.from_string("used\n"))
+
+# Copy the entry's objects into `objs_dir`. False when there is no entry, or it is damaged.
+fn restore_objects(entry: String, o_names: List String, objs_dir: String) -> Bool !{IO} =
+  match entry_objects(entry, o_names) with
+  | Nothing -> false
+  | Just files ->
+      do
+        let restored = is_ok(write_named_files(objs_dir, files))
+        # A last use that cannot be written only makes the entry an earlier one to evict.
+        let _ = mark_used(entry)
+        restored
 
 # Put the objects in the cache. The entry is written beside its place and renamed into it, so a
-# reader never sees half of one. An entry already there is damaged (it was not restored) or was
-# just made by another service; either way this one replaces it. The scratch dir's random name
-# keeps two services from staging in the same place.
-fn store_objects(entry: String, o_names: List String, objs_dir: String) -> Result fs.FsError Unit !{IO} =
+# reader never sees half of one. The scratch dir's random name keeps two services from staging in
+# the same place. Exported for a test.
+export fn store_objects(entry: String, o_names: List String, objs_dir: String) -> Result fs.FsError Unit !{IO} =
   let files = try read_named_files(objs_dir, o_names, Nil)
       staged = entry ++ "." ++ fspath.basename(fspath.dirname(objs_dir))
-      _ = try fs.make_dir_all(staged)
-  in match publish_entry(staged, entry, files) with
+      _ = try fs.make_private_dir_all(staged)
+  in match publish_entry(staged, entry, o_names, files) with
      | Ok _ -> prune_cache(fspath.dirname(entry), fspath.basename(entry))
      | Err e ->
          do
            let _ = fs.remove_dir_all(staged)
            Err(e)
 
-fn publish_entry(staged: String, entry: String, files: List (String, Bytes)) -> Result fs.FsError Unit !{IO} =
+fn publish_entry(staged: String, entry: String, o_names: List String,
+                 files: List (String, Bytes)) -> Result fs.FsError Unit !{IO} =
   let _ = try write_named_files(staged, files)
       _ = try fs.write_bytes(fspath.join(staged, cache_digest_name), bytes.from_string(files_digest(files)))
-      _ = try (if fs.exists(entry) then fs.remove_dir_all(entry) else Ok(()))
-  in fs.rename(staged, entry)
+      _ = try mark_used(staged)
+  in match fs.rename(staged, entry) with
+     | Err (fs.FsDirectoryNotEmpty _) -> replace_entry(staged, entry, o_names)
+     | Err (fs.FsAlreadyExists _) -> replace_entry(staged, entry, o_names)
+     | renamed -> renamed
 
-# Remove the oldest entries over `max_cache_entries`, never `newest`, the one just stored.
+# Another entry is in the way of `staged`. A valid one is kept. A damaged one is set aside under a
+# staging name and replaced; another service may store a valid one first, which is as good.
+fn replace_entry(staged: String, entry: String, o_names: List String) -> Result fs.FsError Unit !{IO} =
+  if is_just(entry_objects(entry, o_names)) then fs.remove_dir_all(staged)
+  else
+    let aside = staged ++ ".old"
+        _ = try ok_if_gone(fs.rename(entry, aside))
+        placed = fs.rename(staged, entry)
+    in do
+         # One that stays is a staging dir, which a later prune removes.
+         let _ = fs.remove_dir_all(aside)
+         match placed with
+         | Ok _ -> Ok(())
+         | Err e -> if is_just(entry_objects(entry, o_names)) then fs.remove_dir_all(staged) else Err(e)
+
+# A path that is gone counts as moved or removed: another service did it.
+fn ok_if_gone(result: Result fs.FsError Unit) -> Result fs.FsError Unit =
+  match result with
+  | Err (fs.FsNotFound _) -> Ok(())
+  | other -> other
+
+# A staging dir has a "." in its name; a key has none (base64url).
+fn is_staging_name(name: String) -> Bool =
+  string.contains(".", name)
+
+fn is_stale_staging(now: Int, item: (String, fs.Entry)) -> Bool =
+  let (name, info) = item
+  in is_staging_name(name) && now - fs.entry_mtime(info) > stale_staging_seconds
+
+fn entry_name(item: (String, fs.Entry)) -> String =
+  let (name, _) = item
+  in name
+
+# Each entry's last use and name. One with no `used` file is the oldest.
+fn last_uses(root: String, names: List String, acc: List (Int, String)) -> List (Int, String) !{IO} =
+  match names with
+  | Nil -> acc
+  | Cons name rest ->
+      let used = match fs.stat(fspath.join(fspath.join(root, name), cache_used_name)) with
+                 | Ok info -> fs.entry_mtime(info)
+                 | Err _ -> 0
+      in last_uses(root, rest, Cons((used, name), acc))
+
+fn use_name(use: (Int, String)) -> String =
+  let (_, name) = use
+  in name
+
+# Remove the old staging dirs, and the least recently used entries over `max_cache_entries`, never
+# `newest`, the one just stored.
 fn prune_cache(root: String, newest: String) -> Result fs.FsError Unit !{IO} =
-  let entries = try fs.read_dir(root)
-      others = sort(list_filter_map(\e -> dated_entry(newest, e), entries))
-  in remove_oldest(root, others, list_length(others) + 1 - max_cache_entries)
+  let items = try fs.read_dir(root)
+      now = time.wall_micros() / 1000000
+      stale = list_map(entry_name, list_filter(is_stale_staging(now, _), items))
+      others = list_filter(\n -> n != newest && !is_staging_name(n), list_map(entry_name, items))
+      oldest_first = list_map(use_name, sort(last_uses(root, others, Nil)))
+      swept = remove_oldest(root, stale, list_length(stale), Ok(()))
+  in remove_oldest(root, oldest_first, list_length(others) + 1 - max_cache_entries, swept)
 
-fn dated_entry(newest: String, entry: (String, fs.Entry)) -> Maybe (Int, String) =
-  let (name, info) = entry
-  in if name == newest then Nothing else Just((fs.entry_mtime(info), name))
-
-fn remove_oldest(root: String, oldest_first: List (Int, String), count: Int) -> Result fs.FsError Unit !{IO} =
+# Remove `count` of the dirs, oldest first. One that cannot be removed is passed over, and the
+# first such error is the result; `failed` holds it.
+fn remove_oldest(root: String, oldest_first: List String, count: Int,
+                 failed: Result fs.FsError Unit) -> Result fs.FsError Unit !{IO} =
   match oldest_first with
-  | Cons (_, name) rest ->
-      if count <= 0 then Ok(())
+  | Cons name rest ->
+      if count <= 0 then failed
       else
-        let _ = try fs.remove_dir_all(fspath.join(root, name))
-        in remove_oldest(root, rest, count - 1)
-  | Nil -> Ok(())
+        match ok_if_gone(fs.remove_dir_all(fspath.join(root, name))) with
+        | Ok _ -> remove_oldest(root, rest, count - 1, failed)
+        | Err e -> remove_oldest(root, rest, count, if is_ok(failed) then Err(e) else failed)
+  | Nil -> failed
 
 # Compile the runtime into `objs_dir` and store the objects. Sources edited during the compile no
 # longer match `fingerprint`, and the objects are then not stored under it.
@@ -1074,7 +1189,7 @@ fn compile_and_store(intake: Ref Intake, rt_dir: String, objs_dir: String, c_nam
 fn report_store(stored: Result fs.FsError Unit) -> Unit !{IO} =
   match stored with
   | Ok _ -> ()
-  | Err e -> eprint("analysis service: runtime object cache: " ++ fs.fs_error_message(e))
+  | Err e -> report_cache(fs.fs_error_message(e))
 
 # Fill `objs_dir` with one object per runtime .c in `rt_dir`, from the cache or by compiling, and
 # record the objects in `objs_ref` once all of them are there. There is no `cd`: `rt_dir` may be
@@ -1085,7 +1200,7 @@ fn build_runtime_objs(intake: Ref Intake, rt_dir: String, objs_dir: String,
       fingerprint = try runtime_fingerprint(rt_dir, c_names)
       _ = try fs_failure("runtime compile failed", fs.make_dir_all(objs_dir))
       o_names = list_map(object_name, c_names)
-      entry = cache_entry(intake, cache_root, fingerprint)
+      entry = cache_entry(intake, cache_root, rt_dir, c_names)
       restored = match entry with
                  | Just path -> restore_objects(path, o_names, objs_dir)
                  | Nothing -> false
@@ -1235,8 +1350,7 @@ fn link_and_run_eval(ir_result: compiler.IrFullResult, state: StartupState) -> j
         else Err msg -> error_response("eval_expr_in_source: " ++ msg)
       Ok _ = compile_runtime_and_link_eval(
                state_intake_ref(state), runtime_dir(state_stdlib_root(state)), ir_path, bin_path,
-               fspath.join(scratch.dir, "objs"), scratch.objects,
-               runtime_cache_root(env_text("XDG_CACHE_HOME"), env_text("HOME")), use_darwin)
+               fspath.join(scratch.dir, "objs"), scratch.objects, state_cache_root(state), use_darwin)
         else Err msg -> error_response("eval_expr_in_source: " ++ msg)
   in run_eval_binary(state_intake_ref(state), bin_path)
 
@@ -1670,6 +1784,6 @@ fn serve_in_scope(scope: task.Scope, state: StartupState) -> Unit !{IO} =
 # scratch dir is removed after the join, when no task is left that could make it again.
 export fn run_service(stdlib_root: String) -> Unit !{IO} =
   do
-    state <- build_startup_state(stdlib_root)
+    state <- build_startup_state(stdlib_root, runtime_cache_root(env_text("XDG_CACHE_HOME"), env_text("HOME")))
     task.with_scope(\s -> serve_in_scope(s, state))
     shutdown_state(state)
