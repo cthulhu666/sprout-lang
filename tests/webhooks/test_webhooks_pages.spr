@@ -95,6 +95,12 @@ fn check_bin_page(t: pages.Templates) -> Unit !{Test} =
     contains("the number the page was made at", "data-latest=\"2\"", html)
     contains("the bin it polls", `data-id="${raw_id}"`, html)
     lacks("no drop to report", "dropped", html)
+    let edge = "/" ++ string.repeat(199, "a")
+    contains("a target of 200 characters is whole", `<td>${edge}</td>`,
+             bin_html(Nothing, captured(1, incoming(edge, bytes.empty())), t))
+    contains("a longer one is cut", `<td>${edge}…</td>`,
+             bin_html(Nothing, captured(1, incoming(edge ++ "b", bytes.empty())), t))
+    contains("but whole on its own page", `${edge}b`, request_html(incoming(edge ++ "b", bytes.empty()), t))
     contains("the count of drops", "3 older requests were dropped",
              bin_html(Nothing, captured(103, incoming("/x", bytes.empty())), t))
     contains("without Host the path is shown", `value="/${raw_id}"`,

@@ -1,8 +1,10 @@
 import stdlib.test (Test, expect_eq, expect_true, run_tests)
 import stdlib.bytes as bytes
 import stdlib.crypto as crypto
+import stdlib.log as log
 import stdlib.http_server (HttpRequest, HttpServerResponse, parse, render, response_status)
 import stdlib.string as string
+import stdlib.template (compile)
 import stdlib.uuid as uuid
 import webhooks.api as api
 import webhooks.store as store
@@ -36,6 +38,7 @@ fn has(needle: String, resp: HttpServerResponse) -> Bool =
 fn guarded(resp: HttpServerResponse) -> Bool =
   has("\r\ncontent-security-policy: sandbox\r\n", resp)
     && has("\r\nx-content-type-options: nosniff\r\n", resp)
+    && has("\r\ncache-control: no-store\r\n", resp)
 
 fn body_of(resp: HttpServerResponse) -> String =
   match string.split_once("\r\n\r\n", render(resp)) with
@@ -85,7 +88,7 @@ fn check_matcher() -> Unit !{Test} =
 fn templates_app() -> api.App !{IO} =
   match api.load_templates("webhooks/templates") with
   | Err why -> panic(why)
-  | Ok templates -> api.new_app(templates)
+  | Ok templates -> api.new_app(log.logger_with_sink(log.Error, \_ -> ()), templates)
 
 fn made(app: api.App) -> HttpServerResponse !{IO} =
   api.create_bin(Ok(the_id()), app)
@@ -122,7 +125,7 @@ fn check_capture(app: api.App) -> Unit !{IO, Test} =
     expect_true("guarded too", guarded(absent))
     let first = call(app, sent("PUT", `/${raw_id}/sub?q=1`, "X-Tag: one\r\nx-tag: two\r\n", "hello"))
     expect_eq("the default answer", response_status(first), 200)
-    expect_true("is text", has("\r\ncontent-type: text/plain\r\n", first))
+    expect_true("is text", has("\r\ncontent-type: text/plain; charset=utf-8\r\n", first))
     expect_eq("and empty", body_of(first), "")
     expect_true("and guarded", guarded(first))
     s <- ref_read(app.bins)
@@ -158,6 +161,9 @@ fn check_views(app: api.App) -> Unit !{IO, Test} =
     expect_eq("no such bin",
               response_status(call(app, got("/view/99999999-2222-4333-8444-555555555555"))), 404)
     expect_eq("the form", response_status(call(app, got(`/view/${raw_id}/response`))), 200)
+    expect_eq("HEAD answers as GET does", response_status(call(app, sent("HEAD", `/view/${raw_id}`, "", ""))), 200)
+    expect_eq("on the home page too", response_status(call(app, sent("HEAD", "/", "", ""))), 200)
+    expect_eq("but makes no URL", response_status(call(app, sent("HEAD", "/new", "", ""))), 404)
     expect_eq("a wrong method", response_status(call(app, sent("DELETE", `/view/${raw_id}`, "", ""))), 404)
 
 fn saved(app: api.App, body: String) -> HttpServerResponse !{IO} =
@@ -185,7 +191,11 @@ fn check_form(app: api.App) -> Unit !{IO, Test} =
     refused(app, "no content type", "status=200&body=", "content type")
     refused(app, "an empty content type", "status=200&content_type=++&body=", "content type")
     refused(app, "a CRLF in the type", "status=200&content_type=a%0D%0Ax%3Ay&body=", "content type")
+    refused(app, "a type of 257 bytes", `status=200&content_type=${string.repeat(257, "t")}&body=`, "256 bytes")
+    expect_eq("the longest type", response_status(saved(app, `status=200&content_type=${string.repeat(256, "t")}&body=`)), 303)
     refused(app, "no body", "status=200&content_type=a", "body")
+    refused(app, "a body that is not UTF-8", "status=200&content_type=a&body=%FF", "not valid UTF-8")
+    refused(app, "a type that is not UTF-8", "status=200&content_type=%FF&body=", "not valid UTF-8")
     refused(app, "too long a body", `status=200&content_type=a&body=${string.repeat(65537, "x")}`, "64 KiB")
     expect_eq("the longest body", response_status(saved(app, `status=200&content_type=a&body=${string.repeat(65536, "x")}`)), 303)
     expect_eq("an empty body is allowed", response_status(saved(app, "status=204&content_type=a&body=")), 303)
@@ -195,6 +205,24 @@ fn check_form(app: api.App) -> Unit !{IO, Test} =
     let elsewhere = call(app, posted_form("/view/99999999-2222-4333-8444-555555555555/response",
                                           "status=200&content_type=a&body="))
     expect_eq("no form for an unknown bin", response_status(elsewhere), 404)
+
+# A template can compile and still fail on the data, and the reason has to reach the log.
+fn check_broken_template() -> Unit !{IO, Test} =
+  do
+    lines <- ref_new("")
+    app <- broken_app(log.logger_with_sink(log.Error, ref_write(lines, _)))
+    let _ = made(app)
+    let _ = call(app, got(`/${raw_id}`))
+    let resp = call(app, got(`/view/${raw_id}/1`))
+    expect_eq("a failed render is a 500", response_status(resp), 500)
+    line <- ref_read(lines)
+    expect_true("and the log says why", string.contains("cannot iterate", line))
+    expect_true("without the target", !string.contains(raw_id, line))
+
+fn broken_app(lg: log.Logger) -> api.App !{IO} =
+  match (api.load_templates("webhooks/templates"), compile("{% for x in id %}a{% endfor %}")) with
+  | (Ok templates, Ok broken) -> api.new_app(lg, templates with (request = broken))
+  | _ -> panic("bad test templates")
 
 # Every look refreshes the bin. The clock's epoch is unspecified, so the test only compares.
 fn check_activity(app: api.App, label: String, target: String) -> Unit !{IO, Test} =
@@ -225,6 +253,7 @@ fn check_all() -> Unit !{IO, Test} =
     check_form(app)
     full <- templates_app()
     check_full(full)
+    check_broken_template()
 
 fn main() -> Unit !{IO} =
   run_tests("webhooks.api", \_ -> check_all())

@@ -35,9 +35,9 @@ A *bin* is one URL with its captured requests.
 - The first path segment decides: a UUID is a capture, anything else is the app's. `Route` matches
   literal paths, so the app has its own small matcher until path params land (`BACKLOG.md` §2).
 - The matcher also takes an absolute-form target (`GET http://host/<uuid>`).
-- The app's routes take the methods listed; anything else is a 404.
+- The app's routes take the methods listed, and `HEAD` where `GET` is; anything else is a 404.
 - An unknown or dropped UUID answers 404, for a capture and for a view.
-- A new bin answers `200`, `text/plain`, empty. `latest` is 0 until the first capture.
+- A new bin answers `200`, `text/plain; charset=utf-8`, empty. `latest` is 0 until the first capture.
 - The page polls every 2 seconds and reloads when the number changed. On a 404 it stops and says the
   URL is gone. The form is its own page, so a reload cannot wipe it.
 
@@ -48,13 +48,15 @@ handlers keep it in one `Ref`. A read-then-write is atomic because nothing parks
 (`docs/http-stateful-server-v0.md` §3).
 
 A captured request holds its sequence number, wall-clock time, method, target, `header_pairs` and
-body bytes. The page shows the body as text when it is UTF-8 and as hex when it is not.
+body bytes. The page shows the body as text when it is UTF-8 and as hex when it is not. The list
+cuts a method or target after 200 characters; the request's own page shows it whole.
 
 | what | cap | at the cap |
 |---|---|---|
 | request body | 256 KiB (`max_body_bytes`) | 413 from the server, not captured |
 | request headers | 64 KiB (the server default) | 431 from the server, not captured |
 | response body | 64 KiB | the form refuses it |
+| response content type | 256 bytes | the form refuses it |
 | requests per bin | 100 | the oldest is dropped, and the page shows how many were |
 | size per bin | 1 MiB | as above |
 | bins | 100 | `POST /new` drops one abandoned bin (below); with none, it is a 503 |
@@ -85,6 +87,10 @@ The newest request is kept even when it alone is over the cap: 64 KiB of `a:` li
   bin's page could install a service worker and read the address of every other bin. Every capture
   response therefore carries `content-security-policy: sandbox`, which runs no scripts and gives the
   page an opaque origin, and `x-content-type-options: nosniff`. A test pins both.
+- **A browser cache would hide requests.** Chromium keeps a 410 that names no lifetime for good, so
+  every capture response also carries `cache-control: no-store`.
+- **A page full of `<` is slow to render**, and nothing else runs meanwhile. The list is cut for that
+  reason; a request page is bounded only by the body and header caps (`BACKLOG.md` §2, `escape_html`).
 - **Statuses** offered are the 2xx, 4xx and 5xx ones in `HttpStatus`. A 3xx would need a `Location`.
 - **Response bodies** are text. The form posts a textarea, so a browser sends line ends as CRLF.
 - **The URL shown for copying** takes its origin from the browser. Without JavaScript it is `http://`

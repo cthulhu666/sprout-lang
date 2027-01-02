@@ -81,10 +81,14 @@ expect_header() {
 expect_guarded() {
   expect_header "$1" "content-security-policy: sandbox"
   expect_header "$1" "x-content-type-options: nosniff"
+  expect_header "$1" "cache-control: no-store"
 }
 
 request "$base/"
 expect "GET / status" 200 "$code"
+
+request -I "$base/"
+expect "HEAD / status" 200 "$code"
 
 request -X POST "$base/new"
 expect "POST /new status" 303 "$code"
@@ -98,7 +102,7 @@ fi
 request -X PUT -H 'X-Tag: one' -H 'X-Tag: two' --data 'hello=1' "$base/$id/sub/path?q=1"
 expect "capture status" 200 "$code"
 expect "capture body" "" "$(cat "$WORK/body")"
-expect_header "capture type" "content-type: text/plain"
+expect_header "capture type" "content-type: text/plain; charset=utf-8"
 expect_guarded "capture"
 
 request "$base/view/$id"

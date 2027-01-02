@@ -532,7 +532,7 @@ Wired into `just ci-fast-gates` as `noscan-gate`.
 
 ## Extern signatures — `just check-extern-signatures`
 
-Three rules over every `extern fn` in `stdlib/`, `ide/` and `examples/` (the duplicate rule still
+Three rules over every `extern fn` in `stdlib/`, `ide/`, `webhooks/` and `examples/` (the duplicate rule still
 reads `stdlib/` only). **One symbol, one declaration**: externs are never module-scoped, so a
 second declaration with another parameter order typechecks and silently wins at some call site
 (the allowed exceptions are private copies kept for visibility, each an identical pair:

@@ -669,6 +669,10 @@ Legend:
   dispatch, then a `path_param(name, req)` accessor. `params` is overloaded across frameworks
   (Sinatra = merged bag, Express = path only) — reserve `path_param` for this.
   `docs/http-request-params-v0.md` §7.
+- [ ] `P2` **`template.escape_html` is slow on text full of markup, and a render blocks all else.**
+  It is five `string.replace_all` passes, each splitting and joining. 256 KiB of `<` in a webhook
+  inspector page takes 0.2 s, and eight such requests held another client for 1.2 s. Fix: one pass
+  over the bytes into a builder. Then measure again with the same page.
 - [ ] `P2` **Template engine phase 2 — filter pipeline + `loop.index`.** The parser already
   special-cases `{{ path | safe }}`, so generalizing to a `{{ path | filter }}` chain
   (`upper`/`lower`/`default`/`length`) is the natural next step; plus `loop.index` in `{% for %}`

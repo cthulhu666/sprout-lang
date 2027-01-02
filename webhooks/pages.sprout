@@ -8,6 +8,7 @@ import stdlib.hex as hex
 import stdlib.http (HttpStatus, status_code, status_reason)
 import stdlib.json as json
 import stdlib.log (format_iso8601)
+import stdlib.string as string
 import stdlib.template (Template, TemplateError, TemplateParseError, TemplateRenderError, render)
 import stdlib.uuid (Uuid)
 import webhooks.store as store
@@ -73,10 +74,17 @@ fn summary(id: Uuid, captured: store.Captured) -> json.Json =
     ("href", json.string(`/view/${id}/${captured.seq}`)),
     ("seq", json.int(captured.seq)),
     ("time", json.string(format_iso8601(captured.request.at_us))),
-    ("method", json.string(captured.request.method)),
-    ("target", json.string(captured.request.target)),
+    ("method", json.string(shortened(captured.request.method))),
+    ("target", json.string(shortened(captured.request.target))),
     ("bytes", json.int(bytes.length(captured.request.body)))
   ])
+
+# Cut for the list, which holds up to 100 of them: escaping a long one is slow, and nothing else
+# runs meanwhile. The request's own page shows it whole.
+fn shortened(text: String) -> String =
+  if string.byte_length(cut) == string.byte_length(text) then text else cut ++ "…"
+where
+  cut = string.take(200, text)
 
 fn header_row(header: (String, String)) -> json.Json =
   let (name, value) = header
