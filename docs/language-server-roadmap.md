@@ -125,7 +125,9 @@ editor and IDE support.
 > - ~~hold a cache in `LspState`~~ **done**: a `bundler.LoadEnv` lives for the session, so
 >   imports and the prelude are parsed once instead of per request. Measured on the real
 >   server: first check 0.25s, every later full re-check 0.04s — against 0.08s and 0.08s
->   before, when each hover built a fresh cache. Invalidation is by construction rather
+>   before, when each hover built a fresh cache. **No longer so:** on 2027-01-02 a repeat
+>   check took 0.48 s to 2.79 s of CPU, about what a first one does
+>   (`docs/ide-highlight-diagnostics-v0.md` §3). Invalidation is by construction rather
 >   than by policy: the edited buffer goes through the LoadEnv's source OVERLAY, and
 >   overlay paths are never memoised
 > - ~~the LSP typechecked differently from the compiler~~ **done**: `compile_source_*` now
