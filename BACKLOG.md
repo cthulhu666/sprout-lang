@@ -933,6 +933,14 @@ Legend:
   rest of its run lands one column right, after a resize too. `past_wide` re-anchors the cursor only
   after a `Continuation`. Over `Unknown` cells it could also do so after every cluster of uncertain
   width (Ambiguous, ZWJ emoji). Design: `docs/tui-core-v0.md` §7.3.
+- [ ] `P3` **TUI app — no way to force a redraw when the terminal changed without a resize.** Only
+  startup and a `ResizeEvent` mark the screen `Unknown`. If another program writes to the terminal,
+  or it loses its content, the front buffer stays `Known` and wrong: the damage remains until those
+  cells change or the window is resized. Types cannot catch this; the program cannot see the
+  terminal. Wanted: a redraw key (Ctrl-L by convention) that calls `screen_resize` at the current
+  size, as `resized` in `stdlib/tui/app.sprout` does, and the same on `SIGCONT`, which the runtime
+  does not handle. Open: whether `app.run` takes the key itself or `update` asks for a redraw with a
+  command.
 - [ ] `P3` **TUI `scroll_view` — no scrollbars, and no auto-scroll to a focused child.** Nothing
   indicates that content continues past the viewport; an indicator needs a style vocabulary and
   touches the `Ambiguous`-width question below. Brick's `visible` — scroll until the focused child
