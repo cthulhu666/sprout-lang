@@ -67,31 +67,68 @@ export fn build_lsp_state(stdlib_root: String, package_roots: List String) -> Ls
 fn lsp_send(body: String) -> Unit !{IO} =
   terminal.write("Content-Length: " ++ int_to_string(string.byte_length(body)) ++ "\r\n\r\n" ++ body)
 
-# A malformed header yields Nothing.
-export fn parse_content_length(line: String) -> Maybe Int =
-  and_then(parse_int, string.strip_prefix("Content-Length: ", line))
+# What the lines of one header block have said so far. A bad length is kept apart from a missing
+# one, so that a good line beside it cannot hide it.
+export type Headers (..) deriving (Eq, ToString) =
+  | NoHeaders
+  | NoLength
+  | BadLength
+  | BodyLength Int
 
-# What one header line adds to the length seen so far: its value when it is a `Content-Length`
-# line, else the length unchanged.
-export fn content_length_after(cl: Maybe Int, line: String) -> Maybe Int =
-  match parse_content_length(line) with
-  | Just n -> Just(n)
-  | Nothing -> cl
+export fn header_after(seen: Headers, line: String) -> Headers =
+  match content_length_value(line) with
+  | Nothing -> other_header(seen)
+  | Just raw ->
+      match (seen, body_length(raw)) with
+      | (BadLength, _) -> BadLength
+      | (_, Nothing) -> BadLength
+      | (_, Just n) -> BodyLength(n)
 
-fn read_headers_loop(cl: Maybe Int) -> Maybe Int !{IO} =
+fn other_header(seen: Headers) -> Headers =
+  match seen with
+  | NoHeaders -> NoLength
+  | _ -> seen
+
+# Header names are matched without case, as in HTTP, whose header format LSP uses.
+fn content_length_value(line: String) -> Maybe String =
+  let Just(name, value) = string.split_once(":", line) else Nothing
+  in if string.to_lower_ascii(name) == "content-length" then Just(string.trim(value)) else Nothing
+
+# Digits only: `parse_int` also takes a sign, and `stdin_read_bytes` aborts on a negative count.
+export fn body_length(raw: String) -> Maybe Int =
+  if bytes.all_bytes(\b -> b >= 48 && b <= 57, bytes.from_string(raw)) then parse_int(raw) else Nothing
+
+let truncated_input: String = "the input ended inside a message"
+
+# The body's length, or `Ok(Nothing)` when the input ends between two messages. Blank lines
+# before the first header are skipped, so a trailing newline is still a normal end.
+fn read_headers(seen: Headers) -> Result String (Maybe Int) !{IO} =
   match terminal.term_read_line() with
-  | Ok Nothing -> Nothing
+  | Err _ -> read_headers(other_header(seen))
+  | Ok Nothing ->
+      match seen with
+      | NoHeaders -> Ok(Nothing)
+      | _ -> Err(truncated_input)
   | Ok (Just line) ->
-      if string.is_empty(line) then cl
-      else read_headers_loop(content_length_after(cl, line))
-  | Err _ -> read_headers_loop(cl)
+      if !string.is_empty(line) then read_headers(header_after(seen, line))
+      else
+        match seen with
+        | NoHeaders -> read_headers(NoHeaders)
+        | NoLength -> Err("a message has no Content-Length header")
+        | BadLength -> Err("a message has an invalid Content-Length header")
+        | BodyLength n -> Ok(Just(n))
 
-# The body as Bytes: it is decoded by the caller, which treats text that is not valid UTF-8 like
-# any other malformed message.
-fn read_lsp_message() -> Maybe Bytes !{IO} =
-  match read_headers_loop(Nothing) with
-  | Nothing -> Nothing
-  | Just n -> stdin_read_bytes(n)
+# The body as Bytes: it is decoded by the caller, which drops text that is not valid UTF-8 like
+# any other malformed body. `Err` is broken framing: where the next message starts is unknown, so
+# the server cannot go on.
+fn read_lsp_message() -> Result String (Maybe Bytes) !{IO} =
+  match read_headers(NoHeaders) with
+  | Err msg -> Err(msg)
+  | Ok Nothing -> Ok(Nothing)
+  | Ok (Just n) ->
+      match stdin_read_bytes(n) with
+      | Nothing -> Err(truncated_input)
+      | Just body -> Ok(Just(body))
 
 # ---------------------------------------------------------------------------
 # JSON-RPC 2.0 helpers
@@ -593,8 +630,8 @@ fn dispatch_lsp(method: String, req: json.Json, state: LspState) -> Unit !{IO} =
     | Nothing -> ()
     | Just reply -> send_message(reply)
 
-fn handle_after_shutdown_check(method: String, req: json.Json, shutdown: Bool, state: LspState) -> Unit !{IO} =
-  if method == "exit" then ()
+fn handle_after_shutdown_check(method: String, req: json.Json, shutdown: Bool, state: LspState) -> Result String Unit !{IO} =
+  if method == "exit" then Ok(())
   else if shutdown then
     match json.json_get_field(req, "id") with
     | Nothing -> lsp_loop(state)
@@ -610,20 +647,23 @@ fn handle_after_shutdown_check(method: String, req: json.Json, shutdown: Bool, s
 # ---------------------------------------------------------------------------
 # Main loop
 
-fn lsp_loop(state: LspState) -> Unit !{IO} =
-  let Just raw = read_lsp_message() else ()
-      Ok body = bytes.to_string(raw) else lsp_loop(state)
+# Runs until the client exits or the input ends. `Err` says why the server had to give up.
+fn lsp_loop(state: LspState) -> Result String Unit !{IO} =
+  match read_lsp_message() with
+  | Err msg -> Err(msg)
+  | Ok Nothing -> Ok(())
+  | Ok (Just raw) -> handle_message(raw, state)
+
+fn handle_message(raw: Bytes, state: LspState) -> Result String Unit !{IO} =
+  let Ok body = bytes.to_string(raw) else lsp_loop(state)
       Ok req = json.parse(body) else lsp_loop(state)
       Just method = get_method(req) else lsp_loop(state)
   in
-    do
-      shutdown <- ref_read(lsp_shutdown_flag(state))
-      handle_after_shutdown_check(method, req, shutdown, state)
+    let shutdown = ref_read(lsp_shutdown_flag(state))
+    in handle_after_shutdown_check(method, req, shutdown, state)
 
-export fn run_lsp(stdlib_root: String) -> Unit !{IO} =
+export fn run_lsp(stdlib_root: String) -> Result String Unit !{IO} =
   run_lsp_with_roots(stdlib_root, Nil)
 
-export fn run_lsp_with_roots(stdlib_root: String, package_roots: List String) -> Unit !{IO} =
-  do
-    state <- build_lsp_state(stdlib_root, package_roots)
-    lsp_loop(state)
+export fn run_lsp_with_roots(stdlib_root: String, package_roots: List String) -> Result String Unit !{IO} =
+  lsp_loop(build_lsp_state(stdlib_root, package_roots))

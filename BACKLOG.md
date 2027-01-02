@@ -1376,6 +1376,12 @@ Its own section because `webhooks/` moves to its own repository later. Design:
   The rest of that doc is design-level or too fuzzy for a reliable syntactic check. **Also open:**
   autocorrect (needs an AST-aware rewriter; today's formatter is a line-based text transform) and
   the config file, designed in `docs/lint-rules-v0.md` §8.
+- [ ] `P3` **One walk for Vec context, shared by the desugaring pass and the lint.**
+  `desugar_ctx` walks the program twice: `desugar_*_i` wraps a bare list literal in a Vec position,
+  and `find_redundant_*` repeats that walk to flag a wrap written by hand. They drifted twice: the
+  lint missed an annotated top-level `let` and a comprehension. Until one walk does both,
+  `tests/stdlib/compiler/test_vec_context_agreement.spr` compares them, but only for the positions
+  in its table, so a new expression form needs an entry there.
 - [ ] `P3` **`hand-rolled-combinator` still declines every combinator over a call.** Guard 4
   (`docs/lint-rules-v0.md` §7) was right while a call's `Maybe` was boxed to reach any combinator.
   Since argument CPR (`docs/arg-cpr-v0.md`), `maybe_with_default`, `result_with_default`, `is_just`

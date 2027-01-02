@@ -81,10 +81,10 @@ fn push_range(i: Int, n: Int, v: LinVec Int) -> LinVec Int =
   if i >= n then v else push_range(i + 1, n, linvec.push(i, v))
 
 fn ints(n: Int) -> String =
-  show(vec_from_list([i for i in 0..(n - 1)]))
+  show([i for i in 0..(n - 1)])
 
 fn ints_from(a: Int, b: Int) -> String =
-  show(vec_from_list([i for i in a..b]))
+  show([i for i in a..b])
 
 fn empty_len_is_zero() -> Int =
   let v = linvec.empty()
@@ -324,9 +324,9 @@ fn bfs_mutvec(w: Int) -> Int !{IO} =
 
 # --- LCS table of two n-long sequences, one write per cell ---
 
-fn seq_a(n: Int) -> Vec Int = vec_from_list([imod(k * 7 + 3, 4) for k in 0..(n - 1)])
+fn seq_a(n: Int) -> Vec Int = [imod(k * 7 + 3, 4) for k in 0..(n - 1)]
 
-fn seq_b(n: Int) -> Vec Int = vec_from_list([imod(k * 5 + 1, 4) for k in 0..(n - 1)])
+fn seq_b(n: Int) -> Vec Int = [imod(k * 5 + 1, 4) for k in 0..(n - 1)]
 
 fn cell(i: Int, t: borrowing LinVec Int) -> Int =
   read_or(i, -1, t)
@@ -394,9 +394,9 @@ fn main() -> Unit !{IO} =
       check_eq("push past the inline cells of new", push_onto_new(),
                "-1,-1,-1,-1,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23"),
       check_eq("push past the cells of from_list", push_onto_from_list(),
-               show(vec_from_list([i for i in 0..29]))),
+               show([i for i in 0..29])),
       check_eq("pop order is last cell first", pop_order(6), "5,4,3,2,1,0"),
-      check_eq("pop order across a growth", pop_order(40), show(vec_from_list([i for i in range_down(39, 0)]))),
+      check_eq("pop order across a growth", pop_order(40), show([i for i in range_down(39, 0)])),
       check_eq("pop returns the last cell and the rest", pop_returns_rest(), "4 4 0,1,2,3"),
       check_eq("pop on empty returns the vector, still usable", pop_empty_then_push(), "nothing 1 5"),
       check_eq("pop then push", pop_then_push(), "4 0,1,2,3,9"),

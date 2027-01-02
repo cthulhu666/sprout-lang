@@ -27,22 +27,24 @@ fn collect_package_roots(args: List String) -> List String =
         | Cons dir tail -> Cons(dir, collect_package_roots(tail))
       else collect_package_roots(rest)
 
-# An argument that is not valid UTF-8 is a usage error: a message on stderr and status 1. Every
-# other path exits 0 as before.
+# An argument that is not valid UTF-8 is a usage error, and the language server can fail on broken
+# input: each is a message on stderr and status 1. Every other path exits 0.
 fn main() -> Int !{IO} =
   match argv.all() with
   | Ok args ->
-      do
-        run_command(args)
-        0
-  | Err _ ->
-      do
-        eprint("sproutd: an argument is not valid UTF-8")
-        1
+      match run_command(args) with
+      | Ok _ -> 0
+      | Err msg -> fail_with(msg)
+  | Err _ -> fail_with("an argument is not valid UTF-8")
 
-fn run_command(args: List String) -> Unit !{IO} =
+fn fail_with(msg: String) -> Int !{IO} =
+  do
+    eprint("sproutd: " ++ msg)
+    1
+
+fn run_command(args: List String) -> Result String Unit !{IO} =
   match args with
-  | ["--analysis-service", stdlib_root | _] -> service.run_service(stdlib_root)
+  | ["--analysis-service", stdlib_root | _] -> Ok(service.run_service(stdlib_root))
   | ["--analysis-service" | _] -> panic("sproutd: --analysis-service requires stdlib_root argument")
   | ["--lsp", stdlib_root | rest] ->
       do
@@ -52,4 +54,4 @@ fn run_command(args: List String) -> Unit !{IO} =
   | _ ->
       do
         sproutd_self_init()
-        repl.run()
+        Ok(repl.run())

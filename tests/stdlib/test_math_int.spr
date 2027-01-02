@@ -6,7 +6,7 @@ type Fighter = (hp: Int)
 
 let no_ints: List Int = []
 let no_ints_vec: Vec Int = vec_empty()
-let units: Vec Fighter = vec_from_list([Fighter(hp = 3), Fighter(hp = 4)])
+let units: Vec Fighter = [Fighter(hp = 3), Fighter(hp = 4)]
 
 fn main() -> Unit !{IO} =
   run_suite("math_int", [

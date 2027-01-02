@@ -371,7 +371,7 @@ fn walk_match(written: Set String, free_fns: Set String, bound: List String, scr
 # disagree with what the checker actually does.
 
 let redundant_vec_wrap_message: String =
-  "vec_from_list(...) here is redundant — this argument is already in Vec context and gets wrapped automatically"
+  "vec_from_list(...) here is redundant — a list literal in this position becomes a Vec on its own"
 
 fn redundant_vec_wrap_findings(prog: ast.Program) -> List LintFinding =
   positions_to_findings(desugar_ctx.find_redundant_vec_wraps(prog))
