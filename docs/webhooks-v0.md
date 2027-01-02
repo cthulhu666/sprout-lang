@@ -56,10 +56,13 @@ body bytes. The page shows the body as text when it is UTF-8 and as hex when it 
 | response body | 64 KiB | the form refuses it |
 | requests per bin | 100 | the oldest is dropped, and the page shows how many were |
 | size per bin | 1 MiB | as above |
-| bins | 100 | a bin idle for 24 hours is dropped; with none, `POST /new` is a 503 |
+| bins | 100 | `POST /new` drops one abandoned bin (below); with none, it is a 503 |
 | live connections | 64 | closed at once by the server |
 
-A capture, a view and a poll each count as activity, so a bin someone is watching is never dropped.
+**Abandoned** means idle for 10 minutes with nothing captured, or idle for 24 hours. The longest idle
+of the first kind goes before any of the second. A capture, a view and a poll each count as activity,
+so a bin someone is watching is never dropped. Nothing is dropped below the cap. Dropping the least
+recently active bin regardless was rejected: 100 `POST /new` would then wipe everyone's captures.
 
 **Size** counts the target, headers, body and the bin's response body, plus a fixed charge per header
 line and per request. Without the charge, a peer sending thousands of tiny header lines would use far
@@ -69,6 +72,9 @@ more memory than its bytes. The charge is set from a measurement, and a test fil
 
 - **The URL is the only secret.** Whoever has a capture URL can build its `/view/` address and read
   what arrived. So the app never logs a target.
+- **`POST /new` has no per-client limit.** 100 of them block new URLs for 10 minutes, and for 24 hours
+  if each bin is also sent a request. Existing bins are not harmed. The app sees only the proxy's
+  address, so a public deployment limits `POST /new` per client in the proxy (nginx `limit_req`).
 - **The configured response is hostile content on the app's own origin.** With scripts allowed, one
   bin's page could install a service worker and read the address of every other bin. Every capture
   response therefore carries `content-security-policy: sandbox`, which runs no scripts and gives the

@@ -643,6 +643,13 @@ Legend:
   a read error itself (400, 408, 413, 431, 501) and no handler, middleware or log hears of it. An
   operator cannot see why a client fails, and a request inspector shows nothing for it.
   `docs/webhooks-v0.md` §5.
+- [ ] `P3` **A handler cannot stream its response.** It returns one whole `HttpServerResponse`, so
+  server-sent events, long polling with partial output and large generated bodies are out of reach.
+  Needs a design: who owns the connection while it writes, the write deadline, and the framing
+  (`Transfer-Encoding: chunked` or close). `docs/webhooks-v0.md` §7.
+- [ ] `P3` **A response status outside `HttpStatus` cannot be sent.** The type is closed on purpose,
+  so a proxy or a request inspector cannot answer with an arbitrary code such as 299 or 599. Needs a
+  design that keeps the named statuses exhaustive. `docs/webhooks-v0.md` §7.
 - [ ] `P2` **All values of one request header, by name.** `request_header` folds ordinary repeats
   last-wins, so a comma-list header (`accept`, `forwarded`, `via`) collapses to the last.
   `header_pairs` lists every line, but a caller has to match the name without case itself. Needs an
