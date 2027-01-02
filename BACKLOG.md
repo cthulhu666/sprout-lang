@@ -910,6 +910,31 @@ Legend:
   feeds `appChooseCursor` from the ring. Trapping — a widget that consumes Tab itself — is the
   opt-in §4.5 declines to make implicit. Both are cosmetic until an application asks.
   Design: `docs/tui-focus-v0.md` §9.
+- [ ] `P1` **TUI binding layer and the API client that drives it.** Widgets bound to parts of the
+  application's record, with a first client: method, URL, Send, response. Three things must be right
+  before it lands: focus leaves a field that stops being shown, one event loop for the application
+  and its tests, a field's id written once. Design: `docs/tui-app-state-v0.md` §6–§8.
+- [ ] `P2` **TUI — only `input` can be held by the application.** `text_area`, `list_view`, `tree`,
+  `tabs` and `scroll_view` still hide their state, so an application cannot read it. Each needs the
+  `input_over` form. `list_view` also keeps a copy of its rows, and `Buffer` joins text, caret and
+  history, so two panes on one document need a caret apart from the text.
+  Design: `docs/tui-app-state-v0.md` §6.
+- [ ] `P2` **TUI — nested focus rings send one key to every ring.** Tabs that each hold a
+  `focus_ring`, under an outer ring, all get the key, and Tab never reaches a second field.
+  `docs/tui-focus-v0.md` §2 lists nested rings as a non-goal, and nothing rejects them. The binding
+  layer does not need rings; a fix for today's widgets was tried at about 106 lines.
+  Design: `docs/tui-app-state-v0.md` §5.
+- [ ] `P2` **TUI app — no way to hand the terminal to another program.** lazygit, k9s, glow,
+  VisiData, newsboat and NeoMutt all leave the screen, run an editor or a shell, and come back.
+  `app.run` cannot pause and its input task owns the terminal; `proc_run` always redirects the
+  child's stdin, stdout and stderr, so an inherited-terminal spawn needs runtime work and approval.
+  `docs/tui-survey-2027-01-02.md` §6.
+- [ ] `P3` **TUI app — full screen only, and keys from stdin only.** fzf and atuin draw a few rows
+  below the prompt and leave the scrollback alone; `app.run` always takes the alternate screen. fzf
+  reads items from a pipe and keys from `/dev/tty`; `term_read_avail` reads stdin.
+  `docs/tui-survey-2027-01-02.md` §6.
+- [ ] `P3` **TUI — no images.** Five of sixteen surveyed applications draw them with the kitty or
+  sixel protocol. `screen` has cells of text only. `docs/tui-survey-2027-01-02.md` §6.
 - [ ] `P2` **TUI M4 C3 — `table`, the last of the larger widgets.** `scroll_view` landed as C3a,
   `text_area` as C3b, `tree` as C3c and `tabs` as C3d (`docs/tui-tabs-v0.md`).
 - [ ] `P3` **TUI `tabs` — what v0 left out.** No way to retitle a tab, so the IDE cannot mark a
