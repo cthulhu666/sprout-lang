@@ -458,8 +458,9 @@ fn build_cons_list(exprs: List ast.Expr, pos: source.SourcePos) -> ast.Expr =
 #   all-literal  → StringTemplate(Cons(TemplateLit("combined"), Nil))
 #   general      → StringTemplate(Cons(... parts ..., Nil))
 #
-# The context comes from a fn/method return type, a callee's parameter type
-# (desugar_args_with_types) or a `handle` branch's operation (handle_branch_expected).
+# The context comes from a fn/method return type, a top-level `let` annotation, a callee's
+# parameter type (desugar_args_with_types) or a `handle` branch's operation
+# (handle_branch_expected).
 
 fn wrap_string_template(parts_list: ast.Expr, pos: source.SourcePos) -> ast.Expr =
   ast.CallExpr(

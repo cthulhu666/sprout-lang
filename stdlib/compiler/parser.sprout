@@ -33,8 +33,8 @@ fn tok_pos(t: token.Token) -> source.SourcePos =
 # must both parse, and both have the sign bit set. `(acc * radix) + v` would reach them
 # only by overflowing Int, which traps. The shift width (4 for hex, 1 for binary) is a
 # literal at each call site, not a parameter, so it constant-folds to a plain `shl` with
-# no runtime guard (ast_to_ir.translate_folded_shift); docs/compiler-internals.md says
-# why only a literal argument folds.
+# no runtime guard (ast_to_ir.translate_folded_shift, whose comment says why only a
+# literal folds).
 
 # Whether one more digit still fits. bit_shl/bit_or CANNOT overflow — that is
 # the point of using them (see above) — so nothing in the accumulation would
@@ -1950,8 +1950,8 @@ fn match_contextual(tokens: Vec token.Token, i: Int, word: String) -> Maybe(toke
   | Nothing -> Nothing
 
 # Parse an optional `exists <vars>.` prefix on a constructor. Returns
-# the existential var names (Nil if no prefix). The lexer glues '.' onto the
-# preceding identifier (is_ident_continue admits '.'), so `exists a.` arrives as
+# the existential var names (Nil if no prefix). The lexer glues a trailing '.' onto the
+# preceding identifier (lexer.scan_ident_dotted), so `exists a.` arrives as
 # tokens [exists, "a."] — the terminating dot rides on the last var token. We
 # strip it; a space-separated standalone "." is handled as a fallback.
 fn parse_exists_prefix(tokens: Vec token.Token, i: Int) -> Result ParseError (List String, Int) =

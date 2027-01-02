@@ -751,9 +751,10 @@ fn visit_module_iter(
 
 # Collect all modules in topological order, prepending the prelude.
 #
-# The prelude is UNCONDITIONAL (docs/prelude-scope-v0.md): the language available in a
-# file never depends on its import graph, and the bundle declares every prelude name the
-# checker knows.
+# The prelude is there whatever the file imports (docs/prelude-scope-v0.md): the language
+# available in a file never depends on its import graph, and the bundle declares every
+# prelude name the checker knows. Only the `no_prelude` directive leaves it out
+# (skip_prelude).
 #
 # A headerless entry file keeps its own namespace rather than sharing the
 # prelude's; see name_entry_module.
@@ -2924,8 +2925,9 @@ fn unresolved_type_error(declared: Dict String String, exported: Dict String Str
   map(unresolved_type_message(_, "`" ++ decl_display_name(d) ++ "`", declared, exported),
       unresolved_in_decl(d, declared))
 
-# The bundle's declarations are the whole set: the prelude is always in it
-# (collect_modules), so its types are declared like any other module's.
+# The bundle's declarations are the whole set: the prelude is in it (collect_modules), so
+# its types are declared like any other module's. A `no_prelude` file has no prelude
+# types to name.
 fn validate_type_names(decls: List ast.Decl, exported: Dict String String) -> Maybe(source.SourcePos, String) =
   find_unresolved_type(decls, declared_type_names(decls, dict_empty()), exported)
 
