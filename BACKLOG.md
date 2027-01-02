@@ -631,13 +631,24 @@ Legend:
   element type, and `request_body_bytes` becomes the collect-it-all convenience every streaming API
   also offers. **Design constraint:** the occupancy bound currently assumes the handler runs after
   the whole body is read; streaming makes them concurrent and changes that math.
-- [ ] `P2` **List-valued request headers.** `parse_header_lines` folds repeats last-wins into a
-  `Dict String`, so a comma-list header (`accept`, `forwarded`, `via`) collapses to the last.
-  Three fields are already handled by name in `fold_repeat`: `host` and a differing
-  `content-length` are refused as framing hazards, and `cookie` is joined with `"; "` per RFC 9113
-  §8.2.3. That is three special cases where a general all-values accessor would be one rule —
-  which is the argument for this entry, not against it. Needs an accessor beside `request_header`
-  (Go `map[string][]string`; Rust `HeaderMap` multi-map).
+- [ ] `P2` **`Expect: 100-continue` is ignored.** The server reads the body without sending a 100,
+  so a client that waits for one stalls: curl sent a 1 MiB body in 1.01 s with the header and 0.01 s
+  without. RFC 9110 §10.1.1: an origin server MUST send a 100 or a final status, and MUST NOT wait
+  for the content first. **Scope:** after the framing checks and before the body read, in
+  `http_server`'s read path; not for HTTP/1.0, and not when body bytes have already arrived.
+- [ ] `P2` **Response bodies are `String`, so a handler cannot send binary.** `HttpServerResponse`,
+  `render` and `write_by_deadline` all carry text, while request bodies are `Bytes`. An image, a
+  gzip stream or a captured payload cannot be served. First needed by `docs/webhooks-v0.md`.
+- [ ] `P2` **A request the server refuses is invisible to the program.** `handle_connection` answers
+  a read error itself (400, 408, 413, 431, 501) and no handler, middleware or log hears of it. An
+  operator cannot see why a client fails, and a request inspector shows nothing for it.
+  `docs/webhooks-v0.md` §5.
+- [ ] `P2` **All values of one request header, by name.** `request_header` folds ordinary repeats
+  last-wins, so a comma-list header (`accept`, `forwarded`, `via`) collapses to the last.
+  `header_pairs` lists every line, but a caller has to match the name without case itself. Needs an
+  accessor beside `request_header` (Go `Header.Values`; Rust `HeaderMap::get_all`). **Decide first:**
+  `query_param` is the first of `query_param_all`, while `request_header` is the last of a repeat;
+  Go's `Get` and Rust's `get` return the first. `docs/http-header-pairs-v0.md` §4.
 - [ ] `P2` **Request-param convenience layer.** A merged `param`/`param_all` bag over query+form
   (query-first, matching Werkzeug's `CombinedMultiDict([args, form])`), plus first-wins
   `Dict String` projections `query_params`/`form_params`/`params`. All over the existing `_pairs`
