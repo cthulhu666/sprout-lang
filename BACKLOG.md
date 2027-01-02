@@ -542,10 +542,11 @@ Legend:
   `Call type mismatch: Dict String Int vs (String -> Int) -> …`, naming neither the shadowing
   binding nor the prelude function. Point at the parameter when the callee is a local of
   non-function type and a prelude function has that name.
-- [ ] `P3` **A comprehension in a `Vec` record field is not lowered to a `Vec`.**
-  `R(xs = [x * 2 for x in ys])` with `xs: Vec Int` fails, and the error itself says a
-  comprehension "in a `Vec` position converts automatically". Spec §5.5.1 lists only arguments and
-  return positions. Extend §5.5.1 to record-constructor fields, or narrow the message.
+- [ ] `P3` **A list literal or comprehension in a constructor's `Vec` field is not lowered to a
+  `Vec`.** `R(xs = ["a"])` and `R(xs = [x * 2 for x in ys])` with `xs: Vec _` fail, and so does
+  `T(["a"])` for `type T = | T (Vec String)`, while the same literal as a function argument works.
+  The error itself says it "converts automatically". Spec §5.5.1 lists only arguments and return
+  positions. Extend §5.5.1 to constructor fields, or narrow the message.
 
 ### 2) Networking and HTTP Client
 
@@ -647,6 +648,9 @@ Legend:
   server-sent events, long polling with partial output and large generated bodies are out of reach.
   Needs a design: who owns the connection while it writes, the write deadline, and the framing
   (`Transfer-Encoding: chunked` or close). `docs/webhooks-v0.md` §7.
+- [ ] `P3` **`HttpStatus` has no `Eq`.** `status == Ok200` is "No instance of Eq", so callers
+  compare `status_code` instead (`webhooks/pages.sprout`, `status_option`). The type already derives
+  `Enum`; derive `Eq` too.
 - [ ] `P3` **A response status outside `HttpStatus` cannot be sent.** The type is closed on purpose,
   so a proxy or a request inspector cannot answer with an arbitrary code such as 299 or 599. Needs a
   design that keeps the named statuses exhaustive. `docs/webhooks-v0.md` §7.
@@ -1036,6 +1040,17 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   of "ask that widget" — loops until the stack goes. `ide/app.sprout` uses `widget.deliver`
   directly and handles `Nothing` itself to avoid it. Either document the constraint at `step_to`
   or give it a form that cannot fall back to the sender.
+
+### 4.6) The webhook inspector (`webhooks/`)
+
+Its own section because `webhooks/` moves to its own repository later. Design:
+`docs/webhooks-v0.md`. The stdlib gaps it names are in §2.
+
+- [ ] `P3` **Webhook inspector: a restart drops every URL and capture.** The store is one `Ref` in
+  memory. Wants a storage choice and a write path. Design: `docs/webhooks-v0.md` §7.
+- [ ] `P3` **Webhook inspector: it still lives in this repo.** Move `webhooks/`, `tests/webhooks/`,
+  its smoke script and recipes to their own repository, after persistence
+  (`docs/webhooks-v0.md` §1, §7).
 
 ### 5) Data Structures and Collections
 

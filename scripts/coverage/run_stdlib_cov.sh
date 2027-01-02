@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stdlib + runtime coverage over every test binary `just test` builds and runs:
-# tests/stdlib/*.spr, tests/stdlib/compiler/*.spr, tests/ide/*.spr (--package-root), tests/conformance/run/*.spr,
-# tests/renaming_smoke/cyclic_renaming.spr. Uses a copy of the plain stage-1 (never the swapped one).
+# tests/stdlib/*.spr, tests/stdlib/compiler/*.spr, tests/ide/*.spr and tests/webhooks/*.spr (--package-root),
+# tests/conformance/run/*.spr, tests/renaming_smoke/cyclic_renaming.spr. Uses a copy of the plain stage-1 (never the swapped one).
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 R="$COV_DIR/stdlib_run"
@@ -18,7 +18,7 @@ done
 : > "$R/inputs.tsv"
 i=0
 add() { printf '%s\t%s\t%s\n' "$i" "$1" "$2" >> "$R/inputs.tsv"; i=$((i+1)); }
-for f in tests/stdlib/*.spr tests/stdlib/compiler/*.spr tests/ide/*.spr; do add "$f" stdlib; done
+for f in tests/stdlib/*.spr tests/stdlib/compiler/*.spr tests/ide/*.spr tests/webhooks/*.spr; do add "$f" stdlib; done
 for f in tests/conformance/run/*.spr tests/renaming_smoke/cyclic_renaming.spr; do add "$f" conf; done
 JOBS=${JOBS:-10}
 start=$(date +%s)

@@ -113,7 +113,7 @@ stdlib/compiler.sprout:analysis_session_diagnostics
 export EXT_VERBOSE="${SPROUT_EXTERN_CHECK_VERBOSE:-}"
 
 roots=()
-for d in stdlib ide examples; do
+for d in stdlib ide webhooks examples; do
   if [[ -d "$d" ]]; then roots+=("$d"); fi
 done
 shopt -s nullglob

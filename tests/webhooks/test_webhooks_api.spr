@@ -1,0 +1,230 @@
+import stdlib.test (Test, expect_eq, expect_true, run_tests)
+import stdlib.bytes as bytes
+import stdlib.crypto as crypto
+import stdlib.http_server (HttpRequest, HttpServerResponse, parse, render, response_status)
+import stdlib.string as string
+import stdlib.uuid as uuid
+import webhooks.api as api
+import webhooks.store as store
+
+# The matcher and the handlers, without sockets. Design: docs/webhooks-v0.md §3, §5.
+
+let raw_id = "11111111-2222-4333-8444-555555555555"
+
+fn the_id() -> uuid.Uuid =
+  match uuid.parse(raw_id) with
+  | Just u -> u
+  | Nothing -> panic("bad test uuid")
+
+fn request(raw: String) -> HttpRequest =
+  match parse(raw) with
+  | Ok req -> req
+  | Err _ -> panic(`bad test request: ${raw}`)
+
+fn sent(method: String, target: String, headers: String, body: String) -> HttpRequest =
+  request(method ++ " " ++ target ++ " HTTP/1.1\r\nHost: h\r\n" ++ headers ++ "Content-Length: "
+            ++ int_to_string(string.byte_length(body)) ++ "\r\n\r\n" ++ body)
+
+fn got(target: String) -> HttpRequest = sent("GET", target, "", "")
+
+fn posted_form(target: String, body: String) -> HttpRequest =
+  sent("POST", target, "Content-Type: application/x-www-form-urlencoded\r\n", body)
+
+fn has(needle: String, resp: HttpServerResponse) -> Bool =
+  string.contains(needle, render(resp))
+
+fn guarded(resp: HttpServerResponse) -> Bool =
+  has("\r\ncontent-security-policy: sandbox\r\n", resp)
+    && has("\r\nx-content-type-options: nosniff\r\n", resp)
+
+fn body_of(resp: HttpServerResponse) -> String =
+  match string.split_once("\r\n\r\n", render(resp)) with
+  | Just (_, body) -> body
+  | Nothing -> ""
+
+fn shown(target: api.Target) -> String =
+  match target with
+  | api.Home -> "home"
+  | api.New -> "new"
+  | api.Capture id -> `capture ${id}`
+  | api.BinPage id -> `bin ${id}`
+  | api.RequestPage id seq -> `request ${id} ${int_to_string(seq)}`
+  | api.Latest id -> `latest ${id}`
+  | api.ResponseForm id -> `form ${id}`
+  | api.Unknown -> "unknown"
+
+fn matches(target: String, expected: String) -> Unit !{Test} =
+  expect_eq(`matches ${target}`, shown(api.match_target(target)), expected)
+
+fn check_matcher() -> Unit !{Test} =
+  do
+    matches("/", "home")
+    matches("/?a=1", "home")
+    matches("/new", "new")
+    matches(`/${raw_id}`, `capture ${raw_id}`)
+    matches(`/${raw_id}/`, `capture ${raw_id}`)
+    matches(`/${raw_id}/a/b?x=1`, `capture ${raw_id}`)
+    matches(`/${raw_id}?to=http://x/y`, `capture ${raw_id}`)
+    matches("/AAAAAAAA-2222-4333-8444-555555555555", "capture aaaaaaaa-2222-4333-8444-555555555555")
+    matches(`http://host/${raw_id}`, `capture ${raw_id}`)
+    matches(`HTTPS://host:8/view/${raw_id}`, `bin ${raw_id}`)
+    matches("http://host", "home")
+    matches("http://host?q=1", "home")
+    matches(`/view/${raw_id}`, `bin ${raw_id}`)
+    matches(`/view/${raw_id}?x=1`, `bin ${raw_id}`)
+    matches(`/view/${raw_id}/latest`, `latest ${raw_id}`)
+    matches(`/view/${raw_id}/response`, `form ${raw_id}`)
+    matches(`/view/${raw_id}/12`, `request ${raw_id} 12`)
+    matches(`/view/${raw_id}/nope`, "unknown")
+    matches(`/view/${raw_id}/1/2`, "unknown")
+    matches("/view/nope", "unknown")
+    matches("/view", "unknown")
+    matches("/favicon.ico", "unknown")
+    matches("*", "unknown")
+
+fn templates_app() -> api.App !{IO} =
+  match api.load_templates("webhooks/templates") with
+  | Err why -> panic(why)
+  | Ok templates -> api.new_app(templates)
+
+fn made(app: api.App) -> HttpServerResponse !{IO} =
+  api.create_bin(Ok(the_id()), app)
+
+fn call(app: api.App, req: HttpRequest) -> HttpServerResponse !{IO} = api.respond(app, req)
+
+fn check_create(app: api.App) -> Unit !{IO, Test} =
+  do
+    let failed = api.create_bin(Err(crypto.CryptoUnavailable("no entropy")), app)
+    expect_eq("no randomness is a 500", response_status(failed), 500)
+    let resp = made(app)
+    expect_eq("a new URL redirects", response_status(resp), 303)
+    expect_true("to its page", has("\r\nlocation: /view/" ++ raw_id ++ "\r\n", resp))
+    let drawn = call(app, sent("POST", "/new", "", ""))
+    expect_eq("POST /new makes one", response_status(drawn), 303)
+    expect_eq("GET /new does not", response_status(call(app, got("/new"))), 404)
+    expect_eq("the home page", response_status(call(app, got("/"))), 200)
+    expect_true("has the button", has("action=\"/new\"", call(app, got("/"))))
+
+fn check_full(app: api.App) -> Unit !{IO, Test} =
+  do
+    range_each(\_ -> fill_one(app), range_up(1, store.max_bins))
+    expect_eq("no free bin is a 503", response_status(call(app, sent("POST", "/new", "", ""))), 503)
+
+fn fill_one(app: api.App) -> Unit !{IO} =
+  do
+    let _ = call(app, sent("POST", "/new", "", ""))
+    ()
+
+fn check_capture(app: api.App) -> Unit !{IO, Test} =
+  do
+    let absent = call(app, got("/99999999-2222-4333-8444-555555555555"))
+    expect_eq("an unknown URL is a 404", response_status(absent), 404)
+    expect_true("guarded too", guarded(absent))
+    let first = call(app, sent("PUT", `/${raw_id}/sub?q=1`, "X-Tag: one\r\nx-tag: two\r\n", "hello"))
+    expect_eq("the default answer", response_status(first), 200)
+    expect_true("is text", has("\r\ncontent-type: text/plain\r\n", first))
+    expect_eq("and empty", body_of(first), "")
+    expect_true("and guarded", guarded(first))
+    s <- ref_read(app.bins)
+    match and_then(store.find_request(1, _), store.find_bin(the_id(), s)) with
+    | Nothing -> expect_true("the request was stored", false)
+    | Just captured -> check_stored(captured.request)
+
+fn check_stored(req: store.Incoming) -> Unit !{Test} =
+  do
+    expect_eq("the method", req.method, "PUT")
+    expect_eq("the target", req.target, `/${raw_id}/sub?q=1`)
+    expect_eq("every header line", string.join("|", vec_map(\((n, v)) -> `${n}=${v}`, req.headers)),
+              "Host=h|X-Tag=one|x-tag=two|Content-Length=5")
+    expect_true("the body", req.body == bytes.from_string("hello"))
+    expect_true("the capture time is the wall clock", req.at_us > 1000000000000000)
+
+fn check_latest(app: api.App) -> Unit !{IO, Test} =
+  do
+    let resp = call(app, got(`/view/${raw_id}/latest`))
+    expect_eq("the latest number", body_of(resp), "{\"latest\": 1}")
+    expect_true("as JSON", has("\r\ncontent-type: application/json\r\n", resp))
+    expect_eq("no such bin to poll",
+              response_status(call(app, got("/view/99999999-2222-4333-8444-555555555555/latest"))), 404)
+
+fn check_views(app: api.App) -> Unit !{IO, Test} =
+  do
+    let bin = call(app, got(`/view/${raw_id}`))
+    expect_eq("the bin page", response_status(bin), 200)
+    expect_true("as HTML", has("\r\ncontent-type: text/html; charset=utf-8\r\n", bin))
+    expect_true("shows the URL from Host", has(`http://h/${raw_id}`, bin))
+    expect_eq("one request", response_status(call(app, got(`/view/${raw_id}/1`))), 200)
+    expect_eq("no such request", response_status(call(app, got(`/view/${raw_id}/2`))), 404)
+    expect_eq("no such bin",
+              response_status(call(app, got("/view/99999999-2222-4333-8444-555555555555"))), 404)
+    expect_eq("the form", response_status(call(app, got(`/view/${raw_id}/response`))), 200)
+    expect_eq("a wrong method", response_status(call(app, sent("DELETE", `/view/${raw_id}`, "", ""))), 404)
+
+fn saved(app: api.App, body: String) -> HttpServerResponse !{IO} =
+  call(app, posted_form(`/view/${raw_id}/response`, body))
+
+fn refused(app: api.App, label: String, body: String, why: String) -> Unit !{IO, Test} =
+  do
+    let resp = saved(app, body)
+    expect_eq(`${label} is refused`, response_status(resp), 400)
+    expect_true(`${label} says why`, string.contains(why, body_of(resp)))
+
+fn check_form(app: api.App) -> Unit !{IO, Test} =
+  do
+    let resp = saved(app, "status=404&content_type=text%2Fhtml&body=%3Cscript%3E1%3C%2Fscript%3E")
+    expect_eq("saving redirects", response_status(resp), 303)
+    expect_true("back to the form", has("\r\nlocation: /view/" ++ raw_id ++ "/response\r\n", resp))
+    let served = call(app, got(`/${raw_id}`))
+    expect_eq("the saved status", response_status(served), 404)
+    expect_true("the saved type", has("\r\ncontent-type: text/html\r\n", served))
+    expect_eq("the saved body", body_of(served), "<script>1</script>")
+    expect_true("still guarded", guarded(served))
+    refused(app, "no status", "content_type=a&body=", "status")
+    refused(app, "a 3xx", "status=302&content_type=a&body=", "status")
+    refused(app, "an unknown code", "status=299&content_type=a&body=", "status")
+    refused(app, "no content type", "status=200&body=", "content type")
+    refused(app, "an empty content type", "status=200&content_type=++&body=", "content type")
+    refused(app, "a CRLF in the type", "status=200&content_type=a%0D%0Ax%3Ay&body=", "content type")
+    refused(app, "no body", "status=200&content_type=a", "body")
+    refused(app, "too long a body", `status=200&content_type=a&body=${string.repeat(65537, "x")}`, "64 KiB")
+    expect_eq("the longest body", response_status(saved(app, `status=200&content_type=a&body=${string.repeat(65536, "x")}`)), 303)
+    expect_eq("an empty body is allowed", response_status(saved(app, "status=204&content_type=a&body=")), 303)
+    let empty = call(app, got(`/${raw_id}`))
+    expect_eq("a 204 is served", response_status(empty), 204)
+    expect_true("guarded with no content", guarded(empty))
+    let elsewhere = call(app, posted_form("/view/99999999-2222-4333-8444-555555555555/response",
+                                          "status=200&content_type=a&body="))
+    expect_eq("no form for an unknown bin", response_status(elsewhere), 404)
+
+# Every look refreshes the bin. The clock's epoch is unspecified, so the test only compares.
+fn check_activity(app: api.App, label: String, target: String) -> Unit !{IO, Test} =
+  do
+    before <- ref_read(app.bins)
+    let _ = call(app, got(target))
+    after <- ref_read(app.bins)
+    expect_true(`${label} refreshes the bin`, active(after) > active(before))
+
+fn active(s: store.Store) -> Int =
+  match store.find_bin(the_id(), s) with
+  | Just bin -> bin.active_us
+  | Nothing -> panic("no bin")
+
+fn check_all() -> Unit !{IO, Test} =
+  do
+    check_matcher()
+    app <- templates_app()
+    check_create(app)
+    check_capture(app)
+    check_latest(app)
+    check_views(app)
+    check_activity(app, "a view", `/view/${raw_id}`)
+    check_activity(app, "a request view", `/view/${raw_id}/1`)
+    check_activity(app, "a poll", `/view/${raw_id}/latest`)
+    check_activity(app, "the form", `/view/${raw_id}/response`)
+    check_activity(app, "a capture", `/${raw_id}`)
+    check_form(app)
+    full <- templates_app()
+    check_full(full)
+
+fn main() -> Unit !{IO} =
+  run_tests("webhooks.api", \_ -> check_all())

@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Request {{ seq }}</title>
+<style>
+body { font-family: sans-serif; max-width: 60em; margin: 2em auto; padding: 0 1em; }
+pre, td, input, textarea { font-family: monospace; }
+pre { background: #f4f4f4; padding: 1em; white-space: pre-wrap; word-break: break-all; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #ddd; padding: 0.3em 0.6em; text-align: left; vertical-align: top; word-break: break-all; }
+label { display: block; margin-bottom: 1em; }
+input, textarea { box-sizing: border-box; width: 100%; }
+</style>
+<body>
+<p><a href="/view/{{ id }}">All requests</a></p>
+<h1>Request {{ seq }}</h1>
+<p>{{ time }}</p>
+<pre>{{ method }} {{ target }}</pre>
+<h2>Headers</h2>
+<table>
+{% for h in headers %}<tr><th>{{ h.name }}</th><td>{{ h.value }}</td></tr>
+{% endfor %}</table>
+<h2>Body ({{ form }})</h2>
+<pre>
+{{ body }}</pre>
+</body>

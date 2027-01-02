@@ -257,6 +257,10 @@ jobs:
         # tests/ide/* — a directory of its own, since `ide/` lifts out whole.
         run: just test-ide
 
+      - name: Run webhooks tests (stage-1)
+        # tests/webhooks/* — apart like the IDE's, since `webhooks/` lifts out whole.
+        run: just test-webhooks
+
       - name: Verify examples compile (stage-1)
         run: just compile-examples-stage1
 

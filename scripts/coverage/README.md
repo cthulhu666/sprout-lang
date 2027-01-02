@@ -64,8 +64,8 @@ says ok / emit_fail / run_exit_N / suite_failed), `crt_run/log`.
    (SIGKILL), the backup `$COV_DIR/stage1.swap-backup` stays and the next run refuses to start;
    the error says how to restore. `run_all.sh` also checks stage-1 is unchanged at the end.
 3. `run_stdlib_cov.sh` / `stdlib_one.sh`: for every input of `just test` (`tests/stdlib`,
-   `tests/stdlib/compiler`, `tests/ide`, `tests/conformance/run`, `tests/renaming_smoke`), emit IR
-   with a copy of the plain stage-1, instrument it, link against a runtime built with
+   `tests/stdlib/compiler`, `tests/ide`, `tests/webhooks`, `tests/conformance/run`, `tests/renaming_smoke`), emit
+   IR with a copy of the plain stage-1, instrument it, link against a runtime built with
    `-fprofile-instr-generate -fcoverage-mapping`, and run it.
 4. `run_crt_cov.sh`: runs `tests/c_runtime/run.sh` unchanged, with `shim/clang` first on PATH
    adding the coverage flags.

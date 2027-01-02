@@ -305,6 +305,7 @@ Coming from Haskell, Rust or Go? Read
 - `stdlib/` — standard library (`prelude.sprout` and the `stdlib.*` modules)
 - `stdlib/compiler/` — the self-hosted compiler (`parser`, `infer`/`checker`, `ast_to_ir`/`ir_lowering`, `compile_driver`)
 - `runtime/` — C runtime, GC, poller and scheduler
+- `webhooks/` — a webhook inspector on `stdlib.http_server` ([design](./docs/webhooks-v0.md))
 - `tests/` — native Sprout tests (`tests/stdlib/`) and behavior fixtures (`tests/conformance/`)
 - `bootstrap/` — committed LLVM IR seed for the stage-1 bootstrap
 - `mise.toml` / `justfile` — pinned toolchain and common commands
