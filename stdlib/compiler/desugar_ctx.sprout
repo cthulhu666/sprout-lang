@@ -9,8 +9,7 @@ import stdlib.string as string
 # ---------------------------------------------------------------------------
 #
 # Rewrites all StringTemplateExpr nodes in a Program before typechecking.
-# This mirrors Python's desugar_string_templates_in_program in elaborate.py.
-# Lowering rules (must match Python exactly for parity):
+# Lowering rules:
 #   empty              → StringExpr("")
 #   all-literal        → StringExpr(merged_text)
 #   single effective part → that part's expr directly (to_string or StringExpr)
@@ -21,10 +20,10 @@ import stdlib.string as string
 # Purely syntactic — never sees inferred types — so context fires only on AST
 # shapes provably correct without type info (a syntactic list/template literal,
 # or a comprehension, which is always a List); a real Vec/StringTemplate value
-# falls through unwrapped. This is
-# checker.sprout's own pre-typecheck desugar pass, extracted to a leaf module
-# (ast/source/string only) so lint_rules.sprout can reuse the same Vec-context
-# computation without depending on the typechecker.
+# falls through unwrapped.
+#
+# A leaf module (ast/source/string only), so lint_rules can reuse the checker's
+# Vec-context computation without depending on the typechecker.
 
 # Aliases in instance heads and `where` clauses are expanded FIRST, before anything reads
 # a constraint: both checker entry points reach every later phase through here, so this is
@@ -42,7 +41,7 @@ export fn desugar_question(modules: List (List ast.Decl), question: ast.Expr) ->
   desugar_expr_i(question, Nothing, build_fn_sig_index(ast.flatten_modules(modules)))
 
 # ---------------------------------------------------------------------------
-# Phase 4B.5 — FnSig index: maps fn name → List (Maybe String) of param types
+# FnSig index: maps fn name → List (Maybe String) of param types
 # ---------------------------------------------------------------------------
 
 fn build_fn_sig_index(decls: List ast.Decl) -> Dict String (List (Maybe String)) =
@@ -446,7 +445,7 @@ fn build_cons_list(exprs: List ast.Expr, pos: source.SourcePos) -> ast.Expr =
       )
 
 # ---------------------------------------------------------------------------
-# StringTemplate ADT lowering (Phase 4B) — shared by the indexed pass above
+# StringTemplate ADT lowering — shared by the indexed pass above
 # ---------------------------------------------------------------------------
 #
 # wrap_string_template is used by desugar_template_as_string_template_i,
@@ -459,11 +458,8 @@ fn build_cons_list(exprs: List ast.Expr, pos: source.SourcePos) -> ast.Expr =
 #   all-literal  → StringTemplate(Cons(TemplateLit("combined"), Nil))
 #   general      → StringTemplate(Cons(... parts ..., Nil))
 #
-# Note: coverage here is limited to the *immediate-annotation* rule:
-# fn/method return type = StringTemplate.  Call-site param-type lookup is
-# NOT implemented in this bootstrap path (declared reduced coverage, Phase 4C
-# note: add full callee param lookup once the Sprout-side compiler can query
-# its own function-signature table from a pre-desugar index).
+# The context comes from a fn/method return type, a callee's parameter type
+# (desugar_args_with_types) or a `handle` branch's operation (handle_branch_expected).
 
 fn wrap_string_template(parts_list: ast.Expr, pos: source.SourcePos) -> ast.Expr =
   ast.CallExpr(

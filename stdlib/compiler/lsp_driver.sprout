@@ -67,8 +67,7 @@ export fn build_lsp_state(stdlib_root: String, package_roots: List String) -> Ls
 fn lsp_send(body: String) -> Unit !{IO} =
   terminal.write("Content-Length: " ++ int_to_string(string.byte_length(body)) ++ "\r\n\r\n" ++ body)
 
-# W8/P1: parse_int is total (Maybe Int); a malformed header yields Nothing
-# instead of Just(0).
+# A malformed header yields Nothing.
 export fn parse_content_length(line: String) -> Maybe Int =
   and_then(parse_int, string.strip_prefix("Content-Length: ", line))
 
@@ -309,12 +308,9 @@ let initialize_result =
 
 # Say hello, in the one channel a client is guaranteed to surface.
 #
-# Motivated by a real debugging session: go-to-definition "did not work", and answering
-# whether the server was even RUNNING took a process listing, because nothing the server
-# did reached the IDE's log. A `window/logMessage` is the standard way for a server to be
-# visible there — every other language server in the IDE shows up this way — and it
-# reports the roots it was actually given, which is the other thing that is easy to get
-# wrong and impossible to see from outside.
+# A `window/logMessage` is the standard way for a server to be visible in an IDE's log.
+# It shows that the server is RUNNING and which roots it was given, neither of which can
+# be seen from outside otherwise.
 fn log_message(text: String) -> Unit !{IO} =
   send_message(make_notification("window/logMessage",
     json.object_from_pairs([

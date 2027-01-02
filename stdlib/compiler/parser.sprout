@@ -28,19 +28,13 @@ fn tok_pos(t: token.Token) -> source.SourcePos =
 # Value of a `0x`/`0b` literal's digit run. Uses hex_digit_value for both radices
 # and rejects any digit at or above the radix, so `0b12` is not silently read as 2.
 #
-# bigint-v0 Stage 1 (docs/bigint-v0.md §5.1): accumulates via bit_shl/bit_or, NOT
-# arithmetic (the former `(acc * radix) + v`). A radix literal denotes an exact
-# 64-bit PATTERN — "every 64-bit pattern is writable" below means
-# 0x8000000000000000 and 0xFFFFFFFFFFFFFFFF must both parse, and both have the
-# sign bit set. No non-negative arithmetic accumulation can reach a negative Int
-# without passing through a value above INT64_MAX first — exactly what the
-# overflow guard now traps, and correctly so, since `*`/`+` on Int denote
-# arithmetic, not bit-pattern construction. bit_shl/bit_or build the pattern
-# directly: shifting the top bit into position is an exact bitwise op, not an
-# arithmetic overflow. The shift width (4 for hex, 1 for binary) is written as a
-# literal at each call site (not threaded as a parameter) so it constant-folds
-# to a plain `shl` with no runtime guard (ast_to_ir.translate_folded_shift) —
-# see docs/compiler-internals.md on why only a literal argument folds.
+# Accumulates via bit_shl/bit_or, NOT arithmetic (docs/bigint-v0.md §5.1). A radix
+# literal denotes an exact 64-bit PATTERN, so 0x8000000000000000 and 0xFFFFFFFFFFFFFFFF
+# must both parse, and both have the sign bit set. `(acc * radix) + v` would reach them
+# only by overflowing Int, which traps. The shift width (4 for hex, 1 for binary) is a
+# literal at each call site, not a parameter, so it constant-folds to a plain `shl` with
+# no runtime guard (ast_to_ir.translate_folded_shift); docs/compiler-internals.md says
+# why only a literal argument folds.
 
 # Whether one more digit still fits. bit_shl/bit_or CANNOT overflow — that is
 # the point of using them (see above) — so nothing in the accumulation would
@@ -86,7 +80,7 @@ fn radix_from_lexed(text: String) -> Maybe Int =
 # different rules: a radix (`0x`/`0b`) literal denotes a 64-bit PATTERN, so every
 # pattern is writable and only a run wider than 64 significant bits is rejected;
 # a decimal literal denotes a mathematical VALUE and is range-checked against
-# [0, 2^63-1] (bigint-v0 Stage 1 §5.3) via the prelude's total `parse_int`.
+# [0, 2^63-1] (docs/bigint-v0.md §5.3) via the prelude's total `parse_int`.
 # Nothing here means the digit run does not fit Int, the only way this can fail,
 # since the lexer already guarantees the text is all-digits (radix or decimal).
 fn int_from_lexed(text: String) -> Maybe Int =
@@ -105,32 +99,16 @@ fn int_literal_value(text: String, pos: source.SourcePos) -> Result ParseError I
          "' does not fit in Int; for an arbitrary-precision integer, use BigInt.from_string"]),
         pos))
 
-# The unary-minus carve-out (bigint-v0 Stage 1 §5.3): a decimal literal that is
-# the IMMEDIATE operand of unary `-` is checked against [-2^63, 2^63-1] rather
-# than [0, 2^63-1], so INT_MIN's own literal spelling stays valid. "Immediate"
-# is syntactic and narrow: only a bare int-literal token right after `-`
-# qualifies, so `-(9223372036854775808)` is NOT covered.
+# The unary-minus carve-out (docs/bigint-v0.md §5.3): a decimal literal that is the
+# IMMEDIATE operand of unary `-` may be 2^63, so INT_MIN has a literal spelling. Only a
+# bare int-literal token right after `-` qualifies, so `-(9223372036854775808)` does not.
 #
-# This can only ever change the outcome for exactly one magnitude, 2^63
-# (INT_MIN's): every other in-range value already parses via the ordinary
-# [0, 2^63-1] path below and is negated at runtime like any other unary minus.
-# 2^63 has no positive Int representation at all, so it cannot be threaded
-# through that path — decode it as the single negative value directly instead
-# of range-checking (and then negating) in two separate steps.
+# FOLDING TO IntExpr IS LOAD-BEARING — do not "simplify" this into a widened range check
+# that still builds UnaryExpr("-", IntExpr(n)): IntExpr cannot hold 2^63 pending a
+# negation, and UnaryExpr("-", …) lowers to a checked `0 - %x`, which TRAPS on INT_MIN.
 #
-# FOLDING TO IntExpr IS LOAD-BEARING — do not "simplify" this into a widened
-# range check that still builds UnaryExpr("-", IntExpr(n)). Two independent
-# reasons, and the second is invisible from this file: (a) IntExpr has no way
-# to hold 2^63 pending a negation; (b) UnaryExpr("-", …) lowers to a checked
-# `0 - %x` (IRCheckedArith "ssub", ast_to_ir.sprout, TUnary arm), which TRAPS
-# on INT_MIN under the Stage 1 overflow guards. A UnaryExpr here would parse
-# and type-check, and then panic at runtime on the one literal this carve-out
-# exists to support.
-#
-# Returns Just(value, next_index) only when the token at `i` is a bare decimal
-# int literal whose negation needs the wider bound; Nothing otherwise (radix
-# literal, non-literal token, or a literal that already fits [0, 2^63-1] and
-# should take the ordinary unary-minus path).
+# Returns Just(value, next_index) only for that one magnitude; every other literal takes
+# the ordinary unary-minus path.
 fn negated_decimal_literal(tokens: Vec token.Token, i: Int) -> Maybe (Int, Int) =
   let t = tok_at(tokens, i)
   in if !tok_is_int(t) then Nothing
@@ -332,11 +310,9 @@ export fn parse_type_expr(tokens: Vec token.Token, i: Int) -> Result ParseError 
 # `param_mode_at` makes for a declared parameter, for the reason it gives:
 # without the guard these would be "a reserved word in all but name".
 #
-# The lookahead really scans to the matching paren. A first version tested only
-# `( <word> <atom>` and committed there, which reserved all three words in
-# parenthesised type position: `(once a)` was a parse error while the identical
-# `(m a)` parsed, with nothing between them but the spelling of a type variable.
-# Pinned by tests/stdlib/test_borrow_words_not_reserved.spr.
+# The lookahead really scans to the matching paren. Testing only `( <word> <atom>` would
+# reserve all three words in parenthesised type position: `(once a)` would be a parse
+# error while `(m a)` parses. Pinned by tests/stdlib/test_borrow_words_not_reserved.spr.
 fn arrow_param_mode_at(tokens: Vec token.Token, i: Int) -> Maybe(ast.ParamMode, Int) =
   match match_symbol(tokens, i, "(") with
   | Nothing -> Nothing
@@ -744,7 +720,7 @@ fn step_has_bind_arrow(tokens: Vec token.Token, i: Int, depth: Int) -> Bool =
 # A do step as parsed. A DoPatStep takes the binding's position, so the match it
 # becomes reads as `<-`/`let`, not `match`, keeping the staircase lint from
 # re-flagging it. Without an `else` the match has one arm, which hands
-# refutability to W5, where spec §5.2.1 puts it. DoStepLets carries a `let`
+# refutability to the exhaustiveness check, where spec §5.2.1 puts it. DoStepLets carries a `let`
 # statement, one step per binding.
 type DoStepParse (..) =
   | DoStepPlain ast.DoStep
@@ -848,10 +824,10 @@ fn parse_do_expr(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr
 #
 # Bindings are sequential (each in scope for later bindings + body), each an
 # ast.LetBindExpr over the rest; `in` closes the block. Inference rewrites each
-# to a match (ast.let_bind_match), so the refutability rules enforce themselves
-# through W5:
+# to a match (ast.let_bind_match), so the exhaustiveness check enforces the refutability
+# rules:
 #   pat = e else fb          →  match e | pat -> <rest> | _    -> fb   (exhaustive)
-#   pat = e else rpat -> h    →  match e | pat -> <rest> | rpat -> h    (W5-checked)
+#   pat = e else rpat -> h    →  match e | pat -> <rest> | rpat -> h
 #   pat = e                  →  match e | pat -> <rest>                (single arm)
 # so a refutable pattern without `else` is a non-exhaustive match (error), and an
 # `else` on an irrefutable pattern makes the trailing arm unreachable (error).
@@ -1334,11 +1310,6 @@ fn parse_call(tokens: Vec token.Token, i: Int) -> Result ParseError (ast.Expr, I
 # record update `with (…)` all bind tighter than every operator and all take the
 # expression to their left as their receiver, so one loop handles the three and
 # they may INTERLEAVE in any order: `f(x).y.z(w)`, `(p with (…)).x`.
-#
-# This replaces two sequential loops (all calls, then all `with`s), which could
-# not express a call applied to an update's result.  Anything the old pair
-# accepted this accepts identically — it only stops rejecting orders that were
-# previously a parse error.
 fn parse_postfix_rest(tokens: Vec token.Token, i: Int, base: ast.Expr) -> Result ParseError (ast.Expr, Int) =
   parse_postfix(tokens, i, base, UpdatesAllowed)
 
@@ -1406,7 +1377,7 @@ fn parse_update_postfix(tokens: Vec token.Token, i: Int, base: ast.Expr) -> Resu
     parse_postfix_rest(tokens, i5,
       ast.RecordUpdateExpr(base, list_reverse(fields), cur_pos(tokens, i)))
 
-# Package C-b: `_`-placeholder partial application (docs/currying-and-pipe-decision-v1.md §9a).
+# `_`-placeholder partial application (docs/currying-and-pipe-decision-v1.md §9a).
 # A bare `_` in a call-argument position is a hole. A call carrying >=1 hole
 # desugars to a lambda over the holes, left-to-right, at parse time:
 #   add(_, 3)     -> \$ph_0 -> add($ph_0, 3)
@@ -1962,7 +1933,7 @@ fn desugar_where_step(body: ast.Expr, bindings: List (ast.Pattern, ast.Expr)) ->
 # `where <pat> = <value>` builds the node `let <pat> = <value> in <body>` builds:
 # they are one construct (spec §5.1), so they must not type differently. The
 # match inference makes of it infers the value first, so the type flows value ->
-# binding; an applied lambda, the old form, typed the body first.
+# binding.
 fn wrap_where_binding(inner: ast.Expr, binding: (ast.Pattern, ast.Expr)) -> ast.Expr =
   match binding with
   | (pattern, value) -> ast.LetBindExpr(pattern, value, Nothing, inner, ast.pattern_pos(pattern))
@@ -1971,14 +1942,14 @@ fn wrap_where_binding(inner: ast.Expr, binding: (ast.Pattern, ast.Expr)) -> ast.
 # Type constructor parsing
 
 # Match a contextual keyword: an identifier token whose text is `word`. Used for
-# `exists` (Stage 0a existentials), which is deliberately NOT a reserved keyword
+# `exists`, which is deliberately NOT a reserved keyword
 # so it stays usable as an ordinary identifier everywhere except ctor position.
 fn match_contextual(tokens: Vec token.Token, i: Int, word: String) -> Maybe(token.Token, Int) =
   match match_ident(tokens, i) with
   | Just (t, i2) -> if token.token_text(t) == word then Just((t, i2)) else Nothing
   | Nothing -> Nothing
 
-# Parse an optional `exists <vars>.` prefix on a constructor (Stage 0a). Returns
+# Parse an optional `exists <vars>.` prefix on a constructor. Returns
 # the existential var names (Nil if no prefix). The lexer glues '.' onto the
 # preceding identifier (is_ident_continue admits '.'), so `exists a.` arrives as
 # tokens [exists, "a."] — the terminating dot rides on the last var token. We
@@ -2013,7 +1984,7 @@ fn parse_type_constructor_def(tokens: Vec token.Token, i: Int) -> Result ParseEr
     _ <- validate_ctor_where(exist_vars, where_cons, tokens, i3)
     _ <- validate_ctor_bounds(exist_vars, bounds, tokens, i3)
     # The `any C` sugar hoists a fresh existential var + constraint per occurrence;
-    # they extend any explicit `exists`-prefix vars. Stage 0b (docs/gadts-v0.md §6).
+    # they extend any explicit `exists`-prefix vars (docs/gadts-v0.md §6).
     Ok((ast.TypeConstructor(token.token_text(t), fields,
                             list_append(exist_vars, any_vars),
                             list_append(any_cons, where_cons), bounds), i4))
@@ -2124,9 +2095,8 @@ fn collect_type_constructors(tokens: Vec token.Token, i: Int, acc: List ast.Type
 # An optional per-declaration `linear` marker sits between `type` and the type
 # name (e.g. `type linear File = ...`), mirroring the contextual `type alias`
 # shape — `linear` is not a reserved word, only special in this position. Split
-# into two single-value helpers (a do-block `let` accepts only simple-var
-# bindings, not a tuple destructure). M4.1 parses + records; use-once enforcement
-# is M4.2. See docs/linear-types-m4-scoping-2026-08-01.md.
+# into two helpers, the multiplicity and the index past it. See
+# docs/linear-types-m4-scoping-2026-08-01.md.
 fn at_linear_marker(tokens: Vec token.Token, i: Int) -> Bool =
   tok_is_ident(tok_at(tokens, i)) && token.token_text(tok_at(tokens, i)) == "linear"
 
@@ -2193,7 +2163,7 @@ fn skip_visibility(tokens: Vec token.Token, i: Int) -> Int =
           | Nothing -> i
           | Just (_, i4) -> i4
 
-# Consume a leading '|' if present (Python parser does this too).
+# Consume a leading '|' if present.
 fn skip_optional_bar(tokens: Vec token.Token, i: Int) -> Int =
   match match_symbol(tokens, i, "|") with
   | Nothing -> i
@@ -2721,19 +2691,15 @@ where
 # Module surface — what a module publishes
 #
 # THE SINGLE DEFINITION of a module's export set, and the one place `(..)` and
-# `export` are recovered. Both are consumed by the parser and dropped —
-# `skip_export` and `skip_visibility` discard them, and neither reaches the AST —
-# so every downstream consumer used to re-derive them by scanning source TEXT, in
-# two independent line scanners that then disagreed. See
+# `export` are recovered: the parser consumes both and, apart from `export` on an
+# `extern fn`, drops them (`skip_export`, `skip_visibility`). See
 # docs/module-surface-authority-v0.md §6.
 #
 # This is a token scan, not a parse: callers need a module's surface far more often
 # than its AST (REPL completion runs it per keypress), and tokens are enough. It is
 # nonetheless exact, because it decides by CALLING the parser's own predicates —
 # `is_alias_type_decl`, `skip_linear_marker`, `skip_visibility` — rather than
-# matching text. That is what removes the line-prefix ordering hazard the text
-# scanner carried: it had to test `export type linear ` before `export type `, or
-# read the contextual marker word `linear` as the type's name.
+# matching text.
 #
 # `export` and `extern` are reserved keywords and appear only as declaration
 # modifiers, so reacting to them at any token position is safe.

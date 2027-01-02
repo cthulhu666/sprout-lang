@@ -14,21 +14,19 @@ import stdlib.string as string
 # Runs in the check phase, after type inference, over the typed program (which
 # includes the bundled prelude decls).  For every TDict evidence node it walks
 # the required instance dictionary tree and rejects a constraint whose head is
-# a *concrete* type with no instance — the diagnostic the type checker owes but
-# previously skipped, letting an unsatisfiable nested dictionary (e.g.
-# `to_string([()])` needing `ToString ()`) reach codegen and segfault.
+# a *concrete* type with no instance, nested ones included (`to_string([()])` needs
+# `ToString ()`).
 #
 # A constraint whose head is a type *variable* is forwarded (lowering threads it as
 # a hidden parameter), mirroring lowering's own resolution order — concrete head
 # uses the instance table, variable head is forwarded. One case is checked anyway:
 # an instance's context at a NAMED variable (`Eq (Maybe a)` needing `Eq a`) that
 # the enclosing declaration does not forward, which lowering could only fill with
-# the poison thunk (#423). See VarCover. An unpacked existential's `$ex_` head is
+# the poison thunk. See VarCover. An unpacked existential's `$ex_` head is
 # forwarded only when its match arm's constructor packs the class; any other is rejected.
 #
 # Owns its instance tables (built from the typed decls, exactly like lowering's
-# collect_instance_table / collect_inst_meta).  This is the first brick of the
-# north-star refactor that moves all dictionary resolution into the checker.
+# collect_instance_table / collect_inst_meta).
 
 export type ResolveResult (..) =
   | ResolveOk typed_ast.TypedProgram
@@ -114,7 +112,7 @@ type DeclKind =
 
 # The slot the declaration forwards for THIS constraint, not just one sharing its class
 # and head. A written variable or a concrete type that differs from what the `where`
-# wrote is a different constraint; `where Eq (Maybe a)` used to serve `Maybe b` and
+# wrote is a different constraint: `where Eq (Maybe a)` must not serve `Maybe b` or
 # `Maybe Int` with `a`'s dictionary. An unnamed use-site position (`_`, an inference
 # variable) is not evidence of a difference, so it takes the one slot it fits, and none
 # when it fits two.
@@ -483,7 +481,7 @@ fn check_context(
 # instance head and the dispatch type must arrive at the same application depth,
 # since unify_type_expr pairs the spines as they stand. A mismatch means some
 # recorder recorded the wrong depth, and binding a context variable to whatever
-# lines up is how that used to become a wrong witness instead of a diagnostic.
+# lines up would give a wrong witness instead of a diagnostic.
 #
 # Only this one of the three unify_type_args_list callers can report: the other two
 # return an Evidence and a Maybe list, with no position between them.

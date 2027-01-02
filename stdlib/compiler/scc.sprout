@@ -10,17 +10,16 @@ import stdlib.compiler.typed_ast as typed_ast
 # Callers. infer (`group_plan`, and kind inference) needs the dependency order, stable in source
 # order (sccs_in_source_order), so an instance is checked where it is written. ast_to_ir's
 # mutual-TCO and Phase B passes and rec_inline's callee preparation take
-# sccs_in_dependency_order, and put the order they need in themselves. Phase B once asked "does
-# f reach g, and g reach f?" for every pair instead, which was 55% of the compiler's
-# self-compile allocation (scripts/scc_cost_gate.sh).
+# sccs_in_dependency_order, and put the order they need in themselves. Do not replace it with a
+# reachability question per pair: that is quadratic (scripts/scc_cost_gate.sh).
 #
 # The last section builds the call graph of a typed program (`fn_order`, `call_graph`,
 # `mentioned_fns`, `recursive_groups`), shared by ast_to_ir and rec_inline.
 #
 # It is ITERATIVE. Textbook Kosaraju is two recursive depth-first searches, and
-# the depth is set by user code, not by us: 551 frames for infer.sprout's largest
-# run of functions (2026-08-25), a stack the `stack-overflow-smoke` gate exists to
-# police. Both passes carry an explicit worklist.
+# the depth is set by user code, not by us (hundreds of frames for infer.sprout's largest
+# run of functions), a stack the `stack-overflow-smoke` gate exists to police. Both
+# passes carry an explicit worklist.
 #
 # Pass 1 walks G recording nodes by DECREASING finish time; pass 2 walks Gᵀ in that
 # order and each tree it reaches is one component.

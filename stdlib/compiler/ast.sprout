@@ -202,7 +202,7 @@ fn map_accum_ctor_pattern_list(pats: List Pattern, acc: a,
 
 # --- Function parameters ---
 
-# How a parameter takes ownership of a LINEAR argument (M4.5 borrowing). An enum
+# How a parameter takes ownership of a LINEAR argument. An enum
 # rather than a Bool for the same reason as `Multiplicity` below: the concept is
 # not binary, and an `inout`/mutable-borrow case is the natural future addition.
 #
@@ -216,7 +216,7 @@ export type ParamMode (..) =
   | ModeDefault  # no modifier written — consuming, and silent on non-linear types
   | ModeBorrowing  # `borrowing` — a non-consuming use; the caller keeps the obligation
   | ModeConsuming  # `consuming` — explicit spelling of the default, documents the API
-  | ModeOnce  # `once` — the callee invokes this closure AT MOST ONCE (M4.4a)
+  | ModeOnce  # `once` — the callee invokes this closure AT MOST ONCE
   | ModeLocal  # `local` — the callee does not keep this closure past the call
   | ModeOnceLocal  # `once local` — both promises
 
@@ -612,8 +612,7 @@ fn elab_template_part(p: TemplateExprPart) -> TemplateExprPart =
   | LitPart _ -> p
   | InterpPart e -> InterpPart(elab_expr(e))
 
-# --- Template literal parts (Experimental — Phase 1 AST stub) ---
-# Parser wiring happens in Phase 3; this variant is unreachable until then.
+# --- Template literal parts ---
 
 export type TemplateExprPart (..) =
   | LitPart String
@@ -628,8 +627,8 @@ export type TypeConstraint (..) =
 # exist_vars: existentially-bound type variables introduced by an `exists` prefix
 # (`| exists a. Boxed a`); they scope over the fields but are ABSENT from the type
 # head, so `Boxed(x)` hides x's type. Nil for an ordinary constructor.
-# exist_constraints: class constraints on those vars (Stage 0b, `any C` sugar);
-# always Nil in Stage 0a. See docs/gadts-v0.md §6.
+# exist_constraints: class constraints on those vars, from the `any C` sugar; Nil for a
+# plain `exists`. See docs/gadts-v0.md §6.
 export type TypeConstructor (..) =
   | TypeConstructor String (List TypeExpr) (List String) (List TypeConstraint) (List String)
 
@@ -683,8 +682,7 @@ export type InstanceMethodImpl (..) =
 #
 # multiplicity (the Multiplicity before pos): how values of this type must be
 # used. `type Name = ...` is Unrestricted; `type linear Name = ...` is Linear
-# (per-declaration marker, M4.1). M4.1 parses + records it but does not yet enforce
-# use-once (that is M4.2). See docs/linear-types-m4-scoping-2026-08-01.md.
+# (linear_check enforces it). See docs/linear-types-m4-scoping-2026-08-01.md.
 #
 # representation (the Representation before pos): whether the representation is
 # published, which the bundler stamps: `export` with `(..)`, or any prelude
@@ -702,8 +700,8 @@ export type InstanceMethodImpl (..) =
 # representation as Int, so a parameter the RHS never mentions costs nothing.
 
 # Usage discipline for a declared type. A multiplicity, not a boolean: the concept
-# is inherently non-binary (cf. Idris 2 QTT 0/1/ω, Linear Haskell One/Many). M4.1
-# seeds the two cases it can act on; Affine (at-most-once), Relevant (at-least-once)
+# is inherently non-binary (cf. Idris 2 QTT 0/1/ω, Linear Haskell One/Many).
+# These are the two cases the checker acts on; Affine (at-most-once), Relevant (at-least-once)
 # and Erased (compile-time-only) are the natural future additions. Matches that
 # ignore the field with `_` are unaffected when a case is added.
 export type Multiplicity (..) =
@@ -1207,11 +1205,11 @@ export fn is_constructor_ref(name: String) -> Bool =
   | Nothing -> false
   | Just c -> string.is_ascii_upper(c)
 
-# Syntactic value restriction (W3/F-VALRESTR): only generalize a top-level `let`
+# Syntactic value restriction: only generalize a top-level `let`
 # whose initializer is a syntactic value — a literal, variable, lambda, tuple of
 # values, constructor applied to values, record literal of values, or field read of a
 # value. A function/if/match/do/record update/... initializer is monomorphic.
-# Without this, `let cell = mutvec_new(1, Nil)` generalized to
+# Otherwise `let cell = mutvec_new(1, Nil)` would generalize to
 # `forall a. MutVec (List a)` and could be written at Int and read at String.
 #
 # A list literal needs no arm: `[a, b]` is already `Cons(a, Cons(b, Nil))` by the

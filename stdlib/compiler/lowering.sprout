@@ -20,7 +20,6 @@ import stdlib.string as string
 #
 # Types are preserved through lowering: lower_expr returns TypedExpr, and
 # generated declarations carry types derived from the scheme environment.
-# This is the Sprout-native equivalent of Python's lower_typeclasses pass.
 # Lowering is total — it cannot fail — so it returns a TypedProgram directly.
 export fn lower_program(prog: typed_ast.TypedProgram, env: Dict String types.Scheme) -> typed_ast.TypedProgram =
   match prog with
@@ -979,8 +978,7 @@ fn lower_handle_branch(b: typed_ast.THandleBranch, ctx: LowerCtx) -> typed_ast.T
        lower_expr(body, ctx_with_bound(typed_ast.handle_branch_param_names(b), ctx)), row, pos)
 
 # expand_call_args: lower user args first (in order), then append expanded TDict
-# witness args at the end.  This matches Python typeclass_lowering.py which also
-# appends the extra dict args after the user-visible args.  TDict nodes in the
+# witness args at the end.  TDict nodes in the
 # TypedExpr arg list are evidence prepended by infer.sprout at call sites; they
 # must land AFTER the user args to match the hidden params that lower_fn_decl
 # appends to the parameter list.
@@ -1000,14 +998,9 @@ fn expand_dict_witness_args(args: List typed_ast.TypedExpr, ctx: LowerCtx) -> Li
       list_append(evidence_to_witness(ev, c, pos, ctx), expand_dict_witness_args(rest, ctx))
   | Cons _ rest -> expand_dict_witness_args(rest, ctx)
 
-# M3b-5: resolve_tdict and its decision family (resolve_tdict_for_classes /
-# _with_key / _for_inst, resolve_inner_constraint_dicts) are DELETED — the resolve
-# pass now makes every dictionary-resolution decision and lowering only consumes
-# its Evidence (evidence_to_witness on the call path, eta_from_evidence on the
-# value-position path).  The witness-BUILDING helpers below
-# (resolve_tdict_apply_inner_dicts / resolve_method_with_lambda / resolve_method_var)
-# are retained: the Evidence consumer (consume_block) reuses them so the emitted
-# witnesses stay byte-identical to the old path.
+# The resolve pass makes every dictionary-resolution decision; lowering only consumes its
+# Evidence (evidence_to_witness on the call path, eta_from_evidence on the value-position
+# path).  The helpers below build the witnesses consume_block asks for.
 
 # Apply resolved inner dicts to instance methods: bare refs if Nil, lambda-wrapped otherwise.
 fn resolve_tdict_apply_inner_dicts(
@@ -1060,7 +1053,7 @@ fn unresolved_name(key: typed_ast.InstanceKey) -> String = "__unresolved_" ++ ty
 fn unresolved_slot_name(key: typed_ast.SlotKey) -> String = "__unresolved_" ++ typed_ast.slot_key_text(key)
 
 # ---------------------------------------------------------------------------
-# Evidence consumption (M3b-3): mechanical Evidence → witness translation
+# Evidence consumption: mechanical Evidence → witness translation
 # ---------------------------------------------------------------------------
 #
 # resolve.sprout has already made every resolution DECISION (fwd vs instance, which
@@ -1082,9 +1075,8 @@ fn evidence_to_witness(
 
 # EvUnresolved/EvMissing at call position: resolve found no BUNDLED instance and
 # the constraint is not forwarded (a forwarded one is EvForward, already fully
-# resolved), so both ctx_fwd and ctx_inst necessarily miss.  Emit the identical
-# __unresolved_ null-fill sentinel the deleted resolve_tdict produced on its
-# double-miss path (one per method across the super-expanded class chain).
+# resolved), so both ctx_fwd and ctx_inst necessarily miss.  Emit the
+# __unresolved_ null-fill sentinel (one per method across the super-expanded class chain).
 # ast_to_ir hard-errors on this sentinel; the `++`/append IR-codegen special-case
 # peels the dict arg before codegen, so an unresolvable Semigroup ++ stays valid.
 fn evidence_unresolved_witnesses(
@@ -1143,8 +1135,8 @@ fn consume_blocks(blocks: List typed_ast.Evidence, pos: source.SourcePos, ctx: L
 #     ctx_inst miss means the two tables disagree — a compiler bug, never valid input.
 #   EvForward miss → the sentinel, NOT an error: resolve cannot see the per-function
 #     ctx_fwd, so EvForward is optimistic. A metavar/phantom head (e.g. `Ord__` from
-#     an unresolved fresh tyvar) legitimately misses ctx_fwd and must null-fill exactly
-#     as the old resolve_tdict path did (guarded by test_unresolved_dict_nullfill).
+#     an unresolved fresh tyvar) legitimately misses ctx_fwd and must null-fill
+#     (guarded by test_unresolved_dict_nullfill).
 #     The exception is an existential head (`$ex_`): that key only comes from an unpack
 #     infer seeded a given for, so a miss is a compiler bug and panics.
 fn consume_block(ev: typed_ast.Evidence, pos: source.SourcePos, ctx: LowerCtx) -> List typed_ast.TypedExpr =
@@ -1355,7 +1347,7 @@ fn lower_branches(branches: List typed_ast.TypedMatchBranch, ctx: LowerCtx) -> L
               Cons(typed_ast.TypedMatchBranch(ext_pat, lower_expr(body, ctx_with_bound(ast.pattern_names(ext_pat), bctx))),
                    lower_branches(rest, ctx))
 
-# Stage 0b: prepare a match branch to unpack a constrained existential
+# Prepare a match branch to unpack a constrained existential
 # (docs/gadts-v0.md §5b/§7). A ctor with existential constraints packs one hidden
 # dictionary field per constraint AFTER its user fields. Two jobs here: (1) extend
 # the pattern to bind each witness field to a synthetic `$wtns_<binder>` variable so

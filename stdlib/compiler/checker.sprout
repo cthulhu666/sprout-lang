@@ -698,11 +698,8 @@ fn effect_impure_lets(reports: List unifier.EffectReport) -> List unifier.Effect
 # Two causes, two messages. Both are rule-9 rejections, but the fix differs and a
 # single wording could only fit one of them.
 #
-# The variables are named in their SOURCE spelling, which is possible now that the
-# check reads the declared scheme. The earlier message could only give a count:
-# it read the inferred row, whose members are freshened (`$e0`, `$e1`) and appear
-# nowhere in the source, so printing them sent the reader hunting for identifiers
-# that do not exist.
+# The variables are named in their SOURCE spelling, read off the declared scheme. The
+# inferred row's members are freshened (`$e0`, `$e1`) and appear nowhere in the source.
 fn effect_multi_var_message(r: unifier.EffectReport) -> String =
   match unifier.effect_report_effect_vars(r) with
   | [a, b | rest] -> effect_too_many_vars_message(r, Cons(a, Cons(b, rest)))
@@ -876,8 +873,7 @@ fn more_in_program(name_of: unifier.EffectReport -> String, rest: List unifier.E
 # constructor's scheme quantifies it and then has nowhere to record what it was
 # bound to. Reading the field re-instantiates a fresh, unconstrained variable,
 # which rule 8 lets through (correctly — that let-through is what makes every
-# prelude HOF legal). The result was IO running inside a function the checker
-# believed pure.
+# prelude HOF legal), so IO would run inside a function the checker believes pure.
 #
 # A concrete `!{IO}` in the same position has nothing to quantify and stays
 # legal; five stdlib types depend on it. Fixtures pin both sides:
@@ -1055,7 +1051,7 @@ fn desugar_modules(modules: List (List ast.Decl)) -> List (List ast.Decl) =
   desugar_ctx.desugar_modules(modules)
 
 # ---------------------------------------------------------------------------
-# dump_typed_names — parity-test output renderer
+# dump_typed_names — what the default `compile_driver` run prints after `OK`
 # ---------------------------------------------------------------------------
 #
 # Walks the declaration list in source order and prints one line per
@@ -1068,9 +1064,6 @@ fn desugar_modules(modules: List (List ast.Decl)) -> List (List ast.Decl) =
 #   LetDecl   -> the binding name
 #   TypeDecl  -> each constructor name
 #   others    -> nothing (ClassDecl, InstanceDecl, RecordDecl skipped)
-#
-# This matches what tools/dump_types.py emits from the Python typechecker,
-# enabling line-by-line diffing in tests/test_checker_parity.py.
 
 export fn dump_typed_names(decls: List ast.Decl, env: Dict String types.Scheme) -> Unit !{IO} =
   match decls with

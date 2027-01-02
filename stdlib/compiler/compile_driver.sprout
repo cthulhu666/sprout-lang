@@ -39,21 +39,12 @@ fn format_pos(pos: source.SourcePos) -> String =
 # TWO INVARIANTS, both load-bearing. `just diagnostic-stream-smoke` guards them.
 #
 #   1. Diagnostics go to STDERR. stdout carries the ARTIFACT — LLVM IR, an encoded
-#      iface, status lines — and callers redirect it to a file. A diagnostic on
-#      stdout does not merely look untidy, it BECOMES the artifact: with
-#      `compile_driver --emit-ir root f.spr > f.ll` (the dev loop AGENTS.md
-#      documents, piped straight into clang) the error text was written into f.ll,
-#      so a Sprout type error resurfaced later as
-#      `clang: error: expected top-level entity` quoting the Sprout error back at
-#      you. The rule was already stated for --emit-iface below; --emit-ir, --phase
-#      and the default path had simply never followed it.
+#      iface, status lines — and callers redirect it to a file, so a diagnostic on
+#      stdout BECOMES the artifact: in `compile_driver --emit-ir root f.spr > f.ll`
+#      the error text would land in f.ll and resurface as a clang syntax error.
 #
 #   2. A failed run exits NONZERO. Every run_* returns Unit, so the status is
 #      carried by a `Ref Int` flag threaded from main and read as main's result.
-#      Before this the driver exited 0 on every error — which is why
-#      `just loud-fail-smoke` was structurally incapable of firing, and why the
-#      negative-test harness has to grep text (`2>&1 || true`) rather than trust
-#      the status.
 #
 # `failed` is write-1-only; no path ever clears it. So "an error happened somewhere
 # in this batch" survives to main however many files follow the failing one.
@@ -196,18 +187,11 @@ fn effect_report_line(r: unifier.EffectReport) -> String =
 #                 declaration's own effect variable under a pure or `!{IO}` signature
 #   LET  spec §5.2 — a top-level `let` initializer is not pure
 #   ROW  rule 9 — the signature names more than one effect variable, or writes a
-#                 multi-label row
+#                 label beside a variable
 #
-# `ROW` was added when rule 9 started being enforced. Leaving it out would have
-# printed `ok` for a declaration the checker rejects, which is precisely the
-# report-disagrees-with-checker failure this file already guards against.
-#
-# The name outlived its original meaning: the verdict was called ROW when rule 9
-# was checked against the INFERRED effect, where a violation always was a row.
-# The check now reads the declared signature, so the common cause is two written
-# variables and no row need exist. Kept because the smoke gate, the spec note and
-# `docs/effect-enforcement-v0.md` all pin the token; it means "rule 9", not "a row
-# was inferred".
+# `ROW` means "rule 9", not "a row was inferred": the check reads the declared
+# signature. The smoke gate, the spec note and `docs/effect-enforcement-v0.md` all pin
+# the token.
 fn effect_report_verdict(r: unifier.EffectReport) -> String =
   if effect_report_is_gap(r) then gap_verdict(unifier.effect_report_gap(r))
   else if unifier.effect_report_is_impure_let(r) then "LET"
@@ -236,12 +220,10 @@ fn gap_verdict(gap: unifier.EffectGap) -> String =
 fn effect_report_is_gap(r: unifier.EffectReport) -> Bool =
   unifier.effect_report_is_gap(r)
 
-# An effect counts as unresolved when it holds a FLEXIBLE variable and no label: such a
-# variable is unbound, and after rule 9 moved to the declared side an inferred row of
-# them is no longer a rejection — it is what two fresh instantiations of one legitimate
-# variable look like. A declaration's own (rigid) variable is resolved: it is the
-# declaration's, so a name in `performed_vars` does not count. A row bearing a label
-# performs it, so it is resolved too.
+# An effect counts as unresolved when it holds a FLEXIBLE variable and no label. That is
+# not a rejection: it is what two fresh instantiations of one legitimate variable look
+# like. A declaration's own (rigid) variable is resolved, so a name in `performed_vars`
+# does not count. A row bearing a label performs it, so it is resolved too.
 fn effect_report_is_var(r: unifier.EffectReport) -> Bool =
   let inferred = unifier.effect_report_inferred(r)
       own = unifier.effect_report_performed_vars(r)
@@ -250,10 +232,7 @@ fn effect_report_is_var(r: unifier.EffectReport) -> Bool =
        && any(\v -> !list_member(v, own), types.ftv_effect(inferred))
 
 # The two violation counts are disjoint by construction — one reads the inferred
-# effect, the other the declared signature — so they can be added. They were not
-# when rule 9 read the inferred side: every declaration counted as a row was also
-# counted as an unresolved var, and the migration estimate this line exists to
-# feed double-counted them.
+# effect, the other the declared signature — so they can be added.
 fn print_effect_summary(reports: List unifier.EffectReport) -> Unit !{IO} =
   print("effect-summary: " ++ int_to_string(list_length(reports)) ++ " declarations, "
     ++ int_to_string(count(effect_report_is_gap, reports)) ++ " gaps (rule 8), "
@@ -275,7 +254,7 @@ fn run_file_bind_census(path: String, stdlib_root: String, extra_roots: List Str
 
 # ---------------------------------------------------------------------------
 # Phase: cse-census — how many shareable repeated pure calls a program contains
-# (docs/opt-passes-v0.md §M1). Reports, never rewrites. Measured on the lowered
+# (docs/opt-passes-v0.md). Reports, never rewrites. Measured on the lowered
 # AST, which is where CSE would run and where `dce` already runs.
 #
 # `--phase cse-keys` also lists the shareable keys behind `region_dups`, because a
@@ -372,11 +351,11 @@ fn fn_census_line(c: fn_census.Census) -> String =
     ++ " hot_ok=" ++ int_to_string(c.hot_ok)
 
 # ---------------------------------------------------------------------------
-# Mode: --emit-iface — Phase 1.x of iface-precompiled-modules-v1-draft.md
+# Mode: --emit-iface (docs/iface-precompiled-modules-v1-draft.md)
 #
 # Parses + typechecks the given module, filters the post-typecheck env to
 # entries whose qualified name starts with `<module_name>.`, wraps them in
-# an IfaceFile (version=1), encodes via iface_codec.encode_iface_file, and
+# an IfaceFile, encodes via iface_codec.encode_iface_file, and
 # prints to stdout. Errors go to stderr so they don't pollute the iface
 # artifact when stdout is redirected to a file.
 #
@@ -398,7 +377,7 @@ fn run_file_emit_iface(module_name: String, path: String, stdlib_root: String, f
           print(iface_codec.encode_iface_file(iface))
 
 # ---------------------------------------------------------------------------
-# Mode: --check-iface — Phase 1.x companion to --emit-iface
+# Mode: --check-iface — companion to --emit-iface
 #
 # Reads an iface file from disk, runs it through decode_iface_file, and
 # reports well-formedness. Used by `just check-iface-all` to validate cached
@@ -410,24 +389,13 @@ fn run_file_emit_iface(module_name: String, path: String, stdlib_root: String, f
 #
 # Both lines stay on STDOUT: unlike a diagnostic they are this mode's ARTIFACT —
 # the documented, greppable output contract that `just check-iface-all` consumes
-# (`--check-iface "$f" 2>&1 | grep -q "^OK:"`). An INVALID decode does now also
-# set a nonzero exit status, so a caller can gate on the status instead of
-# scraping text; the previous note here said exit-code gating "belongs in the
-# calling recipe", which was a description of a driver that had no working exit
-# status at all rather than a reason to keep it that way. check-iface-all is
-# unaffected either way — its driver call sits in an `if` condition, so the
-# grep, not the status, still decides.
+# (`--check-iface "$f" 2>&1 | grep -q "^OK:"`). An INVALID decode also sets a nonzero
+# exit status, so a caller can gate on that instead.
 
-# An UNREADABLE file is INVALID, not silence. This used to open `contents <- fs.read_text(path)`
-# inside the `do`, which discards the `Err` and returns early from a `Unit`-returning function —
-# so the driver printed nothing at all and exited 0 for a file it never read, defeating the exit-status
-# contract promised directly above. `match fs.read_text` makes the failure a case, the same shape
-# `run_file` and the emit-iface path already use.
-#
-# Found 2026-08-11 by the discarded-fallible-bind measurement in
-# docs/fallible-bind-diagnostic-v0.md: of 1539 binds in the tree this was the ONLY hit in production
-# code, which is the measurement's central result and the reason a diagnostic for the shape is worth
-# having. Regression: the --check-iface cases in `just diagnostic-stream-smoke`.
+# An UNREADABLE file is INVALID, not silence. Keep the `match`: a fallible bind
+# (`contents <- fs.read_text(path)`) in this `Unit` function would discard the `Err`,
+# printing nothing and exiting 0 (docs/fallible-bind-diagnostic-v0.md). Regression: the
+# --check-iface cases in `just diagnostic-stream-smoke`.
 fn run_check_iface(path: String, failed: Ref Int) -> Unit !{IO} =
   match fs.read_text(path) with
   | Err msg ->
@@ -466,7 +434,6 @@ fn print_lines(lines: List String) -> Unit !{IO} =
 # ---------------------------------------------------------------------------
 # Phase: use-ir-codegen — typed AST → Sprout-IR → LLVM IR text.
 #
-# Milestone 1, PR 1.2 (see docs/gc-rooting-model-c-plan-2026-06-02.md).
 # Reuses compile_phase_recheck to get the typed AST (no LLVM is produced by
 # that phase), then delegates to ast_to_ir + ir_lowering.
 
