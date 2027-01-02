@@ -390,13 +390,46 @@ check "a header line that is not valid UTF-8 is skipped" $?
 resp="$( { printf 'Content-Length: 3\r\n\r\n{\377}'; printf '%s\n' "$INIT" | frame; } | raw_drive )"
 has "$resp" '"id":1'
 check "a body that is not valid UTF-8 is dropped, the next message is answered" $?
+
+# --- 6. broken framing -----------------------------------------------------------
 # Without a usable length there is no telling where the next message starts, so the server
-# stops; it must say why rather than look like a normal end of input.
-for len in -5 abc; do
-  err="$(printf 'Content-Length: %s\r\n\r\n{}' "$len" | "$SPROUTD" --lsp "$STDLIB" 2>&1 >/dev/null)"
-  has "$err" 'no valid Content-Length'
-  check "a Content-Length of '$len' stops the server with a message" $?
+# stops: a message on stderr, status 1, and no answer to anything after it.
+framing() { # raw input on stdin; sets out, err, status
+  local errfile
+  errfile="$(mktemp)"
+  out="$("$SPROUTD" --lsp "$STDLIB" 2>"$errfile")"
+  status=$?
+  err="$(cat "$errfile")"
+  rm -f "$errfile"
+}
+framed_init="$(printf '%s\n' "$INIT" | frame)"
+rejects() { # label, expected message, raw bytes as a printf format
+  framing < <(printf "$3"; printf '%s' "$framed_init")
+  { has "$err" "$2" && [ "$status" -eq 1 ] && ! has "$out" '"id":1'; }
+  check "$1" $?
+}
+rejects "a negative length stops the server" 'invalid Content-Length' 'Content-Length: -5\r\n\r\n{}'
+rejects "a length that is not a number stops the server" 'invalid Content-Length' 'Content-Length: abc\r\n\r\n{}'
+rejects "a bad length next to a good one stops the server" 'invalid Content-Length' \
+  'Content-Length: 2\r\nContent-Length: -5\r\n\r\n{}'
+rejects "a missing length stops the server" 'no Content-Length' 'Content-Type: x\r\n\r\n{}'
+
+for input in 'Content-Length: 50\r\n\r\n{}' 'Content-Length: 5\r\n'; do
+  framing < <(printf "$input")
+  { has "$err" 'ended inside a message' && [ "$status" -eq 1 ]; }
+  check "input cut short is reported: $input" $?
 done
+
+# The controls: a normal end of input is silent and succeeds, a trailing newline included, and a
+# header spelled another way is read.
+for tail in '' '\n' '\r\n\r\n'; do
+  framing < <(printf '%s' "$framed_init"; printf "$tail")
+  { has "$out" '"id":1' && [ -z "$err" ] && [ "$status" -eq 0 ]; }
+  check "a normal end of input is silent, after '$tail'" $?
+done
+framing < <(printf 'content-length:%d\r\n\r\n%s' "${#INIT}" "$INIT")
+has "$out" '"id":1'
+check "a header in lower case with no space is read" $?
 
 if [ "$fail" -eq 0 ]; then echo "==> lsp smoke: OK"; else echo "==> lsp smoke: FAILED"; fi
 exit $fail

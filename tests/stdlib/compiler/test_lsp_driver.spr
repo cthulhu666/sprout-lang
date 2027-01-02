@@ -105,24 +105,15 @@ fn landing_cases(through_label: String, op_line: Int, label_line: Int) -> Vec Te
 fn cases(short_qualified: String, short_selective: String, long_qualified: String,
          unlistable: String, through_label: String, through_class: String,
          label_not_imported: String) -> Vec TestCase = [
-    # parse_content_length
-    check_eq("parse_content_length: valid header",
-      lsp.parse_content_length("Content-Length: 42"), Just(42)),
-    check_eq("parse_content_length: zero",
-      lsp.parse_content_length("Content-Length: 0"), Just(0)),
-    check_eq("parse_content_length: unrelated header",
-      lsp.parse_content_length("Content-Type: application/vscode-jsonrpc"), Nothing),
-    check_eq("parse_content_length: empty string",
-      lsp.parse_content_length(""), Nothing),
-    check_eq("parse_content_length: partial prefix",
-      lsp.parse_content_length("Content-Length:42"), Nothing),
-    # W8/P1: correct prefix but a non-numeric value — parse_int is total, so the
-    # Just-arm must yield Nothing (not Just(0)). Exercises the and_then bind arm.
-    check_eq("parse_content_length: malformed value",
-      lsp.parse_content_length("Content-Length: abc"), Nothing),
-    # `parse_int` takes a sign, and a negative length reaches stdin_read_bytes, which aborts.
-    check_eq("parse_content_length: negative value",
-      lsp.parse_content_length("Content-Length: -5"), Nothing),
+    # body_length — the value of a Content-Length header: digits only
+    check_eq("body_length: digits", lsp.body_length("42"), Just(42)),
+    check_eq("body_length: zero", lsp.body_length("0"), Just(0)),
+    check_eq("body_length: empty", lsp.body_length(""), Nothing),
+    check_eq("body_length: not a number", lsp.body_length("abc"), Nothing),
+    # `parse_int` takes a sign, and stdin_read_bytes aborts on a negative count.
+    check_eq("body_length: negative", lsp.body_length("-5"), Nothing),
+    check_eq("body_length: negative zero", lsp.body_length("-0"), Nothing),
+    check_eq("body_length: too large for an Int", lsp.body_length("99999999999999999999"), Nothing),
 
     # extract_word — basic identifiers
     check_eq("extract_word: middle of word",
@@ -226,16 +217,26 @@ fn cases(short_qualified: String, short_selective: String, long_qualified: Strin
     check_eq("extract_hover_params: empty object rejected",
       lsp.extract_hover_params(json.JsonObject(json.JsonObjectNil)), Nothing),
 
-    # content_length_after — what one header line adds. A header line that is not valid UTF-8 is
-    # skipped before it gets here; scripts/lsp_smoke.sh drives that path.
+    # header_after — what one header line adds. A header line that is not valid UTF-8 never gets
+    # here; scripts/lsp_smoke.sh drives that path.
     check_eq("header: a Content-Length line sets the length",
-      lsp.content_length_after(Nothing, "Content-Length: 12"), Just(12)),
+      lsp.header_after(lsp.NoHeaders, "Content-Length: 12"), lsp.BodyLength(12)),
+    check_eq("header: the name is matched without case",
+      lsp.header_after(lsp.NoHeaders, "content-length: 12"), lsp.BodyLength(12)),
+    check_eq("header: the space after the colon is optional",
+      lsp.header_after(lsp.NoHeaders, "Content-Length:12"), lsp.BodyLength(12)),
     check_eq("header: a later Content-Length line wins",
-      lsp.content_length_after(Just(5), "Content-Length: 9"), Just(9)),
+      lsp.header_after(lsp.BodyLength(5), "Content-Length: 9"), lsp.BodyLength(9)),
     check_eq("header: an unrelated line keeps the length",
-      lsp.content_length_after(Just(5), "Content-Type: x"), Just(5)),
+      lsp.header_after(lsp.BodyLength(5), "Content-Type: x"), lsp.BodyLength(5)),
     check_eq("header: an unrelated line sets none",
-      lsp.content_length_after(Nothing, "Content-Type: x"), Nothing),
+      lsp.header_after(lsp.NoHeaders, "Content-Type: x"), lsp.NoLength),
+    check_eq("header: a line with no colon sets none",
+      lsp.header_after(lsp.NoHeaders, "Content-Length"), lsp.NoLength),
+    check_eq("header: a bad length after a good one spoils the block",
+      lsp.header_after(lsp.BodyLength(5), "Content-Length: -5"), lsp.BadLength),
+    check_eq("header: a good length after a bad one does not repair it",
+      lsp.header_after(lsp.BadLength, "Content-Length: 5"), lsp.BadLength),
 
     # unknown_method_response — request vs notification
     check_eq("unknown method: a request is answered with method-not-found",

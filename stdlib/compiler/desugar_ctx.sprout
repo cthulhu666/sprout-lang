@@ -479,11 +479,12 @@ fn wrap_string_template(parts_list: ast.Expr, pos: source.SourcePos) -> ast.Expr
 # threading), but instead of rewriting a bare list literal into
 # vec_from_list(literal), it flags an ALREADY-PRESENT vec_from_list(literal)
 # call sitting in that same Vec-context position — the checker's own pass is
-# a no-op on it (desugar_ctx_leaf_i's Vec case only rewrites Cons/Nil-headed
-# expressions; a callee named "vec_from_list" doesn't match either arm), so
+# a no-op on it (desugar_ctx_leaf_i's Vec case only rewrites list literals and
+# comprehensions; a callee named "vec_from_list" matches neither), so
 # the wrapper is redundant: dropping it changes nothing. A wrap around a
 # real, non-literal value (e.g. `vec_from_list(xs)`) is never flagged — that
 # is vec_from_list's actual job, converting a runtime List into a Vec.
+# tests/stdlib/compiler/test_vec_context_agreement.spr holds the two walks together.
 export fn find_redundant_vec_wraps(prog: ast.Program) -> List source.SourcePos =
   match prog with
   | ast.Program decls _ -> find_redundant_decls(decls, build_fn_sig_index(decls))
@@ -564,6 +565,7 @@ fn find_redundant_vec_from_list_call(args: List ast.Expr, pos: source.SourcePos,
 
 fn is_bare_list_literal(e: ast.Expr) -> Bool =
   match e with
+  | ast.ComprehensionExpr _ _ _ -> true
   | ast.VarExpr name _ -> name == ast.list_ctor_nil
   | ast.CallExpr callee _ _ ->
       match callee_var_name(callee) with

@@ -309,6 +309,9 @@ let redundant_in_if_branches =
 let redundant_in_annotated_let =
   "let v: Vec Int = vec_from_list([1, 2, 3])\n"
 
+let redundant_around_comprehension =
+  "let v: Vec Int = vec_from_list([n * 2 for n in [1, 2]])\n"
+
 let no_wrapper_bare_literal =
   "fn f(v: Vec Int) -> Int = 1\n" ++
   "fn g() -> Int = f([1, 2, 3])\n"
@@ -1023,6 +1026,11 @@ fn main() -> Unit !{IO} =
 
     assert_eq(state, "redundant wrap in an annotated top-level let: reported",
       count_by_rule(lint_rules.lint_ast(redundant_in_annotated_let), "redundant-vec-from-list"), 1)
+
+    assert_eq(state, "redundant wrap around a comprehension: reported",
+      count_by_rule(lint_rules.lint_ast(redundant_around_comprehension), "redundant-vec-from-list"), 1)
+    assert_eq(state, "redundant wrap: the message fits a position that is no argument",
+      string.contains("argument", first_message(lint_rules.lint_ast(redundant_in_annotated_let))), false)
 
     assert_eq(state, "bare list literal (no wrapper): no finding", count_list(lint_rules.lint_ast(no_wrapper_bare_literal)), 0)
 

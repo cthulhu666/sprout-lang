@@ -1,0 +1,76 @@
+module main
+
+import stdlib.test (TestState, new_state, assert_eq, assert_true, summary)
+import stdlib.string as string
+import stdlib.compiler.bundler as bundler
+import stdlib.compiler.compiler as compiler
+import stdlib.compiler.source as source
+import stdlib.compiler.lint_rules as lint_rules
+
+# The `redundant-vec-from-list` lint and the desugaring pass each walk the program for
+# positions where a list literal becomes a Vec (desugar_ctx). The lint is right exactly when
+# the two agree: a wrap is redundant if and only if the bare literal is accepted there. The
+# checker gives that second answer, since a literal nobody wrapped is a List and every `HOLE`
+# below needs a Vec.
+
+let header =
+  "fn f(v: Vec Int) -> Int = 1\n"
+    ++ "fn same(v: Vec Int) -> Vec Int = v\n"
+    ++ "class Build a\n  fn build(x: a) -> Vec Int\n"
+    ++ "effect Store\n  fn items() -> Vec Int\n"
+    ++ "type Box = (items: Vec Int)\n"
+
+# One entry per kind of position, in or out of a Vec context.
+let positions = [
+  ("return", "fn g() -> Vec Int = HOLE\n"),
+  ("call argument", "fn g() -> Int = f(HOLE)\n"),
+  ("nested call argument", "fn g() -> Int = f(same(HOLE))\n"),
+  ("annotated let", "let v: Vec Int = HOLE\n"),
+  ("if arm", "fn g(b: Bool, v: Vec Int) -> Vec Int = if b then HOLE else v\n"),
+  ("if arm in an argument", "fn g(b: Bool, v: Vec Int) -> Int = f(if b then v else HOLE)\n"),
+  ("match arm", "fn g(m: Maybe Int) -> Vec Int =\n  match m with\n  | Just _ -> HOLE\n  | Nothing -> HOLE\n"),
+  ("let body", "fn g() -> Vec Int =\n  let x = 1\n  in HOLE\n"),
+  ("let value", "fn g() -> Int =\n  let x = HOLE\n  in f(x)\n"),
+  ("let else", "fn g(m: Maybe (Vec Int)) -> Vec Int =\n  let Just v = m else HOLE\n  in v\n"),
+  ("instance method", "instance Build Int\n  fn build(x: Int) -> Vec Int = HOLE\n"),
+  ("handle operand", "fn g(b: Bool) -> Vec Int =\n  handle (if b then items() else HOLE) with Store\n  | items() -> same(vec_empty())\n"),
+  ("handle branch", "fn g() -> Int =\n  handle f(items()) with Store\n  | items() -> HOLE\n"),
+  ("tuple item", "fn g() -> (Vec Int, Int) = (HOLE, 1)\n"),
+  ("record field", "fn g() -> Box = Box(items = HOLE)\n"),
+  ("call in a lambda", "fn g() -> Int -> Int = \\x -> f(HOLE)\n"),
+  ("lambda body", "fn g() -> Int -> Vec Int = \\x -> HOLE\n"),
+  ("call in an operand", "fn g() -> Int = f(HOLE) + 1\n")
+]
+
+let literals = ["[1, 2]", "[]", "[n for n in [1, 2]]"]
+
+fn accepts(src: String, cache: bundler.LoadEnv) -> Bool !{IO} =
+  match compiler.compile_source_with_cache(src, source.StdlibRoot("stdlib"), cache) with
+  | compiler.CompileOk _ -> true
+  | compiler.CompileFail _ -> false
+
+fn flags(src: String) -> Bool =
+  any(\ (lint_rules.LintFinding _ _ rule _) -> rule == "redundant-vec-from-list", lint_rules.lint_ast(src))
+
+fn check_position(state: TestState, cache: bundler.LoadEnv, name: String, template: String, literal: String) -> Unit !{IO} =
+  let fill = \hole -> header ++ string.replace_all("HOLE", hole, template)
+      wrapped = fill("vec_from_list(" ++ literal ++ ")")
+      label = name ++ ", " ++ literal
+  in
+    do
+      wrapped_ok <- accepts(wrapped, cache)
+      bare_ok <- accepts(fill(literal), cache)
+      assert_true(state, label ++ ": the wrapped program checks", wrapped_ok)
+      assert_eq(state, label ++ ": flagged exactly when the bare literal is accepted", flags(wrapped), bare_ok)
+
+fn main() -> Unit !{IO} =
+  do
+    state <- new_state()
+    cache <- bundler.new_load_env()
+    list_each(\ ((name, template)) -> list_each(\lit -> check_position(state, cache, name, template, lit), literals), positions)
+    # Guards the table itself: both answers must occur, or agreement would mean nothing.
+    in_context <- accepts(header ++ "fn g() -> Vec Int = [1, 2]\n", cache)
+    out_of_context <- accepts(header ++ "fn g() -> (Vec Int, Int) = ([1, 2], 1)\n", cache)
+    assert_true(state, "a bare literal in a Vec context is accepted", in_context)
+    assert_eq(state, "a bare literal outside one is rejected", out_of_context, false)
+    summary(state)
