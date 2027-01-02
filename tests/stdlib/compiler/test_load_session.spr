@@ -51,7 +51,7 @@ fn make_tmp_dir() -> String !{IO} =
 
 fn run(state: TestState, stdlib_root: String, cwd: String) -> Unit !{IO} =
   do
-    svc_state <- svc.build_startup_state(stdlib_root)
+    svc_state <- svc.build_startup_state(stdlib_root, Nothing)
     id <- new_session(svc_state)
     let abs = \name -> cwd ++ "/" ++ dir ++ "/" ++ name
 

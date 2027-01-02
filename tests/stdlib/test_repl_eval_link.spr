@@ -9,11 +9,13 @@
 #
 # This test LINKS (it does not string-match a command): unfixed driver -> Err
 # carrying "Undefined symbols" / scheduler_park_on_fd -> RED; fixed -> Ok -> GREEN.
-import stdlib.test (TestState, new_state, assert_true, summary)
+import stdlib.test (TestState, new_state, assert_true, assert_eq, summary)
 import stdlib.compiler.analysis_service_driver as service
 import stdlib.terminal as terminal
 import stdlib.fs as fs
 import stdlib.string as string
+import stdlib.bytes as bytes
+import stdlib.process as process
 import testsupport.toolchain (clang_available, is_darwin)
 
 let trivial_main_ir: String =
@@ -100,24 +102,33 @@ fn stale_objects_case(state: TestState, use_darwin: Bool) -> Unit !{IO} =
         assert_true(state, "the objects are recorded again", is_just(again))
         assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
 
-# A one-file runtime whose object depends on `probe.inc`, which the cache key does not cover (only
-# `.c` and `.h` files are hashed). With `#error` in it a compile fails, so a link that succeeds
-# used cached objects.
-fn write_probe_runtime(state: TestState, rt_dir: String) -> Unit !{IO} =
+# A one-file runtime whose object depends on `probe.bin`, which the preprocessor does not read:
+# `.incbin` takes it at assembly time, so the cache key does not cover it. Without the file a
+# compile fails, so a link that succeeds used cached objects. The probe also includes a header
+# from outside the runtime dir, `../outside/probe_outside.h`.
+fn write_probe_runtime(state: TestState, dir: String) -> Unit !{IO} =
   do
-    assert_true(state, "make the probe runtime dir", is_ok(fs.make_dir_all(rt_dir)))
-    write_probe_source(state, rt_dir, 0)
-    allow_compile(state, rt_dir)
+    assert_true(state, "make the probe runtime dir", is_ok(fs.make_dir_all(dir ++ "/runtime")))
+    assert_true(state, "make the outside header dir", is_ok(fs.make_dir_all(dir ++ "/outside")))
+    write_outside_header(state, dir, 0)
+    write_probe_source(state, dir ++ "/runtime", 0)
+    allow_compile(state, dir ++ "/runtime")
+
+fn write_outside_header(state: TestState, dir: String, value: Int) -> Unit !{IO} =
+  assert_true(state, "write the outside header", is_ok(fs.write_text(dir ++ "/outside/probe_outside.h",
+    "#define SPROUT_OUTSIDE " ++ int_to_string(value) ++ "\n")))
 
 fn write_probe_source(state: TestState, rt_dir: String, version: Int) -> Unit !{IO} =
   assert_true(state, "write the probe source", is_ok(fs.write_text(rt_dir ++ "/probe.c",
-    "#include \"probe.inc\"\nint sprout_probe(void) { return " ++ int_to_string(version) ++ "; }\n")))
+    "#include \"../outside/probe_outside.h\"\n"
+      ++ "__asm__(\".data\\n.incbin \\\"" ++ rt_dir ++ "/probe.bin\\\"\\n.text\\n\");\n"
+      ++ "int sprout_probe(void) { return SPROUT_OUTSIDE + " ++ int_to_string(version) ++ "; }\n")))
 
 fn allow_compile(state: TestState, rt_dir: String) -> Unit !{IO} =
-  assert_true(state, "let the probe compile", is_ok(fs.write_text(rt_dir ++ "/probe.inc", "\n")))
+  assert_true(state, "let the probe compile", is_ok(fs.write_text(rt_dir ++ "/probe.bin", "probe\n")))
 
 fn forbid_compile(state: TestState, rt_dir: String) -> Unit !{IO} =
-  assert_true(state, "stop the probe from compiling", is_ok(fs.write_text(rt_dir ++ "/probe.inc", "#error compiled\n")))
+  assert_true(state, "stop the probe from compiling", is_ok(fs.remove(rt_dir ++ "/probe.bin")))
 
 # The link of a new session: nothing recorded and an objects dir of its own.
 fn new_session_link(dir: String, session: String, cache_root: Maybe String, use_darwin: Bool) -> Result String Unit !{IO} =
@@ -132,64 +143,234 @@ fn entry_names(cache: String) -> List String !{IO} =
   | Ok names -> names
   | Err _ -> Nil
 
+fn is_staging(name: String) -> Bool =
+  string.contains(".", name)
+
 fn corrupt_entry(state: TestState, cache: String, name: String) -> Unit !{IO} =
   assert_true(state, "overwrite a cached object", is_ok(fs.write_text(cache ++ "/" ++ name ++ "/probe.o", "not object code\n")))
 
-fn fill_cache(state: TestState, dir: String, cache: String, use_darwin: Bool, version: Int) -> Unit !{IO} =
-  if version > 10 then ()
+# Links the probe sources `version` to `last`, each stored under a key of its own.
+fn fill_cache(state: TestState, dir: String, cache: String, use_darwin: Bool, version: Int, last: Int) -> Unit !{IO} =
+  if version > last then ()
   else
     do
       write_probe_source(state, dir ++ "/runtime", version)
       let linked = new_session_link(dir, "fill", Just(cache), use_darwin)
       assert_true(state, "a changed source links", is_ok(linked))
-      fill_cache(state, dir, cache, use_darwin, version + 1)
+      fill_cache(state, dir, cache, use_darwin, version + 1, last)
 
-# The compiled runtime is kept between sessions, and is used only when it is what a compile would give.
-fn cache_case(state: TestState, use_darwin: Bool) -> Unit !{IO} =
-  match fs.make_temp_dir("sprout-eval-cache-") with
+# The stdout of a tool that exits 0, else "".
+fn tool_output(argv: List String) -> String !{IO} =
+  match process.proc_run(argv) with
+  | Ok r -> if process.proc_ok(r) then process.proc_stdout_or(r, "") else ""
+  | Err _ -> ""
+
+fn run_tool(state: TestState, argv: List String) -> Unit !{IO} =
+  match process.proc_run(argv) with
+  | Ok r -> assert_true(state, string.join(" ", argv), process.proc_ok(r))
+  | Err _ -> assert_true(state, string.join(" ", argv), false)
+
+# Runs `body` on a temp dir that holds the probe runtime and the trivial IR, then removes it.
+fn with_probe_dir(state: TestState, prefix: String, body: String -> Unit !{IO}) -> Unit !{IO} =
+  match fs.make_temp_dir(prefix) with
   | Err e -> assert_true(state, "make a temp dir (" ++ fs.fs_error_message(e) ++ ")", false)
   | Ok dir ->
       do
-        let rt_dir = dir ++ "/runtime"
-        let cache = dir ++ "/cache/runtime-objs"
-        write_probe_runtime(state, rt_dir)
+        write_probe_runtime(state, dir)
         assert_true(state, "write the IR", is_ok(fs.write_text(dir ++ "/eval.ll", trivial_main_ir)))
-        let first = new_session_link(dir, "first", Just(cache), use_darwin)
-        assert_true(state, "the first session compiles the runtime", is_ok(first))
-        forbid_compile(state, rt_dir)
-        let second = new_session_link(dir, "second", Just(cache), use_darwin)
-        assert_true(state, "a second session uses the cached objects", is_ok(second))
-        let uncached = new_session_link(dir, "uncached", Nothing, use_darwin)
-        assert_true(state, "a session with no cache compiles", is_err(uncached))
-
-        list_each(\n -> corrupt_entry(state, cache, n), entry_names(cache))
-        let corrupt = new_session_link(dir, "corrupt", Just(cache), use_darwin)
-        assert_true(state, "a damaged cached object is not used", is_err(corrupt))
-        allow_compile(state, rt_dir)
-        let repaired = new_session_link(dir, "repaired", Just(cache), use_darwin)
-        assert_true(state, "a damaged entry costs one compile", is_ok(repaired))
-        forbid_compile(state, rt_dir)
-        let after_repair = new_session_link(dir, "after-repair", Just(cache), use_darwin)
-        assert_true(state, "the damaged entry was replaced", is_ok(after_repair))
-
-        write_probe_source(state, rt_dir, 1)
-        let changed = new_session_link(dir, "changed", Just(cache), use_darwin)
-        assert_true(state, "a changed source is not served from the cache", is_err(changed))
-
-        allow_compile(state, rt_dir)
-        fill_cache(state, dir, cache, use_darwin, 1)
-        entries <- entry_names(cache)
-        assert_true(state, "the cache keeps a bounded number of entries", list_length(entries) == 8)
-        forbid_compile(state, rt_dir)
-        let newest = new_session_link(dir, "newest", Just(cache), use_darwin)
-        assert_true(state, "the newest entry is among those kept", is_ok(newest))
-
-        # A file where the cache dir should be: the cache cannot be used, and the eval still works.
-        allow_compile(state, rt_dir)
-        assert_true(state, "write a file at the cache path", is_ok(fs.write_text(dir ++ "/blocked", "")))
-        let blocked = new_session_link(dir, "blocked", Just(dir ++ "/blocked"), use_darwin)
-        assert_true(state, "an unusable cache dir does not fail the eval", is_ok(blocked))
+        body(dir)
         assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
+
+# The compiled runtime is kept between sessions, and is used only when it is what a compile would give.
+fn cache_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let rt_dir = dir ++ "/runtime"
+    let cache = dir ++ "/cache/runtime-objs"
+    let first = new_session_link(dir, "first", Just(cache), use_darwin)
+    assert_true(state, "the first session compiles the runtime", is_ok(first))
+    forbid_compile(state, rt_dir)
+    let second = new_session_link(dir, "second", Just(cache), use_darwin)
+    assert_true(state, "a second session uses the cached objects", is_ok(second))
+    let uncached = new_session_link(dir, "uncached", Nothing, use_darwin)
+    assert_true(state, "a session with no cache compiles", is_err(uncached))
+
+    list_each(\n -> corrupt_entry(state, cache, n), entry_names(cache))
+    let corrupt = new_session_link(dir, "corrupt", Just(cache), use_darwin)
+    assert_true(state, "a damaged cached object is not used", is_err(corrupt))
+    allow_compile(state, rt_dir)
+    let repaired = new_session_link(dir, "repaired", Just(cache), use_darwin)
+    assert_true(state, "a damaged entry costs one compile", is_ok(repaired))
+    forbid_compile(state, rt_dir)
+    let after_repair = new_session_link(dir, "after-repair", Just(cache), use_darwin)
+    assert_true(state, "the damaged entry was replaced", is_ok(after_repair))
+    entries_after_repair <- entry_names(cache)
+    assert_true(state, "replacing an entry leaves no staging dir", !any(is_staging, entries_after_repair))
+
+    write_probe_source(state, rt_dir, 1)
+    let changed = new_session_link(dir, "changed", Just(cache), use_darwin)
+    assert_true(state, "a changed source is not served from the cache", is_err(changed))
+
+    allow_compile(state, rt_dir)
+    fill_cache(state, dir, cache, use_darwin, 1, 10)
+    entries <- entry_names(cache)
+    assert_true(state, "the cache keeps a bounded number of entries", list_length(entries) == 8)
+    forbid_compile(state, rt_dir)
+    let newest = new_session_link(dir, "newest", Just(cache), use_darwin)
+    assert_true(state, "the newest entry is among those kept", is_ok(newest))
+
+    # A file where the cache dir should be: the cache cannot be used, and the eval still works.
+    allow_compile(state, rt_dir)
+    assert_true(state, "write a file at the cache path", is_ok(fs.write_text(dir ++ "/blocked", "")))
+    let blocked = new_session_link(dir, "blocked", Just(dir ++ "/blocked"), use_darwin)
+    assert_true(state, "an unusable cache dir does not fail the eval", is_ok(blocked))
+
+# A header from outside the runtime dir is part of what an entry is keyed by.
+fn outside_header_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let cache = dir ++ "/cache/runtime-objs"
+    let first = new_session_link(dir, "first", Just(cache), use_darwin)
+    assert_true(state, "the first session compiles the runtime", is_ok(first))
+    forbid_compile(state, dir ++ "/runtime")
+    write_outside_header(state, dir, 1)
+    let changed = new_session_link(dir, "changed", Just(cache), use_darwin)
+    assert_true(state, "a changed outside header is not served from the cache", is_err(changed))
+    write_outside_header(state, dir, 0)
+    let back = new_session_link(dir, "back", Just(cache), use_darwin)
+    assert_true(state, "the header as it was finds the entry again", is_ok(back))
+
+# The cache dirs are the user's alone, and a root that others can write to is not used.
+fn private_root_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let rt_dir = dir ++ "/runtime"
+    let cache = dir ++ "/cache/runtime-objs"
+    let first = new_session_link(dir, "first", Just(cache), use_darwin)
+    assert_true(state, "the first session compiles the runtime", is_ok(first))
+    let made = tool_output(["find", dir ++ "/cache", "-type", "d"])
+    assert_true(state, "the cache path, the root and an entry were made", list_length(string.string_lines(made) |> vec_to_list) == 3)
+    let open_dirs = tool_output(["find", dir ++ "/cache", "-type", "d", "!", "-perm", "700"])
+    assert_eq(state, "every dir made under the cache path has mode 0700", open_dirs, "")
+
+    run_tool(state, ["chmod", "770", cache])
+    forbid_compile(state, rt_dir)
+    let refused = new_session_link(dir, "refused", Just(cache), use_darwin)
+    assert_true(state, "a group-writable root is not used", is_err(refused))
+    allow_compile(state, rt_dir)
+    let compiled = new_session_link(dir, "compiled", Just(cache), use_darwin)
+    assert_true(state, "a group-writable root does not fail the eval", is_ok(compiled))
+    let still_open = tool_output(["find", cache, "-prune", "-perm", "-020"])
+    assert_eq(state, "the refused root keeps its mode", still_open, cache ++ "\n")
+
+    run_tool(state, ["chmod", "707", cache])
+    forbid_compile(state, rt_dir)
+    let world = new_session_link(dir, "world", Just(cache), use_darwin)
+    assert_true(state, "a world-writable root is not used", is_err(world))
+
+    run_tool(state, ["chmod", "700", cache])
+    let again = new_session_link(dir, "again", Just(cache), use_darwin)
+    assert_true(state, "a private root is used again", is_ok(again))
+
+# A store that finds a valid entry in place keeps it.
+fn store_over_valid_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let cache = dir ++ "/cache/runtime-objs"
+    let first = new_session_link(dir, "first", Just(cache), use_darwin)
+    assert_true(state, "the first session compiles the runtime", is_ok(first))
+    names <- entry_names(cache)
+    match names with
+    | [name] -> store_other_object(state, dir, cache, name)
+    | _ -> assert_true(state, "one entry was stored", false)
+
+fn store_other_object(state: TestState, dir: String, cache: String, name: String) -> Unit !{IO} =
+  do
+    let other = dir ++ "/other/objs"
+    let entry = cache ++ "/" ++ name
+    assert_true(state, "make another objects dir", is_ok(fs.make_dir_all(other)))
+    assert_true(state, "write another object", is_ok(fs.write_text(other ++ "/probe.o", "another object\n")))
+    let stored = service.store_objects(entry, ["probe.o"], other)
+    assert_true(state, "storing over a valid entry succeeds", is_ok(stored))
+    match fs.read_bytes(entry ++ "/probe.o") with
+    | Ok kept -> assert_true(state, "the valid entry is kept", kept != bytes.from_string("another object\n"))
+    | Err _ -> assert_true(state, "read the entry's object", false)
+    after <- entry_names(cache)
+    assert_true(state, "no staging dir is left", after == [name])
+
+fn set_mtime(state: TestState, stamp: String, paths: List String) -> Unit !{IO} =
+  run_tool(state, Cons("touch", Cons("-t", Cons(stamp, paths))))
+
+# Sets the last use of an entry, and the mtime of its dir, to `stamp`.
+fn age_entry(state: TestState, cache: String, stamp: String, name: String) -> Unit !{IO} =
+  do
+    set_mtime(state, stamp, [cache ++ "/" ++ name ++ "/used"])
+    set_mtime(state, stamp, [cache ++ "/" ++ name])
+
+# A hit counts as a use: the entry stored first, and used since, outlives the others.
+fn last_use_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let cache = dir ++ "/cache/runtime-objs"
+    fill_cache(state, dir, cache, use_darwin, 1, 1)
+    names <- entry_names(cache)
+    match names with
+    | [oldest] -> hit_and_overflow(state, use_darwin, dir, cache, oldest)
+    | _ -> assert_true(state, "one entry was stored", false)
+
+fn hit_and_overflow(state: TestState, use_darwin: Bool, dir: String, cache: String, oldest: String) -> Unit !{IO} =
+  do
+    let rt_dir = dir ++ "/runtime"
+    fill_cache(state, dir, cache, use_darwin, 2, 8)
+    list_each(age_entry(state, cache, "200101010000", _), entry_names(cache))
+    age_entry(state, cache, "200001010000", oldest)
+    write_probe_source(state, rt_dir, 1)
+    forbid_compile(state, rt_dir)
+    let hit = new_session_link(dir, "hit", Just(cache), use_darwin)
+    assert_true(state, "the oldest entry is hit", is_ok(hit))
+    allow_compile(state, rt_dir)
+    fill_cache(state, dir, cache, use_darwin, 9, 9)
+    after <- entry_names(cache)
+    assert_true(state, "the entry that was hit is kept", any(\n -> n == oldest, after))
+    assert_true(state, "another entry made room", list_length(after) == 8)
+
+    # A last use that cannot be written does not cost the hit.
+    assert_true(state, "remove the last use file", is_ok(fs.remove(cache ++ "/" ++ oldest ++ "/used")))
+    assert_true(state, "put a dir in its place", is_ok(fs.make_dir(cache ++ "/" ++ oldest ++ "/used")))
+    write_probe_source(state, rt_dir, 1)
+    forbid_compile(state, rt_dir)
+    let unmarked = new_session_link(dir, "unmarked", Just(cache), use_darwin)
+    assert_true(state, "a hit whose last use cannot be written is still a hit", is_ok(unmarked))
+
+fn make_staging(state: TestState, path: String) -> Unit !{IO} =
+  do
+    assert_true(state, "make a staging dir", is_ok(fs.make_dir_all(path)))
+    assert_true(state, "write into the staging dir", is_ok(fs.write_text(path ++ "/probe.o", "")))
+
+# A staging dir is no entry: it takes no place, and is removed once it is old.
+fn staging_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  do
+    let cache = dir ++ "/cache/runtime-objs"
+    fill_cache(state, dir, cache, use_darwin, 1, 1)
+    make_staging(state, cache ++ "/key.fresh")
+    make_staging(state, cache ++ "/key.old")
+    set_mtime(state, "200001010000", [cache ++ "/key.old"])
+    fill_cache(state, dir, cache, use_darwin, 2, 8)
+    names <- entry_names(cache)
+    assert_true(state, "a staging dir takes no entry's place", list_length(list_filter(\n -> !is_staging(n), names)) == 8)
+    assert_true(state, "a fresh staging dir is left", fs.is_dir(cache ++ "/key.fresh"))
+    assert_true(state, "an old staging dir is removed", !fs.exists(cache ++ "/key.old"))
+
+# An entry that cannot be removed does not stop the eviction of the others. Root can remove it.
+fn stuck_entry_case(state: TestState, use_darwin: Bool, dir: String) -> Unit !{IO} =
+  if string.trim(tool_output(["id", "-u"])) == "0" then ()
+  else
+    do
+      let cache = dir ++ "/cache/runtime-objs"
+      let stuck = cache ++ "/stuck"
+      fill_cache(state, dir, cache, use_darwin, 1, 1)
+      make_staging(state, stuck)
+      run_tool(state, ["chmod", "500", stuck])
+      fill_cache(state, dir, cache, use_darwin, 2, 10)
+      names <- entry_names(cache)
+      assert_true(state, "the other entries are still evicted", list_length(names) == 8)
+      assert_true(state, "the entry that cannot be removed is still there", fs.is_dir(stuck))
+      run_tool(state, ["chmod", "700", stuck])
 
 fn cache_root_cases(state: TestState) -> Unit !{IO} =
   do
@@ -241,6 +422,12 @@ fn main() -> Unit !{IO} =
               assert_true(state, "the temp dir is removed", is_ok(fs.remove_dir_all(dir)))
               dotfile_case(state, use_darwin)
               stale_objects_case(state, use_darwin)
-              cache_case(state, use_darwin)
+              with_probe_dir(state, "sprout-eval-cache-", cache_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-outside-", outside_header_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-private-", private_root_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-store-", store_over_valid_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-used-", last_use_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-staging-", staging_case(state, use_darwin, _))
+              with_probe_dir(state, "sprout-eval-stuck-", stuck_entry_case(state, use_darwin, _))
 
     summary(state)

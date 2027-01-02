@@ -135,7 +135,7 @@ fn bundle_cases(t: TestState, root: String) -> Unit !{IO} =
 
 fn repl_cases(t: TestState, root: String) -> Unit !{IO} =
   do
-    state <- svc.build_startup_state(root)
+    state <- svc.build_startup_state(root, Nothing)
     created <- reply(state, "{\"op\":\"session_create\"}")
     assert_eq(t, "the session the updates below address exists", created, "{\"ok\":true,\"value\":1}")
     bad <- reply(state, session_update("import", "import foobar"))

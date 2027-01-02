@@ -198,9 +198,12 @@ fn main() -> Unit !{IO} =
     | Nothing -> assert_true(test, "eval end to end (auto-skipped: no SPROUT_STDLIB_ROOT)", true)
     | Just root ->
         if have_clang then
-          # One state for every case: the runtime is compiled only when a case needs a new scratch dir.
+          # One state for the cases, with a cache of its own, so the runtime is compiled once although
+          # several cases need a new scratch dir.
           do
-            state <- service.build_startup_state(root)
+            let cache_dir = result_with_default("", fs.make_temp_dir("sprout-eval-question-"))
+            assert_true(test, "a temp dir for the object cache", cache_dir != "")
+            state <- service.build_startup_state(root, Just(cache_dir ++ "/runtime-objs"))
             scratch_cases(test, state)
             run_cases(test, state)
             struct_extern_cases(test, state)
@@ -209,10 +212,14 @@ fn main() -> Unit !{IO} =
             wrong_owner_cases(test, state)
             shutdown_foreign_cases(test, state)
             bad_ir_cases(test, state)
-            link_failure_cases(test, state)
             last_dir <- service.scratch_dir_of(state)
             service.shutdown_state(state)
             assert_false(test, "shutdown_state removes the new dir", fs.exists(last_dir))
+            assert_true(test, "remove the object cache", is_ok(fs.remove_dir_all(cache_dir)))
+            # No cache here: the case asserts that the runtime is compiled again.
+            uncached <- service.build_startup_state(root, Nothing)
+            link_failure_cases(test, uncached)
+            service.shutdown_state(uncached)
         else
           do
             terminal.write("[test_eval_question] clang not in PATH — assertions auto-pass\n")

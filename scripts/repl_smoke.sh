@@ -22,13 +22,25 @@ check() { # label, condition-already-evaluated (0 = pass)
   if [ "$2" -eq 0 ]; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi
 }
 
+T="$(mktemp -d)"
+REPL_PID=""
+cleanup() {
+  exec 9>&- 2>/dev/null
+  if [ -n "$REPL_PID" ]; then kill "$REPL_PID" 2>/dev/null; fi
+  rm -rf "$T"
+}
+trap cleanup EXIT
+
+# The REPL, with a runtime object cache of the script's own.
+sproutd() { XDG_CACHE_HOME="$T/cache" "$SPROUTD" "$@"; }
+
 # Control: the same block, every line readable, declares f.
-out="$(printf ':{\nfn f() -> Int = 1\n:}\nf()\n' | "$SPROUTD" 2>&1)"
+out="$(printf ':{\nfn f() -> Int = 1\n:}\nf()\n' | sproutd 2>&1)"
 has "$out" -x '1'
 check "a block of readable lines declares its function" $?
 
 # The block with a line that is not valid UTF-8 is cancelled, with a message.
-out="$(printf ':{\nfn f() -> Int = 1\n\351\n:}\nf()\n' | "$SPROUTD" 2>&1)"
+out="$(printf ':{\nfn f() -> Int = 1\n\351\n:}\nf()\n' | sproutd 2>&1)"
 has "$out" 'input line is not valid UTF-8; block cancelled'
 check "an unreadable line inside a block cancels it, with a message" $?
 # ... and the function is not defined: calling it is an error, not the value 1.
@@ -40,7 +52,7 @@ check "the session went on and answered the later line" $?
 check "the rest of the cancelled block was not read as input" $?
 
 # Outside a block the line is skipped with a message and the session goes on.
-out="$(printf '\351\n1 + 1\n' | "$SPROUTD" 2>&1)"
+out="$(printf '\351\n1 + 1\n' | sproutd 2>&1)"
 has "$out" 'input line is not valid UTF-8; skipped'
 check "an unreadable line outside a block is skipped, with a message" $?
 has "$out" -x '2'
@@ -48,17 +60,17 @@ check "the line after a skipped one is evaluated" $?
 
 # Blocks spanning several lines: a function body, a class and its instance, and blocks mixed with
 # single-line submissions that use what earlier ones declared.
-out="$(printf ':{\nfn fact(n: Int) -> Int =\n  if n <= 1 then 1\n  else n * fact(n - 1)\n:}\nfact(5)\n' | "$SPROUTD" 2>&1)"
+out="$(printf ':{\nfn fact(n: Int) -> Int =\n  if n <= 1 then 1\n  else n * fact(n - 1)\n:}\nfact(5)\n' | sproutd 2>&1)"
 check "a multi-line function block runs" $?
 has "$out" -x '120'
 check "a multi-line function block declares its function" $?
 
-out="$(printf ':{\nclass Sized a\n  fn size(v: a) -> Int\n:}\n:{\ninstance Sized Int\n  fn size(v: Int) -> Int = v\n:}\nsize(4)\n' | "$SPROUTD" 2>&1)"
+out="$(printf ':{\nclass Sized a\n  fn size(v: a) -> Int\n:}\n:{\ninstance Sized Int\n  fn size(v: Int) -> Int = v\n:}\nsize(4)\n' | sproutd 2>&1)"
 check "a class block and an instance block run" $?
 has "$out" -x '4'
 check "a method declared by class and instance blocks is callable" $?
 
-out="$(printf 'let x = 1\n:{\nfn g(a: Int) -> Int =\n  a + x\n:}\ng(2)\nprint_str("hi")\n:{\nfn h() -> Int = 3\n:}\nh()\n' | "$SPROUTD" 2>&1)"
+out="$(printf 'let x = 1\n:{\nfn g(a: Int) -> Int =\n  a + x\n:}\ng(2)\nprint_str("hi")\n:{\nfn h() -> Int = 3\n:}\nh()\n' | sproutd 2>&1)"
 check "blocks mixed with single lines run" $?
 has "$out" -x '3' && has "$out" -x 'hi' && [ "$(grep -cx '3' <<<"$out")" -eq 2 ]
 check "each submission sees the ones before it" $?
@@ -69,19 +81,10 @@ check "each submission sees the ones before it" $?
 # sends one line at a time. `:help` after each line is the marker: it prints one fixed line
 # without calling the service, so the output between two markers is that line's answer.
 
-T="$(mktemp -d)"
-REPL_PID=""
-cleanup() {
-  exec 9>&- 2>/dev/null
-  if [ -n "$REPL_PID" ]; then kill "$REPL_PID" 2>/dev/null; fi
-  rm -rf "$T"
-}
-trap cleanup EXIT
-
 # <cwd>: start a REPL in <cwd> reading the fifo, its output going to $T/out.
 repl_start() {
   rm -f "$T/in" "$T/out"; mkfifo "$T/in"; : > "$T/out"; marks=0
-  (cd "$1" && exec "$SPROUTD" < "$T/in" > "$T/out" 2>&1) &
+  (cd "$1" && XDG_CACHE_HOME="$T/cache" exec "$SPROUTD" < "$T/in" > "$T/out" 2>&1) &
   REPL_PID=$!
   exec 9> "$T/in"
 }

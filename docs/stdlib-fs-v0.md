@@ -196,6 +196,7 @@ carry as builtins are **written in Sprout instead**, which is the substance of G
 
 - **`make_dir_all`** — split the path, fold over the prefixes calling `fs_make_dir`, treat
   `FsAlreadyExists` as success. The recursion is testable Sprout, not untestable C.
+  `make_private_dir_all` is the same fold with mode 448 (0700) for the levels it creates.
 - **`remove_dir_all`** — `symlink_stat` + `list_dir` + recurse + `fs_remove`. A symlink to a
   directory reports `SymlinkEntry` and is removed rather than descended into, so it cannot delete
   the link's target's contents and cannot loop on a link pointing at an ancestor.
