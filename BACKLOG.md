@@ -1001,6 +1001,11 @@ Legend:
 Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Design:
 `docs/ide-v0.md`.
 
+- [ ] `P1` **IDE — quitting drops unsaved text.** `update` in `ide/app.sprout` answers `Quit` with
+  `app.done` and never asks the pane. Under the default `idle:1000`, Esc or ctrl-q within a second
+  of typing loses the edit; under `unfocused` and `manual` it always does, with no warning. Opening
+  another file loses it the same way, since `begun` in `ide/editor.sprout` replaces the body without
+  looking at `dirty`. Quit has to wait for the write and has to handle one that fails.
 - [ ] `P2` **IDE — one pane, no splits, no tabs, no palette.** `ide/app.sprout` wires exactly one
   editor beside the tree, so a second file replaces the first and an unsaved edit goes with it.
   `ide/pane.sprout` and `ide/palette.sprout` from the plan are unwritten; the `tabs` widget they
@@ -1828,10 +1833,11 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   container needs a quoting form for string elements. Found by the LeetCode survey.
 ### 7.6) Editor integration — LSP server and the JetBrains plugin
 
-- [ ] `P3` **The IntelliJ lexer's keyword set lags `lexer.is_keyword`.** `SproutLexer.KEYWORDS`
-  says "Exactly `is_keyword` … Keep in lockstep" but lacks `for` and `try`, so neither highlights
-  as a keyword. Nothing checks the claim: add both, and a gate that diffs the two lists so the next
-  keyword cannot drift the same way.
+- [ ] `P3` **Nothing checks the IntelliJ lexer against the compiler's.** `SproutLexer.kt` says
+  "Keep in lockstep" with `lexer.is_keyword`, and no gate compares them. It has drifted on nested
+  templates: its state is one int, so closing the inner template of `` `a ${f(`b`)} c` `` goes back
+  to plain code and the text after it is coloured as code. Check its tokens against
+  `lexer.scan_line` on shared fixtures, and keep a stack in the state.
 - [ ] `P1` **Wire the remaining three LSP features whose compiler API already exists:** formatting
   (`formatter.format_source`), document symbols (`symbol_inventory_in_source`), completion
   (`complete_in_state` — REPL-line-shaped, so it wants the document line up to the cursor). Each
@@ -1840,9 +1846,15 @@ Its own section because `ide/` lifts out of this repo whole, as `loam/` did. Des
   name in `stdlib/compiler.sprout` is a builtin that crosses the analysis-service fork and loses
   package roots, while the in-process compiler modules keep them.
 - [ ] `P1` **The LSP re-checks cold on a `didChange` of an imported module.** `LspState` now holds a
-  session-long `bundler.LoadEnv` and every re-check reuses it (0.30s → 0.04s warm), but the memo
-  does not notice an imported module changing. What remains is the invalidation policy — which is
-  why it was never folded into the feature work.
+  session-long `bundler.LoadEnv` and every re-check reuses it, but the memo does not notice an
+  imported module changing. What remains is the invalidation policy — which is why it was never
+  folded into the feature work.
+- [ ] `P1` **A repeat check type-checks every import again.** `LoadEnv` keeps parsed modules only
+  and `checker.typecheck_bundle` takes the whole bundle, so a repeat costs what a first check does:
+  about 0.5 s of CPU for a 3-line file, 2 to 3 s for `ide/app.sprout`. The language server and the
+  IDE's diagnostics wait on it. `infer.typecheck_modules` already checks one module whole before the
+  next, so its state after the imports could be kept. Keep ONE path: a second one that read import
+  summaries was retired in `142471d4`. Design: `docs/ide-highlight-diagnostics-v0.md` §3, §5.1.
 - [ ] `P2` **Hover answers only for top-level names; a local or a parameter returns null.** Inherent
   to the mechanism, not a handler defect: `scheme_of_expr_in_source` types the expression after
   the buffer's declarations, at **module scope**, where a local is not in scope, so the

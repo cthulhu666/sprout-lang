@@ -1,6 +1,6 @@
 # IDE highlighting and diagnostics (v0)
 
-Status: **PROPOSED — not approved, nothing implemented.** Non-normative; `docs/spec-v0.md` is
+Status: **§4.1 B approved and §6 step 1 implemented; §5 is a proposal.** Non-normative; `docs/spec-v0.md` is
 unaffected. Parent design: `docs/ide-v0.md`.
 
 ## 1. Problem
@@ -20,23 +20,22 @@ errors in files that are not open; themes.
 
 ## 3. What was measured
 
-One machine, 12 cores, load average about 20, so only CPU times and best-of-25 are given.
-2027-01-02. Lexing and `--phase` are at `5a8f2cb9`; `sproutd` is a build from 2026-12-29. Its CPU
-times include the small Python driver.
+One machine, 12 cores, shared with other work (load average 10 to 20), so read CPU times as rough.
+2027-01-02. Lexing is the best of 5 runs of 25, before §6 step 1. `--phase` is at `5a8f2cb9`;
+`sproutd` is a build from 2026-12-29, and its CPU times include the small Python driver.
 
 | CPU time | 3-line file | `ide/keymap` (1.6 KB) | `tui/widget` (17 KB) | `ide/app` (14 KB) |
 |---|---|---|---|---|
-| `lexer.tokenize_source`, best of 25 | | 0.4 ms | 9.5 ms | 10.2 ms |
+| `lexer.tokenize_source` | | | 1.9 ms | 1.7 ms |
 | `sproutd --lsp`, first check | 0.69 s | 0.76 s | 1.47 s | 3.01 s |
 | `sproutd --lsp`, each repeat, mean of 4 | 0.48 s | 0.88 s | 1.48 s | 2.79 s |
 | `--phase bundle` / `--phase check` | 0.28 / 0.88 s | 0.30 / 0.88 s | | 0.98 / 3.25 s |
 
 - **A repeat check costs about what a first one does.** The session's `LoadEnv` keeps parsed
   modules only; `checker.typecheck_bundle` takes the whole bundle every time. So the cost follows
-  the imports, not the file being edited. `BACKLOG.md` §7.6 says a repeat takes 0.04 s. That is no
-  longer true.
-- **Lexing a file repeated 4 times takes 3.9 to 6 times as long**, so a 3000-line file costs on the
-  order of 100 ms. That is too much per keystroke. Against a check, lexing is small.
+  the imports, not the file being edited.
+- **Lexing `ide/app` repeated 4 times (1280 lines) takes 9.6 ms**, so a 3000-line file costs on the
+  order of 25 ms, and more on a busy machine. Too much per keystroke; small against a check.
 - **The scheduler is cooperative and single-threaded** (`runtime/sprout_scheduler.c`). A `Cmd` has
   its own task, but one that computes without parking stops the whole loop, input included.
 - **`process.proc_run` parks only its own task.** A helper thread collects the child's output.
@@ -49,7 +48,7 @@ times include the small Python driver.
 
 | | Option | For | Against |
 |---|---|---|---|
-| A | `lexer.tokenize` over the whole file on each edit | Nothing new | One unclosed quote removes all colour; no comments; too slow at 3000 lines |
+| A | `lexer.tokenize` over the whole file on each edit | Nothing new | One unclosed quote removes all colour; no comments; slow at 3000 lines |
 | **B** | **One resumable step in the lexer; `tokenize` and the line scan both run on it** | One set of rules for the compiler, the editor and the formatter; gives comments and token ends | Changes the code every compile runs through |
 | C | A line scan in `lexer.sprout` beside `tokenize`, sharing the keyword, number and operator rules | `tokenize` stays as it is | A second copy of the string, template and comment loop |
 | D | A scanner of its own in `ide/` | No compiler change | A second copy of everything |
@@ -57,17 +56,19 @@ times include the small Python driver.
 
 **B.** The loop C would copy has been copied once already, in `formatter.split_comment`, and that
 copy has no case for a template: `fmt` turns `` `a#b` `` into `` `a  #b` ``, which changes the
-string (reproduced; filed in `BACKLOG.md`). The IntelliJ lexer is another copy and lacks the keywords `for`
-and `try` (`BACKLOG.md` §7.6). B also gives the language server token ends, which closes "Diagnostic
-ranges are zero-width" there. Its risk is bounded by the seed fixed point, which compiles the
-compiler with itself, and by a limit: lexing may not get slower than it is in §3.
+string (reproduced; filed in `BACKLOG.md`). The IntelliJ lexer is another copy, and loses its
+place after a template nested in an interpolation (`BACKLOG.md` §7.6). B also gives the language
+server token ends, which closes "Diagnostic ranges are zero-width" there. Its risk is bounded by
+the seed fixed point, which compiles the compiler with itself, and by a limit of 5% on lexing
+time. Measured on landing: 1% to 4% slower, and the same tokens and errors over 4198 files of this
+repository, the smaller ones also cut at many points.
 
 ### 4.2 The step
 
 In `stdlib/compiler/lexer.sprout`, pure:
 
 ```sprout
-export type Piece (..) = (class: Class, text: String)
+export type Piece (..) = (kind: Class, text: String)
 export type Class (..) = Keyword | Name | Number | Text | Comment | Symbol | Blank | Bad
 export type LineState  # a stack: code, a string, a template, an interpolation with its brace depth
 export fn scan_line(start: LineState, line: String) -> (List Piece, LineState)
@@ -91,7 +92,7 @@ valid and only the lines between are scanned. Rows below the caret are scanned a
 the caret's state down, so nothing below it is cached. An unfocused pane paints from row 0.
 
 Undo and redo can change any line, and opening a file replaces them all. All three drop the cache
-and rescan from the top. At 3000 lines that is §3's 100 ms for one ctrl-z; if it is felt, the state
+and rescan from the top. At 3000 lines that is §3's 25 ms for one ctrl-z; if it is felt, the state
 moves into the buffer beside each line, where a snapshot restores it.
 
 ### 4.4 Tests
@@ -169,7 +170,7 @@ the child.
 
 ## 6. Order of work
 
-1. The lexer step, `tokenize` on top of it, `scan_line`. Needs a reseed.
+1. ~~The lexer step, `tokenize` on top of it, `scan_line`.~~ Done.
 2. Styled runs in `stdlib/tui`, and the pane's states. Highlighting is usable here.
 3. The formatter on the same step, replacing `split_comment`.
 4. Diagnostics that name their file, with token ends.
@@ -179,7 +180,7 @@ the child.
 Each is its own PR. Option D of §5.1 gets its own design document.
 
 Docs to change with them: `ide-v0.md` §2, §5 and §9, `stale-replies-v0.md` §6, `BACKLOG.md` §7.6
-(the 0.04 s figure and the two entries closed here).
+(the two entries closed here).
 
 To measure in step 6: building the request on the loop's thread, which JSON-encodes the buffer.
 
@@ -199,6 +200,7 @@ Read from each project's source and docs on 2027-01-02; no editor was run.
 - **No one clears errors on an edit.** §5.2 follows them.
 - **Highlighting splits** into a tree parser and a line scanner with carried state. Sprout has no
   incremental parser, so §4 takes the second, which VS Code uses.
+
 [h1]: https://github.com/helix-editor/helix/blob/ffcec2edeb99/helix-view/src/document.rs#L1587-L1599
 [h2]: https://github.com/helix-editor/helix/blob/ffcec2edeb99/helix-core/src/syntax.rs#L518
 [h3]: https://github.com/helix-editor/helix/blob/ffcec2edeb99/helix-lsp/src/client.rs#L230

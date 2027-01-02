@@ -3,6 +3,52 @@ import stdlib.string as string
 import stdlib.compiler.source as source
 import stdlib.compiler.token as token
 
+# One set of lexing rules for two readers. `tokenize` takes a whole source and stops at the first
+# error. `scan_line` takes one line at a time, keeps comments and blanks, and never fails. Both
+# fold `step`, which carries what is open around the cursor as a stack of frames, innermost first;
+# an empty stack is plain code.
+
+export type Class (..) deriving (Eq, ToString) =
+  | Keyword
+  | Name
+  | Number
+  | Text
+  | Comment
+  | Symbol
+  | Blank
+  | Bad
+
+# A stretch of a line, as written.
+export type Piece (..) = (kind: Class, text: String) deriving (Eq, ToString)
+
+type Open deriving (Eq, ToString) =
+  | InString
+  | InChar (Maybe Char)  # the literal's character, once read
+  | InTemplate
+  | InInterp Int  # braces open inside this `${`
+
+# With the position its "Unterminated ..." error names.
+type Frame =
+  | Frame Open source.SourcePos
+
+# The frames open where a line starts. No positions, so states that mean the same are equal.
+export type LineState deriving (Eq, ToString) =
+  | LineState (List Open)
+
+export let line_start: LineState = LineState(Nil)
+
+# What `step` found at a cursor. Every arm that reads a `Step` binds its field as one variable: a
+# tuple pattern there would box every result, blanks included.
+type Step =
+  | SkippedBlank source.SourceCursor
+  | SkippedComment source.SourceCursor
+  | Lexed (source.SourceCursor, token.Token, List Frame)
+  # The input ended inside a string, char or template literal.
+  | RanOff (List Frame)
+  # Scanning can go on from this cursor and these frames. It moves the cursor or closes a
+  # frame, so a scan always ends.
+  | Rejected (token.TokenizeError, source.SourceCursor, List Frame)
+
 fn cursor_position(cursor: source.SourceCursor) -> source.SourcePos =
   source.source_position(cursor)
 
@@ -122,52 +168,74 @@ fn decode_escape(ch: Char) -> Maybe Char =
   else if ch == '0' then Nothing
   else Just(ch)
 
-# Reads one logical character from a char literal (plain char or \X escape).
-# cursor is positioned at the first character to read.
-# start_pos is the opening-quote position, used for error messages.
-fn scan_one_char(cursor: source.SourceCursor, start_pos: source.SourcePos) -> Result token.TokenizeError (Char, source.SourceCursor) =
+# Past the opening '.
+fn char_body(cursor: source.SourceCursor, start_pos: source.SourcePos, outer: List Frame) -> Step =
   match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated char literal", start_pos))
+  | Nothing -> RanOff(Cons (Frame (InChar (Nothing), start_pos), outer))
   | Just (ch, c1) ->
-      if ch == '\\' then
+      if ch != '\\' then char_close(c1, ch, start_pos, outer)
+      else
         match source.next(c1) with
-        | Nothing -> Err(token.TokenizeError("Unterminated char literal", start_pos))
+        | Nothing -> RanOff(Cons (Frame (InChar (Nothing), start_pos), outer))
         | Just (esc, c2) ->
             match decode_escape(esc) with
-            | Nothing -> Err(token.TokenizeError("\\0 escape is not supported in char literals", start_pos))
-            | Just decoded -> Ok((decoded, c2))
-      else Ok((ch, c1))
+            | Nothing ->
+                # Resume at the closing quote.
+                Rejected((token.TokenizeError("\\0 escape is not supported in char literals", start_pos),
+                          c2,
+                          Cons(Frame (InChar (Just(esc)), start_pos), outer)))
+            | Just decoded -> char_close(c2, decoded, start_pos, outer)
 
-# Scans the body of a char literal (cursor is past the opening ').
-# Returns the single decoded Char and the cursor past the closing '.
-fn scan_char_content(cursor: source.SourceCursor, start_pos: source.SourcePos) -> Result token.TokenizeError (Char, source.SourceCursor) =
-  match scan_one_char(cursor, start_pos) with
-  | Err e -> Err(e)
-  | Ok (ch, after_char) ->
-      match source.next(after_char) with
-      | Nothing -> Err(token.TokenizeError("Unterminated char literal", start_pos))
-      | Just (close, c2) ->
-          if close == '\'' then Ok((ch, c2))
-          else Err(token.TokenizeError("Char literal must contain exactly one character", start_pos))
-
-# Scans a string body (cursor is past the opening ").
-# acc accumulates decoded characters in reverse order (Cons at head).
-# Returns the decoded string content and the cursor past the closing ".
-fn scan_string_content(cursor: source.SourceCursor, start_pos: source.SourcePos, acc: List String) -> Result token.TokenizeError (String, source.SourceCursor) =
+# Past the literal's one character.
+fn char_close(cursor: source.SourceCursor, lit_ch: Char, start_pos: source.SourcePos, outer: List Frame) -> Step =
   match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated string literal", start_pos))
+  | Nothing -> RanOff(Cons (Frame (InChar (Just(lit_ch)), start_pos), outer))
+  | Just (close, c2) ->
+      if close == '\'' then
+        Lexed((c2, token.Token(token.TokenCharKind, char_to_string(lit_ch), start_pos), outer))
+      else
+        Rejected((token.TokenizeError("Char literal must contain exactly one character", start_pos),
+                  past_closing_quote(cursor),
+                  outer))
+
+# Where to resume after a char literal that holds too much: past its closing quote if this line
+# has one, else here. Without the skip, that quote would open a literal on the next line.
+# At offset 0 the literal opened on the line before, so a quote further on is not its own.
+fn past_closing_quote(cursor: source.SourceCursor) -> source.SourceCursor =
+  if source.cursor_byte_offset(cursor) == 0 then cursor
+  else maybe_with_default(cursor, closing_quote_end(cursor))
+
+# Past the next quote on this line that no backslash escapes.
+fn closing_quote_end(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
+  let Just(ch, c1) = source.next(cursor) else Nothing
+  in if ch == '\'' then Just(c1)
+    else if ch == '\n' then Nothing
+    else if ch == '\\' then
+      let Just(_, c2) = source.next(c1) else Nothing
+      in closing_quote_end(c2)
+    else closing_quote_end(c1)
+
+# Inside a string. acc accumulates decoded characters in reverse order (Cons at head).
+# outer is what stays open once the string closes.
+fn string_body(cursor: source.SourceCursor, start_pos: source.SourcePos, outer: List Frame, acc: List String) -> Step =
+  match source.next(cursor) with
+  | Nothing -> RanOff(Cons (Frame (InString, start_pos), outer))
   | Just (ch, c1) ->
-      if ch == '"' then Ok((string_concat_many(list_reverse(acc)), c1))
+      if ch == '"' then
+        Lexed((c1, token.Token(token.TokenStringKind, string_concat_many(list_reverse(acc)), start_pos), outer))
       else if ch == '\\' then
         match source.next(c1) with
-        | Nothing -> Err(token.TokenizeError("Unterminated string literal", start_pos))
+        | Nothing -> RanOff(Cons (Frame (InString, start_pos), outer))
         | Just (esc, c2) ->
             match decode_escape(esc) with
-            | Nothing -> Err(token.TokenizeError("\\0 escape is not supported in string literals", start_pos))
+            | Nothing ->
+                Rejected((token.TokenizeError("\\0 escape is not supported in string literals", start_pos),
+                          c2,
+                          Cons(Frame (InString, start_pos), outer)))
             | Just decoded ->
-                scan_string_content(c2, start_pos, Cons(char_to_string(decoded), acc))
+                string_body(c2, start_pos, outer, Cons(char_to_string(decoded), acc))
       else
-        scan_string_content(c1, start_pos, Cons(char_to_string(ch), acc))
+        string_body(c1, start_pos, outer, Cons(char_to_string(ch), acc))
 
 # Decodes a template escape (the char after \).
 # Recognised (spec §5.7): \` -> ` , \${ -> $ (only \ before $ is special for
@@ -181,132 +249,59 @@ fn decode_template_escape(ch: Char, cursor_after_ch: source.SourceCursor) -> May
   else if ch == '\\' then Just(("\\", cursor_after_ch))
   else Nothing
 
-# Emits a TEMPLATE_LIT token if acc is non-empty, otherwise nothing.
-# acc is in reverse order (built via Cons); reversed and joined here.
-fn flush_template_lit(acc: List String, start_pos: source.SourcePos, toks: List token.Token) -> List token.Token =
-  match acc with
-  | Nil -> toks
-  | _ -> Cons(token.Token(token.TokenTemplateLit, string_concat_many(list_reverse(acc)), start_pos), toks)
+# In a template, outside `${`: the closing backtick, a `${`, or a run of literal text.
+fn template_step(cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, start_pos: source.SourcePos, open: List Frame, outer: List Frame) -> Step =
+  if ch == '`' then
+    Lexed((c1, token.Token(token.TokenTemplateEnd, "`", cursor_position(cursor)), outer))
+  else
+    match source.match_string("${", cursor) with
+    | Just inside ->
+        Lexed((inside,
+               token.Token(token.TokenTemplateInterpStart, "${", cursor_position(cursor)),
+               Cons(Frame (InInterp(0), cursor_position(cursor)), open)))
+    | Nothing -> template_lit(cursor, cursor, start_pos, open, Nil)
 
-# Scans inside ${ ... } (the interpolation body) at the given brace depth.
-# cursor is positioned right after ${.
-# start_pos is the position of ${ (for error messages).
-# toks_acc is the reversed token accumulator.
-# Returns Ok((reversed_tok_list_including_INTERP_END, cursor_after_close_brace))
-# or Err on unterminated interp.
-fn scan_interp_body(raw: String, cursor: source.SourceCursor, start_pos: source.SourcePos, depth: Int, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
+# The run that began at `from`, up to a backtick or `${`. acc accumulates decoded segments in
+# reverse order. open still holds this template.
+fn template_lit(from: source.SourceCursor, cursor: source.SourceCursor, start_pos: source.SourcePos, open: List Frame, acc: List String) -> Step =
   match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template interpolation", start_pos))
+  | Nothing -> RanOff(open)
   | Just (ch, c1) ->
-      if ch == '}' then
-        if depth == 0 then
-          Ok((Cons(token.Token(token.TokenTemplateInterpEnd, "}", cursor_position(cursor)), toks_acc), c1))
-        else
-          scan_interp_body(raw, c1, start_pos, depth - 1,
-            Cons(emit_token(token.TokenSymbolKind, raw, cursor, c1), toks_acc))
-      else if ch == '{' then
-        scan_interp_body(raw, c1, start_pos, depth + 1,
-          Cons(emit_token(token.TokenSymbolKind, raw, cursor, c1), toks_acc))
-      else if ch == '`' then
-        # Nested template: emit TEMPLATE_START then recurse into scan_template_content.
-        scan_nested_template(raw, cursor, start_pos, depth, toks_acc)
-      else if string.is_ascii_whitespace(ch) then
-        scan_interp_body(raw, source.take_while(c1, string.is_ascii_whitespace), start_pos, depth, toks_acc)
-      else if ch == '#' then
-        scan_interp_body(raw, skip_comment(raw, c1), start_pos, depth, toks_acc)
-      else
-        match scan_token(raw, cursor, ch, c1) with
-        | Err e -> Err(e)
-        | Ok (nxt, tok) -> scan_interp_body(raw, nxt, start_pos, depth, Cons(tok, toks_acc))
-
-# Helper for nested template inside ${...}.
-fn scan_nested_template(raw: String, cursor: source.SourceCursor, outer_start_pos: source.SourcePos, depth: Int, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  scan_nested_template_with_start(raw, cursor, cursor_position(cursor), outer_start_pos, depth, toks_acc)
-
-fn scan_nested_template_with_start(raw: String, cursor: source.SourceCursor, templ_start_pos: source.SourcePos, outer_start_pos: source.SourcePos, depth: Int, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template literal", templ_start_pos))
-  | Just (_, c1) ->
-      match scan_template_content(raw, c1, templ_start_pos, Nil, templ_start_pos,
-          Cons(token.Token(token.TokenTemplateStart, "`", templ_start_pos), toks_acc)) with
-      | Err e -> Err(e)
-      | Ok (toks2, cursor2) ->
-          scan_interp_body(raw, cursor2, outer_start_pos, depth, toks2)
-
-# Scans the body of a template literal (cursor is past the opening `).
-# lit_acc accumulates decoded literal segments in reverse order (built via Cons).
-# lit_start is the position where the current literal segment started.
-# toks_acc is the reversed token accumulator (TEMPLATE_START already prepended).
-# Returns Ok((full_reversed_tok_list, cursor_past_closing_`))
-fn scan_template_content(raw: String, cursor: source.SourceCursor, start_pos: source.SourcePos, lit_acc: List String, lit_start: source.SourcePos, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template literal", start_pos))
-  | Just (ch, c1) ->
-      if ch == '`' then
-        # End of template: flush lit, emit TEMPLATE_END, done.
-        Ok((Cons(token.Token(token.TokenTemplateEnd, "`", cursor_position(cursor)),
-                 flush_template_lit(lit_acc, lit_start, toks_acc)),
-            c1))
-      else if ch == '$' then
-        scan_template_dollar(raw, cursor, start_pos, lit_acc, lit_start, toks_acc)
+      if ch == '`' || (ch == '$' && is_just(source.match_string("{", c1))) then
+        Lexed((cursor, template_lit_token(from, start_pos, acc), open))
       else if ch == '\\' then
-        scan_template_escape(raw, cursor, start_pos, lit_acc, lit_start, toks_acc)
+        match source.next(c1) with
+        | Nothing -> RanOff(open)
+        | Just (esc, c2) ->
+            match decode_template_escape(esc, c2) with
+            | Nothing ->
+                Rejected((token.TokenizeError("Unsupported escape sequence in template literal", start_pos),
+                          c2,
+                          open))
+            | Just (decoded, after) ->
+                template_lit(from, after, start_pos, open, Cons(decoded, acc))
       else
-        scan_template_content(raw, c1, start_pos,
-          Cons(char_to_string(ch), lit_acc), lit_start, toks_acc)
+        template_lit(from, c1, start_pos, open, Cons(char_to_string(ch), acc))
 
-# Handle $ in template: either ${ (interp start) or bare $ (literal).
-# cursor is at '$'.
-fn scan_template_dollar(raw: String, cursor: source.SourceCursor, start_pos: source.SourcePos, lit_acc: List String, lit_start: source.SourcePos, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match source.next(cursor) with
-  | Nothing ->
-      scan_template_content(raw, cursor, start_pos, Cons("$", lit_acc), lit_start, toks_acc)
-  | Just (_, c1) ->
-      match source.peek(c1) with
-      | Just c ->
-          if c == '{' then
-            scan_template_interp_start(raw, cursor, start_pos, lit_acc, lit_start, toks_acc)
-          else
-            scan_template_content(raw, c1, start_pos, Cons("$", lit_acc), lit_start, toks_acc)
-      | Nothing ->
-          scan_template_content(raw, c1, start_pos, Cons("$", lit_acc), lit_start, toks_acc)
+# A template's first run carries the backtick's position; a later one carries its own.
+fn template_lit_token(from: source.SourceCursor, start_pos: source.SourcePos, acc: List String) -> token.Token =
+  token.Token(
+    token.TokenTemplateLit,
+    string_concat_many(list_reverse(acc)),
+    if pos.index == start_pos.index + 1 then start_pos else pos
+  )
+where
+  pos = cursor_position(from)
 
-# cursor is at '$', next char is '{'. Flush lit, emit INTERP_START, enter body.
-fn scan_template_interp_start(raw: String, cursor: source.SourceCursor, start_pos: source.SourcePos, lit_acc: List String, lit_start: source.SourcePos, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template interpolation", start_pos))
-  | Just (_, c1) ->
-      match source.next(c1) with
-      | Nothing -> Err(token.TokenizeError("Unterminated template interpolation", start_pos))
-      | Just (_, c2) ->
-          scan_template_interp_body(
-            raw,
-            c2,
-            start_pos,
-            cursor_position(cursor),
-            Cons(token.Token(token.TokenTemplateInterpStart, "${", cursor_position(cursor)),
-                 flush_template_lit(lit_acc, lit_start, toks_acc))
-          )
-
-fn scan_template_interp_body(raw: String, cursor_after_brace: source.SourceCursor, start_pos: source.SourcePos, interp_start: source.SourcePos, toks2: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match scan_interp_body(raw, cursor_after_brace, interp_start, 0, toks2) with
-  | Err e -> Err(e)
-  | Ok (toks3, cursor2) ->
-      scan_template_content(raw, cursor2, start_pos, Nil, cursor_position(cursor2), toks3)
-
-# Handle \ in template: decode escape and continue. cursor is at '\'.
-fn scan_template_escape(raw: String, cursor: source.SourceCursor, start_pos: source.SourcePos, lit_acc: List String, lit_start: source.SourcePos, toks_acc: List token.Token) -> Result token.TokenizeError (List token.Token, source.SourceCursor) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template literal", start_pos))
-  | Just (_, c1) ->
-      match source.next(c1) with
-      | Nothing -> Err(token.TokenizeError("Unterminated template literal", start_pos))
-      | Just (esc, c2) ->
-          match decode_template_escape(esc, c2) with
-          | Nothing -> Err(token.TokenizeError("Unsupported escape sequence in template literal", start_pos))
-          | Just (decoded_str, next_cursor) ->
-              scan_template_content(raw, next_cursor, start_pos,
-                Cons(decoded_str, lit_acc), lit_start, toks_acc)
+# Inside `${ ... }`, which is code except for its braces. start_pos is the `${`.
+fn interp_step(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, depth: Int, start_pos: source.SourcePos, open: List Frame, outer: List Frame) -> Step =
+  if ch == '}' && depth == 0 then
+    Lexed((c1, token.Token(token.TokenTemplateInterpEnd, "}", cursor_position(cursor)), outer))
+  else if ch == '}' then
+    token_step(token.TokenSymbolKind, raw, cursor, c1, Cons (Frame (InInterp(depth - 1), start_pos), outer))
+  else if ch == '{' then
+    token_step(token.TokenSymbolKind, raw, cursor, c1, Cons (Frame (InInterp(depth + 1), start_pos), outer))
+  else code_step(raw, cursor, ch, c1, open)
 
 # Tries each operator string in order, returning the cursor past the first match.
 fn try_ops(cursor: source.SourceCursor, ops: List String) -> Maybe source.SourceCursor =
@@ -321,10 +316,14 @@ fn try_ops(cursor: source.SourceCursor, ops: List String) -> Maybe source.Source
 fn try_multi_char_symbol(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
   try_ops(cursor, ["->", "<-", "==", "!=", "<=", ">=", "&&", "||", ">>", "<<", "|>", "++", ".."])
 
-fn scan_ident_next(raw: String, cursor: source.SourceCursor) -> (source.SourceCursor, token.Token) =
-  (end_cursor, ident_token(raw, cursor, end_cursor))
-where
-  end_cursor = scan_ident_end(cursor)
+fn token_step(kind: token.TokenKind, raw: String, start: source.SourceCursor, end: source.SourceCursor, open: List Frame) -> Step =
+  Lexed((end, emit_token(kind, raw, start, end), open))
+
+fn scan_ident_next(raw: String, cursor: source.SourceCursor, open: List Frame) -> Step =
+  ident_step(raw, cursor, scan_ident_end(cursor), open)
+
+fn ident_step(raw: String, start: source.SourceCursor, end: source.SourceCursor, open: List Frame) -> Step =
+  Lexed((end, ident_token(raw, start, end), open))
 
 # If the integer digit run at `int_end` is immediately followed by '.' and then
 # a digit, consume the fractional digit run and return the cursor past it;
@@ -354,8 +353,8 @@ fn scan_radix_digits(cursor: source.SourceCursor, pred: Char -> Bool) -> Maybe s
 #
 # A prefix with no valid digit after it is deliberately NOT an error here: `0x`
 # falls back to the decimal int `0` followed by the identifier `x`, which the
-# parser rejects as two adjacent expressions. That keeps scan_int_next free of a
-# Result (it is called from two places that would each have to thread it).
+# parser rejects as two adjacent expressions. That keeps scan_int_next free of an
+# error case.
 fn scan_radix_end(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
   match source.next(cursor) with
   | Nothing -> Nothing
@@ -374,82 +373,170 @@ fn scan_radix_end(cursor: source.SourceCursor) -> Maybe source.SourceCursor =
 # The token carries the literal's SOURCE SPELLING, not its value — `0xFF` stays
 # "0xFF" — so the formatter reprints hex as hex. The parser decodes the radix
 # (int_from_lexed).
-fn scan_int_next(raw: String, cursor: source.SourceCursor) -> (source.SourceCursor, token.Token) =
+fn scan_int_next(raw: String, cursor: source.SourceCursor, open: List Frame) -> Step =
   match scan_radix_end(cursor) with
-  | Just radix_end -> (radix_end, emit_token(token.TokenIntKind, raw, cursor, radix_end))
+  | Just radix_end -> token_step(token.TokenIntKind, raw, cursor, radix_end, open)
   | Nothing ->
       match scan_float_frac_end(int_end) with
-      | Just frac_end -> (frac_end, emit_token(token.TokenFloatKind, raw, cursor, frac_end))
-      | Nothing -> (int_end, emit_token(token.TokenIntKind, raw, cursor, int_end))
+      | Just frac_end -> token_step(token.TokenFloatKind, raw, cursor, frac_end, open)
+      | Nothing -> token_step(token.TokenIntKind, raw, cursor, int_end, open)
 where
   int_end = scan_int_end(cursor)
 
-fn scan_string_next(cursor: source.SourceCursor, start_pos: source.SourcePos) -> Result token.TokenizeError (source.SourceCursor, token.Token) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated string literal", start_pos))
-  | Just (_, c1) ->
-      match scan_string_content(c1, start_pos, Nil) with
-      | Err e -> Err(e)
-      | Ok (text, nxt) -> Ok((nxt, token.Token(token.TokenStringKind, text, start_pos)))
+# What is at `cursor`, which is at `ch` with `c1` just past it, inside `open`. It ends in an
+# `if`, not a `match`, so its result is not boxed.
+fn step(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, open: List Frame) -> Step =
+  if is_plain_code(open) then code_step(raw, cursor, ch, c1, open)
+  else step_inside(raw, cursor, ch, c1, open)
 
-fn scan_char_next(cursor: source.SourceCursor, start_pos: source.SourcePos) -> Result token.TokenizeError (source.SourceCursor, token.Token) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated char literal", start_pos))
-  | Just (_, c1) ->
-      match scan_char_content(c1, start_pos) with
-      | Err e -> Err(e)
-      | Ok (lit_ch, nxt) -> Ok((nxt, token.Token(token.TokenCharKind, char_to_string(lit_ch), start_pos)))
+fn is_plain_code(open: List Frame) -> Bool =
+  match open with
+  | [] -> true
+  | [_ | _] -> false
 
-fn scan_template_from(raw: String, cursor: source.SourceCursor, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
-  scan_template_from_with_pos(raw, cursor, cursor_position(cursor), acc)
+fn step_inside(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, open: List Frame) -> Step =
+  match open with
+  | [] -> code_step(raw, cursor, ch, c1, open)
+  | [Frame what start_pos | outer] ->
+      match what with
+      | InString -> string_body(cursor, start_pos, outer, Nil)
+      | InChar (Just lit_ch) -> char_close(cursor, lit_ch, start_pos, outer)
+      | InChar Nothing -> char_body(cursor, start_pos, outer)
+      | InTemplate -> template_step(cursor, ch, c1, start_pos, open, outer)
+      | InInterp depth -> interp_step(raw, cursor, ch, c1, depth, start_pos, open, outer)
 
-fn scan_template_from_with_pos(raw: String, cursor: source.SourceCursor, templ_start_pos: source.SourcePos, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
-  match source.next(cursor) with
-  | Nothing -> Err(token.TokenizeError("Unterminated template literal", templ_start_pos))
-  | Just (_, c1) ->
-      match scan_template_content(raw, c1, templ_start_pos, Nil, templ_start_pos,
-          Cons(token.Token(token.TokenTemplateStart, "`", templ_start_pos), acc)) with
-      | Err e -> Err(e)
-      | Ok (toks, nxt) -> tokenize_from(raw, nxt, toks)
-
-fn tokenize_from(raw: String, cursor: source.SourceCursor, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
-  match source.next(cursor) with
-  | Nothing -> Ok(Cons(token.eof_token(cursor_position(cursor)), acc))
-  | Just (ch, c1) ->
-      if ch == '`' then
-        scan_template_from(raw, cursor, acc)
-      else if string.is_ascii_whitespace(ch) then
-        tokenize_from(raw, source.take_while(c1, string.is_ascii_whitespace), acc)
-      else if ch == '#' then
-        tokenize_from(raw, skip_comment(raw, c1), acc)
-      else
-        match scan_token(raw, cursor, ch, c1) with
-        | Err e -> Err(e)
-        | Ok (nxt, tok) -> tokenize_from(raw, nxt, Cons(tok, acc))
-
-# One token from the arms both loops share; `cursor` is at `ch`, `c1` just past
-# it. Each loop checks its own characters first — braces and backticks — and
-# skips whitespace and comments itself, so neither pays for a result there.
+# Plain code, also inside `${`.
 # No operator starts with a letter, `_` or a digit, so those skip the operators.
-fn scan_token(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor) -> Result token.TokenizeError (source.SourceCursor, token.Token) =
-  if string.is_ident_start(ch) then Ok(scan_ident_next(raw, cursor))
-  else if string.is_ascii_digit(ch) then Ok(scan_int_next(raw, cursor))
-  else scan_symbol_or_literal(raw, cursor, ch, c1)
+fn code_step(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, open: List Frame) -> Step =
+  if ch == '`' then
+    Lexed((c1,
+           token.Token(token.TokenTemplateStart, "`", cursor_position(cursor)),
+           Cons(Frame (InTemplate, cursor_position(cursor)), open)))
+  else if string.is_ascii_whitespace(ch) then
+    SkippedBlank(source.take_while(c1, string.is_ascii_whitespace))
+  else if ch == '#' then SkippedComment(skip_comment(raw, c1))
+  else if string.is_ident_start(ch) then scan_ident_next(raw, cursor, open)
+  else if string.is_ascii_digit(ch) then scan_int_next(raw, cursor, open)
+  else scan_symbol_or_literal(raw, cursor, ch, c1, open)
 
-fn scan_symbol_or_literal(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor) -> Result token.TokenizeError (source.SourceCursor, token.Token) =
+fn scan_symbol_or_literal(raw: String, cursor: source.SourceCursor, ch: Char, c1: source.SourceCursor, open: List Frame) -> Step =
   match try_multi_char_symbol(cursor) with
-  | Just nxt -> Ok((nxt, emit_token(token.TokenSymbolKind, raw, cursor, nxt)))
+  | Just nxt -> token_step(token.TokenSymbolKind, raw, cursor, nxt, open)
   | Nothing ->
-      if ch == '"' then scan_string_next(cursor, cursor_position(cursor))
-      else if ch == '\'' then scan_char_next(cursor, cursor_position(cursor))
-      else if single_symbol(ch) then Ok((c1, emit_token(token.TokenSymbolKind, raw, cursor, c1)))
-      else Err(unexpected_char_error(ch, cursor))
+      if ch == '"' then string_body(c1, cursor_position(cursor), open, Nil)
+      else if ch == '\'' then char_body(c1, cursor_position(cursor), open)
+      else if single_symbol(ch) then token_step(token.TokenSymbolKind, raw, cursor, c1, open)
+      else Rejected((unexpected_char_error(ch, cursor), c1, open))
+
+fn unterminated_message(what: Open) -> String =
+  match what with
+  | InString -> "Unterminated string literal"
+  | InChar _ -> "Unterminated char literal"
+  | InTemplate -> "Unterminated template literal"
+  | InInterp _ -> "Unterminated template interpolation"
+
+# The input is used up: with nothing open that is the end, else the innermost frame is an error.
+fn tokens_at_end(cursor: source.SourceCursor, open: List Frame, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
+  match open with
+  | [] -> Ok(Cons(token.eof_token(cursor_position(cursor)), acc))
+  | [Frame what start_pos | _] -> Err(token.TokenizeError(unterminated_message(what), start_pos))
+
+fn tokenize_from(raw: String, cursor: source.SourceCursor, open: List Frame, acc: List token.Token) -> Result token.TokenizeError (List token.Token) =
+  match source.next(cursor) with
+  | Nothing -> tokens_at_end(cursor, open, acc)
+  | Just (ch, c1) ->
+      match step(raw, cursor, ch, c1, open) with
+      | SkippedBlank nxt -> tokenize_from(raw, nxt, open, acc)
+      | SkippedComment nxt -> tokenize_from(raw, nxt, open, acc)
+      | Lexed lexed ->
+          match lexed with
+          | (nxt, tok, still_open) -> tokenize_from(raw, nxt, still_open, Cons(tok, acc))
+      | RanOff still_open -> tokens_at_end(cursor, still_open, acc)
+      | Rejected rejected ->
+          match rejected with
+          | (e, _, _) -> Err(e)
 
 export fn tokenize(raw: String) -> Result token.TokenizeError (Vec token.Token) =
-  match tokenize_from(raw, source.cursor_from_string(raw), Nil) with
+  match tokenize_from(raw, source.cursor_from_string(raw), Nil, Nil) with
   | Err e -> Err(e)
   | Ok lst -> Ok(vec_from_list(list_reverse(lst)))
 
 # A whole source file: its header block blanked, so positions keep their lines.
 export fn tokenize_source(src: String) -> Result token.TokenizeError (Vec token.Token) =
   tokenize(source.strip_headers(src))
+
+# One line, without its newline, from the state the line before ended in. The pieces concatenate
+# back to `line`; the state is the next line's. The newline is scanned too, since an escape or a
+# char literal may take it, and then dropped.
+export fn scan_line(start: LineState, line: String) -> (List Piece, LineState) =
+  scan_from(raw, cursor, frames_at(cursor_position(cursor), start), Nil)
+where
+  raw = line ++ "\n"
+  cursor = source.cursor_from_string(raw)
+
+fn frames_at(pos: source.SourcePos, state: LineState) -> List Frame =
+  match state with
+  | LineState opens -> list_map(\what -> Frame(what, pos), opens)
+
+fn open_of(frame: Frame) -> Open =
+  match frame with
+  | Frame what _ -> what
+
+# acc holds the line's pieces, last first.
+fn scan_from(raw: String, cursor: source.SourceCursor, open: List Frame, acc: List Piece) -> (List Piece, LineState) =
+  match source.next(cursor) with
+  # Text is left over only if it is not valid UTF-8.
+  | Nothing -> line_end(Bad, raw, cursor, open, acc)
+  | Just (ch, c1) ->
+      match step(raw, cursor, ch, c1, open) with
+      | SkippedBlank nxt ->
+          scan_from(raw, nxt, open, add_piece(Blank, slice_between(raw, cursor, nxt), acc))
+      | SkippedComment nxt ->
+          scan_from(raw, nxt, open, add_piece(Comment, slice_between(raw, cursor, nxt), acc))
+      | Lexed lexed ->
+          match lexed with
+          | (nxt, tok, still_open) ->
+              scan_from(raw, nxt, still_open,
+                add_piece(class_of(token.token_kind(tok)), slice_between(raw, cursor, nxt), acc))
+      | RanOff still_open -> line_end(Text, raw, cursor, still_open, acc)
+      | Rejected rejected ->
+          match rejected with
+          | (_, nxt, still_open) ->
+              scan_from(raw, nxt, still_open, add_piece(Bad, slice_between(raw, cursor, nxt), acc))
+
+fn add_piece(kind: Class, text: String, acc: List Piece) -> List Piece =
+  if text == "" then acc else Cons(Piece(kind = kind, text = text), acc)
+
+# Gives what is left of the input one class and drops the newline.
+fn line_end(rest_kind: Class, raw: String, cursor: source.SourceCursor, open: List Frame, acc: List Piece) -> (List Piece, LineState) =
+  (list_reverse(without_newline(add_piece(rest_kind, rest, acc))), LineState(list_map(open_of, open)))
+where
+  offset = source.cursor_byte_offset(cursor)
+  rest = str_slice_bytes(raw, offset, string.byte_length(raw) - offset)
+
+# The newline is the last byte of the last piece.
+fn without_newline(pieces: List Piece) -> List Piece =
+  match pieces with
+  | [] -> []
+  | [last | before] ->
+      add_piece(last.kind, str_slice_bytes(last.text, 0, string.byte_length(last.text) - 1), before)
+
+fn class_of(kind: token.TokenKind) -> Class =
+  match kind with
+  | token.TokenIdentKind -> Name
+  | token.TokenKeywordKind -> Keyword
+  | token.TokenIntKind -> Number
+  | token.TokenFloatKind -> Number
+  | token.TokenCharKind -> Text
+  | token.TokenStringKind -> Text
+  | token.TokenSymbolKind -> Symbol
+  | token.TokenTemplateStart -> Text
+  | token.TokenTemplateLit -> Text
+  | token.TokenTemplateInterpStart -> Symbol
+  | token.TokenTemplateInterpEnd -> Symbol
+  | token.TokenTemplateEnd -> Text
+  # `step` makes none of these.
+  | token.TokenEofKind -> Blank
+  | token.TokenLayoutOpen -> Blank
+  | token.TokenLayoutSep -> Blank
+  | token.TokenLayoutClose -> Blank

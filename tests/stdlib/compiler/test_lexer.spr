@@ -1,5 +1,6 @@
-import stdlib.test (check_eq, check_true, check_false, run_suite)
+import stdlib.test (TestCase, check_eq, check_true, check_false, run_suite)
 import stdlib.compiler.lexer as lexer
+import stdlib.string as string
 import stdlib.compiler.token as token
 
 fn kind_str(t: token.Token) -> String =
@@ -79,14 +80,175 @@ fn token_count(src: String) -> Int =
   | Err _ -> -1
   | Ok toks -> vec_length(toks)
 
-# Build a string of n backtick template literals "`x` " to stress the
-# tokenize_from ↔ scan_template_from mutual recursion cycle.
+# Build a string of n backtick template literals "`x` " to stress the token loop.
 fn make_templates(n: Int, acc: List String) -> String =
   if n <= 0 then mconcat(list_reverse(acc))
   else make_templates(n - 1, Cons("`x` ", acc))
 
-fn main() -> Unit !{IO} =
-  run_suite("lexer", [
+fn piece_str(p: lexer.Piece) -> String =
+  `${to_string(p.kind)}<${p.text}>`
+
+# Scans the lines in order, carrying the state: each line's pieces, then the last state.
+fn scan_all(state: lexer.LineState, lines: List String) -> (List (List lexer.Piece), lexer.LineState) =
+  match lines with
+  | [] -> ([], state)
+  | [line | rest] ->
+      match lexer.scan_line(state, line) with
+      | (pieces, after) ->
+          match scan_all(after, rest) with
+          | (others, last) -> (Cons(pieces, others), last)
+
+fn scan_src(src: String) -> (List (List lexer.Piece), lexer.LineState) =
+  scan_all(lexer.line_start, string.split("\n", src))
+
+# Each line's pieces, lines split by " / ", then the state after the last one.
+fn shown(src: String) -> String =
+  match scan_src(src) with
+  | (lines, state) ->
+      string.join(" / ", list_map(\ps -> mconcat(list_map(piece_str, ps)), lines))
+        ++ " -> "
+        ++ to_string(state)
+
+fn joined(pieces: List lexer.Piece) -> String =
+  mconcat(list_map(\p -> p.text, pieces))
+
+fn rebuilds(src: String) -> Bool =
+  match scan_src(src) with
+  | (lines, _) -> string.join("\n", list_map(joined, lines)) == src
+
+# `line:column` of each piece of line `n`, columns counting codepoints from 1.
+fn line_starts(n: Int, column: Int, pieces: List lexer.Piece) -> List String =
+  match pieces with
+  | [] -> []
+  | [p | rest] -> Cons(`${n}:${column}`, line_starts(n, column + string.length(p.text), rest))
+
+fn piece_starts(n: Int, lines: List (List lexer.Piece)) -> List String =
+  match lines with
+  | [] -> []
+  | [ps | rest] -> list_append(line_starts(n, 1, ps), piece_starts(n + 1, rest))
+
+fn starts_one_of(starts: List String, t: token.Token) -> Bool =
+  let pos = token.token_position(t)
+  in token.is_eof_token(t) || list_member(`${pos.line}:${pos.column}`, starts)
+
+# `src` must lex: every token of `tokenize` starts where some piece starts.
+fn tokens_start_pieces(src: String) -> Bool =
+  let Ok toks = lexer.tokenize(src) else false
+  in match scan_src(src) with
+    | (lines, _) -> all(starts_one_of(piece_starts(1, lines), _), vec_to_list(toks))
+
+# The state after one line scanned from plain code.
+fn state_after(line: String) -> lexer.LineState =
+  match lexer.scan_line(lexer.line_start, line) with
+  | (_, state) -> state
+
+# (name, source, expected `shown`)
+let line_cases: List (String, String, String) =
+  [
+    ("code and a trailing comment", "let x = 1.5 # note",
+      "Keyword<let>Blank< >Name<x>Blank< >Symbol<=>Blank< >Number<1.5>Blank< >Comment<# note> -> LineState([])"),
+    ("radix numbers and an arrow", "0xFF->7",
+      "Number<0xFF>Symbol<->>Number<7> -> LineState([])"),
+    ("empty line", "", " -> LineState([])"),
+    ("blanks only, with a carriage return", "  \r", "Blank<  \r> -> LineState([])"),
+    ("`#` inside a string", "\"a # b\" # c",
+      "Text<\"a # b\">Blank< >Comment<# c> -> LineState([])"),
+    ("`#` inside a template", "`a#b`", "Text<`>Text<a#b>Text<`> -> LineState([])"),
+    ("non-ASCII text", "\"é\" ü # ż",
+      "Text<\"é\">Blank< >Bad<ü>Blank< >Comment<# ż> -> LineState([])"),
+    ("string across lines", "a = \"one\ntwo\" x",
+      "Name<a>Blank< >Symbol<=>Blank< >Text<\"one> / Text<two\">Blank< >Name<x> -> LineState([])"),
+    ("open string", "\"one\ntwo", "Text<\"one> / Text<two> -> LineState([InString])"),
+    ("string over an empty line", "\"one\n\n# no\"",
+      "Text<\"one> /  / Text<# no\"> -> LineState([])"),
+    ("template across lines", "`one\ntwo` x",
+      "Text<`>Text<one> / Text<two>Text<`>Blank< >Name<x> -> LineState([])"),
+    ("open template", "`one\ntwo", "Text<`>Text<one> / Text<two> -> LineState([InTemplate])"),
+    ("`$` ending a line does not open an interpolation", "`a$\n{b}`",
+      "Text<`>Text<a$> / Text<{b}>Text<`> -> LineState([])"),
+    ("char across lines", "'\n' x", "Text<'> / Text<'>Blank< >Name<x> -> LineState([])"),
+    ("open char", "x '", "Name<x>Blank< >Text<'> -> LineState([InChar(Just(\n))])"),
+    ("char never closed: the next line is code", "'\ny z",
+      "Text<'> / Name<y>Blank< >Name<z> -> LineState([])"),
+    ("char never closed, with a quote later on the next line", "'\nab' c",
+      "Text<'> / Name<ab>Bad<' >Name<c> -> LineState([])"),
+    ("char never closed: a quote in the next line's string is text", "'\n\"it's\" x\ny",
+      "Text<'> / Text<\"it's\">Blank< >Name<x> / Name<y> -> LineState([])"),
+    ("char never closed: a quote in the next line's comment is comment", "'\n# don't",
+      "Text<'> / Comment<# don't> -> LineState([])"),
+    ("char never closed: a comment and its quote stay a comment", "'\n# \"x",
+      "Text<'> / Comment<# \"x> -> LineState([])"),
+    ("char escape across lines", "'\\\n' x",
+      "Text<'\\> / Text<'>Blank< >Name<x> -> LineState([])"),
+    ("char escape never closed", "'\\\ny", "Text<'\\> / Name<y> -> LineState([])"),
+    ("string escape across lines", "\"a\\\nb\" x",
+      "Text<\"a\\> / Text<b\">Blank< >Name<x> -> LineState([])"),
+    ("string escape, open", "\"a\\\nb", "Text<\"a\\> / Text<b> -> LineState([InString])"),
+    ("string and template inside an interpolation", "`a ${f(\"s\", `t${u}v`)} z`",
+      "Text<`>Text<a >Symbol<${>Name<f>Symbol<(>Text<\"s\">Symbol<,>Blank< >Text<`>Text<t>"
+        ++ "Symbol<${>Name<u>Symbol<}>Text<v>Text<`>Symbol<)>Symbol<}>Text< z>Text<`> -> LineState([])"),
+    ("interpolation across lines", "`a ${\n\"s\nt\" ++ `n\n${u\n}` } z`",
+      "Text<`>Text<a >Symbol<${> / Text<\"s> / Text<t\">Blank< >Symbol<++>Blank< >Text<`>Text<n> / "
+        ++ "Symbol<${>Name<u> / Symbol<}>Text<`>Blank< >Symbol<}>Text< z>Text<`> -> LineState([])"),
+    ("open string inside an interpolation", "`${\n\"s",
+      "Text<`>Symbol<${> / Text<\"s> -> LineState([InString, InInterp(0), InTemplate])"),
+    ("open braces in a nested interpolation", "`${ `a${ {",
+      "Text<`>Symbol<${>Blank< >Text<`>Text<a>Symbol<${>Blank< >Symbol<{> -> "
+        ++ "LineState([InInterp(1), InTemplate, InInterp(0), InTemplate])"),
+    ("a comment inside an interpolation", "`${ a # }\n}`",
+      "Text<`>Symbol<${>Blank< >Name<a>Blank< >Comment<# }> / Symbol<}>Text<`> -> LineState([])"),
+    ("braces inside an interpolation", "`${ {x} }`",
+      "Text<`>Symbol<${>Blank< >Symbol<{>Name<x>Symbol<}>Blank< >Symbol<}>Text<`> -> LineState([])"),
+    ("braces across lines", "`${ {\n} }`",
+      "Text<`>Symbol<${>Blank< >Symbol<{> / Symbol<}>Blank< >Symbol<}>Text<`> -> LineState([])"),
+    ("bad character", "a @ b", "Name<a>Blank< >Bad<@>Blank< >Name<b> -> LineState([])"),
+    ("bad character inside an interpolation", "`${@}`",
+      "Text<`>Symbol<${>Bad<@>Symbol<}>Text<`> -> LineState([])"),
+    ("bad string escape", "\"a\\0b\" c",
+      "Bad<\"a\\0>Text<b\">Blank< >Name<c> -> LineState([])"),
+    ("bad template escape", "`a\\qb` c",
+      "Text<`>Bad<a\\q>Text<b>Text<`>Blank< >Name<c> -> LineState([])"),
+    ("backslash ending a template line", "`a\\\nb` c",
+      "Text<`>Bad<a\\> / Text<b>Text<`>Blank< >Name<c> -> LineState([])"),
+    ("bad char escape", "'\\0' c", "Bad<'\\0>Text<'>Blank< >Name<c> -> LineState([])"),
+    ("bad char escape, unclosed", "'\\0\ny", "Bad<'\\0> / Name<y> -> LineState([])"),
+    ("two characters, closed on the line", "'ab' x",
+      "Bad<'ab'>Blank< >Name<x> -> LineState([])"),
+    ("two characters, with an escaped quote", "('ab\\'c') x",
+      "Symbol<(>Bad<'ab\\'c'>Symbol<)>Blank< >Name<x> -> LineState([])"),
+    ("two characters, the second an escaped quote", "'a\\'' x",
+      "Bad<'a\\''>Blank< >Name<x> -> LineState([])"),
+    ("two characters and a last backslash", "'ab\\\ny' z",
+      "Bad<'a>Name<b>Symbol<\\> / Name<y>Bad<' >Name<z> -> LineState([])"),
+    ("two characters, no closing quote", "'ab x\ny",
+      "Bad<'a>Name<b>Blank< >Name<x> / Name<y> -> LineState([])")
+  ]
+
+# Sources that lex, most of them over several lines.
+let lexing_samples: List String =
+  [
+    "let x = 1.5 # note\n\nfn f(a) = a.b..c",
+    "a = \"one\ntwo\" x\n  'y' '\n' z\n'\\\n' w",
+    "`one\ntwo ${a} $b\\n` x\ny",
+    "`a ${\n\"s\nt\" ++ `n\n${ {u}\n}` # c }\n} z`\nlast",
+    "\"é\" \"ü\nż\" x # ą"
+  ]
+
+fn check_case(c: (String, String, String)) -> TestCase =
+  match c with
+  | (name, src, expected) -> check_eq(name, shown(src), expected)
+
+fn check_rebuilds(c: (String, String, String)) -> TestCase =
+  match c with
+  | (name, src, _) -> check_true(name ++ ": the pieces rebuild the lines", rebuilds(src))
+
+fn check_sample(src: String) -> TestCase =
+  check_true("pieces rebuild and start every token: " ++ src,
+    rebuilds(src) && tokens_start_pieces(src))
+
+# The checks written out one by one; the tables above add the rest.
+fn unit_cases() -> List TestCase =
+  [
     # Keywords
     check_eq("fn kind", tok_kind_at("fn", 0), "keyword"),
     check_eq("fn text", tok_text_at("fn", 0), "fn"),
@@ -151,8 +313,8 @@ fn main() -> Unit !{IO} =
     check_eq("field-path range: left endpoint", tok_text_at("p.x..p.y", 0), "p.x"),
     check_eq("field-path range: operator", tok_text_at("p.x..p.y", 1), ".."),
     check_eq("field-path range: right endpoint", tok_text_at("p.x..p.y", 2), "p.y"),
-    # `${...}` bodies are scanned by scan_interp_body, which reuses the same
-    # identifier scanner — so a range splits there too (tokens: `, ${, lo, .., hi).
+    # `${...}` bodies are scanned as code, by the same identifier scanner — so a
+    # range splits there too (tokens: `, ${, lo, .., hi).
     check_eq("range inside a template interpolation: left endpoint",
       tok_text_at("`${lo..hi}`", 2), "lo"),
     check_eq("range inside a template interpolation: operator",
@@ -233,8 +395,8 @@ fn main() -> Unit !{IO} =
     # String escape sequence — ensures escape decoding preserves order
     check_eq("string escape text", tok_text_at("\"a\\nb\"", 0), "a\nb"),
 
-    # Both loops share one token scanner; each keeps its own brace, backtick,
-    # whitespace and comment handling. These pin the two sides agreeing.
+    # `${...}` is plain code except for its braces; these pin that it lexes the
+    # same as the top level.
     check_eq("interp body: string, char, symbol, braces and a comment",
       tok_dump("`${f(\"s\", 'c') { x } # c\n}`"),
       "template_start:` template_interp_start:${ ident:f symbol:( string:s symbol:, char:c symbol:) "
@@ -251,7 +413,7 @@ fn main() -> Unit !{IO} =
     check_eq("interp body: unterminated interpolation reports the `${`",
       lex_err("x `${a"), "Unterminated template interpolation@1:4"),
 
-    # Mutual-recursion stress: tokenize_from ↔ scan_template_from cycle.
+    # Token-loop stress: many frames opened and closed.
     # N simple templates produce 3N + 1 tokens (start, lit, end per template, plus eof).
     check_eq("200 templates token count", token_count(make_templates(200, Nil)), 601),
 
@@ -259,5 +421,59 @@ fn main() -> Unit !{IO} =
     check_eq("tokenize_source skips a module and import header",
       source_first_token("module demo\nimport stdlib.list\n\nfn f() -> Int = 1\n"), "fn@4"),
     check_eq("tokenize_source on a headerless file",
-      source_first_token("fn f() -> Int = 1\n"), "fn@1")
-  ])
+      source_first_token("fn f() -> Int = 1\n"), "fn@1"),
+
+    # A bad escape is met before the end of input, so it wins over "Unterminated".
+    check_eq("string: bad escape before unterminated",
+      lex_err("\"a\\0"), "\\0 escape is not supported in string literals@1:1"),
+    check_eq("char: bad escape before unterminated",
+      lex_err("'\\0"), "\\0 escape is not supported in char literals@1:1"),
+    check_eq("template: bad escape before unterminated",
+      lex_err("`a\\q"), "Unsupported escape sequence in template literal@1:1"),
+    check_eq("template: a backslash ending the line is a bad escape",
+      lex_err("`a\\\nb`"), "Unsupported escape sequence in template literal@1:1"),
+    check_eq("string: pending escape at end", lex_err("\"a\\"), "Unterminated string literal@1:1"),
+    check_eq("template: pending escape at end",
+      lex_err("`a\\"), "Unterminated template literal@1:1"),
+    check_eq("template: `$` at end", lex_err("`a$"), "Unterminated template literal@1:1"),
+    check_eq("char: quote at end", lex_err("'"), "Unterminated char literal@1:1"),
+    check_eq("char: backslash at end", lex_err("'\\"), "Unterminated char literal@1:1"),
+    check_eq("char: no closing quote at end", lex_err("'a"), "Unterminated char literal@1:1"),
+    check_eq("char: two quotes", lex_err("''"), "Unterminated char literal@1:1"),
+    check_eq("char: two characters",
+      lex_err("'ab"), "Char literal must contain exactly one character@1:1"),
+    check_eq("string across lines reports the opening quote",
+      lex_err("x\n \"a\nb"), "Unterminated string literal@2:2"),
+    check_eq("char in an interpolation", lex_err("`${ '"), "Unterminated char literal@1:5"),
+    check_eq("nested template reports its own backtick",
+      lex_err("`${ `x"), "Unterminated template literal@1:5"),
+    check_eq("open brace inside an interpolation reports the `${`",
+      lex_err("`x ${ {"), "Unterminated template interpolation@1:4"),
+    check_eq("closed interpolation, open template",
+      lex_err("`x ${ } y"), "Unterminated template literal@1:1"),
+    check_eq("a comment swallows the closing brace",
+      lex_err("`${ 1 # }`"), "Unterminated template interpolation@1:2"),
+    check_eq("`$` is not a symbol", lex_err("$"), "Unexpected character $@1:1"),
+
+    # `$` and escapes stay inside one literal run.
+    check_eq("template: one run over `$` and escapes",
+      tok_dump("`a$b\\tc$`"), "template_start:` template_lit:a$b\tc$ template_end:` eof: "),
+    # The first run of a template carries the backtick's position, a later one its own.
+    check_eq("first template run is at the backtick", tok_pos("x `ab`", 2), "2:1:3"),
+    check_eq("a run after an interpolation is where it starts", tok_pos("`${a}bc`", 4), "5:1:6"),
+
+    # States that mean the same compare equal, whatever the column.
+    check_true("an open string is one state at any column",
+      state_after("\"a") == state_after("    \"b")),
+    check_true("equal nestings are equal states",
+      state_after("`${ \"a") == state_after("x = `abc ${    \"b")),
+    check_true("a closed line is back at line_start", state_after("`${a}` \"b\"") == lexer.line_start)
+  ]
+
+fn main() -> Unit !{IO} =
+  run_suite("lexer", vec_from_list(mconcat([
+    unit_cases(),
+    list_map(check_case, line_cases),
+    list_map(check_rebuilds, line_cases),
+    list_map(check_sample, lexing_samples)
+  ])))
