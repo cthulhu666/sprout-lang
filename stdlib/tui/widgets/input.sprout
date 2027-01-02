@@ -2,8 +2,9 @@ module stdlib.tui.widgets.input
 
 # One line of editable text. Design: docs/tui-input-v0.md.
 #
-# The value leaves only as an `on_change` message: `Widget m` erases the state
-# type, so an application cannot read the field and must mirror what it hears.
+# From `input`, the value leaves only as an `on_change` message: `Widget m` erases
+# the state type, so the application cannot read the field and must mirror what it
+# hears. An application that keeps the value itself uses `input_over`.
 
 import stdlib.string as string
 import stdlib.tui.event as event
@@ -161,11 +162,47 @@ fn field_measure(f: Field m, avail: geometry.Size) -> widget.Measured =
                                          + text.clusters_width(f.line.after) + 1, 1),
                   cols = widget.Greedy, rows = widget.Fixed)
 
-fn field_widget(f: Field m) -> widget.Widget m =
+# ── the value, held by the widget or by the application ─────────────────────
+
+# The line and its caret, and nothing else: where the keyboard is belongs to
+# whoever moves it, so it comes in beside this (docs/tui-app-state-v0.md §6).
+export wrap InputState = lz.Zipper
+
+# The caret starts at the end. Control characters become spaces, as in `initial`.
+export fn input_state(s: String) -> InputState = InputState(lz.zipper_open(s))
+
+export fn input_text(st: InputState) -> String =
+  let InputState z = st in lz.zipper_text(z)
+
+fn holding(f: Field m, held: (InputState, Bool)) -> Field m =
+  let (InputState z, on) = held in f with (line = z, has_focus = on)
+
+fn kept(r: widget.Handled (Field m) m) -> widget.Handled(InputState, Bool) m =
+  let (f, ms, cs) = r in ((InputState(f.line), f.has_focus), ms, cs)
+
+fn held_route(f: Field m, held: (InputState, Bool), target: widget.WidgetId,
+              d: widget.Delivery m) -> Maybe(widget.Handled(InputState, Bool) m) =
+  map(kept, widget.route_when(f.id, field_handler, holding(f, held), target, d))
+
+fn held_render(f: Field m, held: (InputState, Bool), r: geometry.Region,
+               s: scr.Screen) -> Unit !{IO} = field_render(holding(f, held), r, s)
+
+fn held_measure(f: Field m, held: (InputState, Bool),
+                avail: geometry.Size) -> widget.Measured =
+  field_measure(holding(f, held), avail)
+
+# The field as a view over a value and "the keyboard is here", for an
+# application that keeps the value in its own record. `input_with` is this view
+# with the state sealed in; `opts.initial` is only that state's first value.
+export fn input_over(id: widget.WidgetId, on_change: String -> m,
+                     opts: InputOpts m) -> widget.View(InputState, Bool) m =
   # Everything a field reacts to arrives addressed, so the broadcast is idle.
-  widget.Widget(widget.View(state = f, on_event = widget.no_event,
-                            route = widget.route_when(f.id, field_handler, _, _, _),
-                            render = field_render, measure = field_measure))
+  widget.View(state = (input_state(opts.initial), false), on_event = widget.no_event,
+              route = held_route(f, _, _, _), render = held_render(f, _, _, _),
+              measure = held_measure(f, _, _))
+where
+  f = Field(id = id, on_change = on_change, opts = opts,
+            line = lz.zipper_empty(), has_focus = false)
 
 export fn input(id: widget.WidgetId, on_change: String -> m) -> widget.Widget m =
   input_with(id, on_change, input_opts())
@@ -174,5 +211,4 @@ export fn input(id: widget.WidgetId, on_change: String -> m) -> widget.Widget m 
 # initial value is a starting point, not an edit, so nothing is announced.
 export fn input_with(id: widget.WidgetId, on_change: String -> m,
                      opts: InputOpts m) -> widget.Widget m =
-  field_widget(Field(id = id, on_change = on_change, opts = opts,
-                     line = lz.zipper_open(opts.initial), has_focus = false))
+  widget.Widget(input_over(id, on_change, opts))

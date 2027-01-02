@@ -82,7 +82,7 @@ cluster the caret rounds toward the start of the line, as
 ### 4.2 What leaves the widget is the whole value
 
 `on_change: String -> m` fires on every edit, carrying the entire line. A delta
-would be smaller and useless: the application cannot read the field, so it would
+would be smaller and useless: the application cannot read a sealed field, so it would
 be left rebuilding the line from keystrokes it did not see.
 
 Caret motion is not an edit and says nothing. Neither is the `initial` value —
@@ -176,6 +176,13 @@ export fn input(id: WidgetId, on_change: String -> m) -> Widget m
 export fn input_with(id: WidgetId, on_change: String -> m,
                      opts: InputOpts m) -> Widget m
 
+# the same field over a value the application keeps
+export wrap InputState                                 # the line and its caret, opaque
+export fn input_state(s: String) -> InputState
+export fn input_text(st: InputState) -> String
+export fn input_over(id: WidgetId, on_change: String -> m,
+                     opts: InputOpts m) -> View (InputState, Bool) m
+
 # stdlib/tui/widgets/paint.sprout
 export fn at(screen: Screen, region: Region, row: Int, col: Int,
              content: String, style: Style) -> Unit !{IO}
@@ -195,6 +202,15 @@ character becomes a space (§4.11), and then the field holds a value the
 application has never seen, which is the one thing it cannot work out for
 itself, so that replacement does announce
 (`docs/tui-content-update-v0.md` §9.1–9.2).
+
+**`input_over` is the implementation; `input_with` is it with the state sealed
+in.** An application that reads many fields at once keeps each `InputState` in
+its own record and calls the view's functions with it
+(`docs/tui-app-state-v0.md` §4.1). The `Bool` is "the keyboard is here". It is
+beside the value and not inside it, so the record has no second copy of where
+focus is. `opts.initial` is only the sealed form's first value; a held one
+starts from `input_state`, which flattens control characters the same way
+(§4.8). `on_change` still speaks on every edit.
 
 Keys claimed while focused: printable `KChar` (unmodified), `KBackspace`,
 `KDelete`, `KLeft`, `KRight`, `KHome`, `KEnd`, `Paste`, and `KEnter` only with
@@ -253,6 +269,11 @@ Control characters: a pasted newline and tab become spaces, a C1 control does
 too, and an `initial` value is flattened the same way (§4.8). Each was checked
 against the unflattened code, since a control character is invisible in an
 assertion's own output — the C1 case reads as `Changed(ab)` when it fails.
+
+Held by the application: an edit changes the field it is routed to and no other;
+the caret is part of the held value; without the keyboard a key is declined and
+no caret is painted; `initial` does not replace a held value; `input_state`
+flattens.
 
 ## 9. Deferred, filed in `BACKLOG.md` §4
 
