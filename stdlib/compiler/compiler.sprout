@@ -759,7 +759,7 @@ export fn compile_full_ir(path: source.FilePath, stdlib_root: source.StdlibRoot)
 # What eval's `main` does with the expression.
 export type EvalMain (..) =
   | RunAction  # a `Unit !{IO}` action: `main` is the expression
-  | PrintValue  # `main` prints the value's `to_string`
+  | PrintValue  # `main` prints the `to_string` of the value, or of the action's result
 
 # The program eval runs: the buffer, and a `main` declared in it around the expression.
 # No binding is added, so no name is reserved; a buffer with its own `main` is refused as
