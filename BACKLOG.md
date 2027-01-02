@@ -646,9 +646,9 @@ Legend:
 - [ ] `P2` **All values of one request header, by name.** `request_header` folds ordinary repeats
   last-wins, so a comma-list header (`accept`, `forwarded`, `via`) collapses to the last.
   `header_pairs` lists every line, but a caller has to match the name without case itself. Needs an
-  accessor beside `request_header` (Go `Header.Values`; Rust `HeaderMap::get_all`). **Decide first:**
-  `query_param` is the first of `query_param_all`, while `request_header` is the last of a repeat;
-  Go's `Get` and Rust's `get` return the first. `docs/http-header-pairs-v0.md` §4.
+  accessor beside `request_header` (Go `Header.Values`; Rust `HeaderMap::get_all`). **Decide
+  first:** `query_param` is the first of `query_param_all`, while `request_header` is the last of a
+  repeat; Go's `Get` and Rust's `get` return the first. `docs/http-header-pairs-v0.md` §4.
 - [ ] `P2` **Request-param convenience layer.** A merged `param`/`param_all` bag over query+form
   (query-first, matching Werkzeug's `CombinedMultiDict([args, form])`), plus first-wins
   `Dict String` projections `query_params`/`form_params`/`params`. All over the existing `_pairs`

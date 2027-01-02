@@ -1,0 +1,39 @@
+import stdlib.test (check_eq, run_suite)
+import stdlib.http_server (HttpRequest, header_pairs, parse, request_header)
+import stdlib.string as string
+
+# `header_pairs` lists what was sent: every line, in order, with the name's own case. `request_header`
+# folds repeats and ignores case; the last two cases pin that it still does.
+
+fn listed(block: String) -> String =
+  match parse("GET / HTTP/1.1\r\n" ++ block ++ "\r\n") with
+  | Err _ -> "refused"
+  | Ok req -> shown(req)
+
+fn shown(req: HttpRequest) -> String =
+  string.join("|", vec_map(\((name, value)) -> `${name}=${value}`, header_pairs(req)))
+
+fn looked_up(name: String, block: String) -> Maybe String =
+  match parse("GET / HTTP/1.1\r\n" ++ block ++ "\r\n") with
+  | Err _ -> Nothing
+  | Ok req -> request_header(name, req)
+
+fn main() -> Unit !{IO} =
+  run_suite("http_header_pairs", [
+    check_eq("no headers", listed(""), ""),
+    check_eq("order and name case are kept",
+      listed("X-Zed: 1\r\naccept: 2\r\nHOST: h\r\n"), "X-Zed=1|accept=2|HOST=h"),
+    check_eq("repeats stay apart and in order",
+      listed("X-Tag: one\r\nHost: h\r\nx-tag: two\r\n"), "X-Tag=one|Host=h|x-tag=two"),
+    check_eq("an empty value is listed", listed("X-Empty:\r\n"), "X-Empty="),
+    check_eq("only the first colon splits, and the value is trimmed",
+      listed("Referer:  http://a/b:c \r\n"), "Referer=http://a/b:c"),
+    check_eq("cookie lines are joined for lookup, not here",
+      listed("Cookie: a=1\r\nCookie: b=2\r\n"), "Cookie=a=1|Cookie=b=2"),
+    check_eq("a multi-byte value survives", listed("X-Name: żółw\r\n"), "X-Name=żółw"),
+    check_eq("a malformed line is still refused", listed("X Y: 1\r\n"), "refused"),
+    check_eq("the lookup still ignores the sent case",
+      maybe_with_default("none", looked_up("x-zed", "X-ZED: 1\r\n")), "1"),
+    check_eq("the lookup still takes the last of a repeat",
+      maybe_with_default("none", looked_up("X-Tag", "X-Tag: one\r\nx-tag: two\r\n")), "two")
+  ])
