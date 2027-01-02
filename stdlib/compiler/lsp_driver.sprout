@@ -67,9 +67,11 @@ export fn build_lsp_state(stdlib_root: String, package_roots: List String) -> Ls
 fn lsp_send(body: String) -> Unit !{IO} =
   terminal.write("Content-Length: " ++ int_to_string(string.byte_length(body)) ++ "\r\n\r\n" ++ body)
 
-# A malformed header yields Nothing.
+# A malformed header yields Nothing. So does a negative length, which `parse_int` accepts
+# and `stdin_read_bytes` aborts on.
 export fn parse_content_length(line: String) -> Maybe Int =
-  and_then(parse_int, string.strip_prefix("Content-Length: ", line))
+  let Just n = and_then(parse_int, string.strip_prefix("Content-Length: ", line)) else Nothing
+  in if n >= 0 then Just(n) else Nothing
 
 # What one header line adds to the length seen so far: its value when it is a `Content-Length`
 # line, else the length unchanged.
@@ -78,20 +80,37 @@ export fn content_length_after(cl: Maybe Int, line: String) -> Maybe Int =
   | Just n -> Just(n)
   | Nothing -> cl
 
-fn read_headers_loop(cl: Maybe Int) -> Maybe Int !{IO} =
+# What reading one header block found. A block with no usable length is kept apart from the
+# end of input: the first is a broken client, the second a normal stop.
+type HeaderBlock =
+  | EndOfInput
+  | NoLength
+  | BodyLength Int
+
+fn read_headers_loop(cl: Maybe Int) -> HeaderBlock !{IO} =
   match terminal.term_read_line() with
-  | Ok Nothing -> Nothing
+  | Ok Nothing -> EndOfInput
   | Ok (Just line) ->
-      if string.is_empty(line) then cl
+      if string.is_empty(line) then header_block(cl)
       else read_headers_loop(content_length_after(cl, line))
   | Err _ -> read_headers_loop(cl)
 
+fn header_block(cl: Maybe Int) -> HeaderBlock =
+  match cl with
+  | Just n -> BodyLength(n)
+  | Nothing -> NoLength
+
 # The body as Bytes: it is decoded by the caller, which treats text that is not valid UTF-8 like
-# any other malformed message.
+# any other malformed message. Nothing stops the server. Without a length there is no telling
+# where the next message starts, so that stops it too, with a message.
 fn read_lsp_message() -> Maybe Bytes !{IO} =
   match read_headers_loop(Nothing) with
-  | Nothing -> Nothing
-  | Just n -> stdin_read_bytes(n)
+  | EndOfInput -> Nothing
+  | BodyLength n -> stdin_read_bytes(n)
+  | NoLength ->
+      do
+        eprint("sproutd --lsp: a message has no valid Content-Length header; stopping")
+        Nothing
 
 # ---------------------------------------------------------------------------
 # JSON-RPC 2.0 helpers

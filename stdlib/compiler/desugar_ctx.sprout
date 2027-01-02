@@ -496,7 +496,7 @@ fn find_redundant_decls(decls: List ast.Decl, fn_idx: Dict String (List (Maybe S
 fn find_redundant_decl(d: ast.Decl, fn_idx: Dict String (List (Maybe String))) -> List source.SourcePos =
   match d with
   | ast.FnDecl _ _ ret _ _ _ body _ -> find_redundant_expr(body, type_expr_bare_name(ret), fn_idx)
-  | ast.LetDecl _ body _ _ -> find_redundant_expr(body, Nothing, fn_idx)
+  | ast.LetDecl _ body anno _ -> find_redundant_expr(body, type_expr_bare_name(anno), fn_idx)
   | ast.InstanceDecl _ _ _ methods _ -> find_redundant_instance_methods(methods, fn_idx)
   | _ -> Nil
 

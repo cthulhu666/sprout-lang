@@ -306,6 +306,9 @@ let redundant_in_if_branches =
   "fn make(cond: Bool) -> Vec Int =\n" ++
   "  if cond then vec_from_list([1, 2, 3]) else vec_from_list([4, 5])\n"
 
+let redundant_in_annotated_let =
+  "let v: Vec Int = vec_from_list([1, 2, 3])\n"
+
 let no_wrapper_bare_literal =
   "fn f(v: Vec Int) -> Int = 1\n" ++
   "fn g() -> Int = f([1, 2, 3])\n"
@@ -1017,6 +1020,9 @@ fn main() -> Unit !{IO} =
 
     assert_eq(state, "redundant wrap in a handle operand in a Vec position: reported",
       count_by_rule(lint_rules.lint_ast(redundant_in_handle_operand), "redundant-vec-from-list"), 1)
+
+    assert_eq(state, "redundant wrap in an annotated top-level let: reported",
+      count_by_rule(lint_rules.lint_ast(redundant_in_annotated_let), "redundant-vec-from-list"), 1)
 
     assert_eq(state, "bare list literal (no wrapper): no finding", count_list(lint_rules.lint_ast(no_wrapper_bare_literal)), 0)
 

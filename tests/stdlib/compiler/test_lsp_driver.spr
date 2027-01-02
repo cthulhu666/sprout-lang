@@ -120,6 +120,9 @@ fn cases(short_qualified: String, short_selective: String, long_qualified: Strin
     # Just-arm must yield Nothing (not Just(0)). Exercises the and_then bind arm.
     check_eq("parse_content_length: malformed value",
       lsp.parse_content_length("Content-Length: abc"), Nothing),
+    # `parse_int` takes a sign, and a negative length reaches stdin_read_bytes, which aborts.
+    check_eq("parse_content_length: negative value",
+      lsp.parse_content_length("Content-Length: -5"), Nothing),
 
     # extract_word — basic identifiers
     check_eq("extract_word: middle of word",

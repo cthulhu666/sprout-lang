@@ -390,6 +390,13 @@ check "a header line that is not valid UTF-8 is skipped" $?
 resp="$( { printf 'Content-Length: 3\r\n\r\n{\377}'; printf '%s\n' "$INIT" | frame; } | raw_drive )"
 has "$resp" '"id":1'
 check "a body that is not valid UTF-8 is dropped, the next message is answered" $?
+# Without a usable length there is no telling where the next message starts, so the server
+# stops; it must say why rather than look like a normal end of input.
+for len in -5 abc; do
+  err="$(printf 'Content-Length: %s\r\n\r\n{}' "$len" | "$SPROUTD" --lsp "$STDLIB" 2>&1 >/dev/null)"
+  has "$err" 'no valid Content-Length'
+  check "a Content-Length of '$len' stops the server with a message" $?
+done
 
 if [ "$fail" -eq 0 ]; then echo "==> lsp smoke: OK"; else echo "==> lsp smoke: FAILED"; fi
 exit $fail
